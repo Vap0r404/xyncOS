@@ -1,0 +1,130 @@
+# xyncOS
+
+Independent x86 rolling Linux distribution built from scratch: glibc + dinit,
+final mainline kernels, UEFI-only Secure Boot, and built-in rollback.
+
+## Current state
+
+The repository is a skeleton. Look at the tree before relying on a tool.
+
+| Path | Purpose | Status |
+| --- | --- | --- |
+| `xps/` | xps package tooling | empty |
+| `recipes/<category>/` | package recipes (`desktop`, `wayland` so far) | empty |
+| `iso-builder/` | scripts that build the install ISO | empty |
+
+- The xps recipe format and command line are **not defined yet**. Never invent
+  an xps command, flag or recipe field, or report one as run. If a task depends
+  on an undefined part, ask, or propose a definition in the PR description.
+- No location is set for service files or the `linux-mainline` recipe. Follow
+  existing files if there are any; otherwise state the location you chose in
+  the PR.
+- When you add a real build or validation command, update this file in the same
+  change.
+
+## Before you finish
+
+A task is not done until, for everything you changed:
+
+1. The syntax checks below pass.
+2. The dry run for each affected component passes.
+3. Your summary lists each command you ran and its result. If a check could not
+   run (missing tool, blocked host, no dry-run mode yet), say which and why.
+   Never describe a skipped check as passed.
+
+Do not silence a check to make it pass. A `# shellcheck disable=SCxxxx` needs a
+comment giving the reason.
+
+## Shell scripts
+
+Applies to every shell file, including shell-based recipes and service helpers.
+
+```bash
+bash -n path/to/script.sh        # sh -n for #!/bin/sh scripts
+shellcheck -x path/to/script.sh  # add -s bash if the file has no shebang
+```
+
+- Bash scripts start with `set -euo pipefail`; quote expansions.
+- Every script that builds, installs or writes images must support `--dry-run`:
+  it validates inputs and prints the commands it would run, without root, and
+  without writing outside a temporary directory. Add it with the script.
+
+## xps packages
+
+- Pin an exact upstream version and a SHA-256 for every source. Never use
+  `SKIP`, a placeholder checksum, or a moving target such as `latest` or a branch.
+- Compute the checksum from the file you downloaded, and verify upstream's
+  signature or published checksum when there is one.
+- Install into the staging directory only, never the build host's `/`.
+- Declare build and runtime dependencies separately. Target glibc and dinit: do
+  not add a systemd dependency or ship systemd units.
+- Validate: run the shell checks on shell-based recipes, then the xps dry run
+  once xps has one. Until then, report the dry run as unavailable.
+
+## dinit services
+
+```bash
+dinit-check -d path/to/services service-name
+```
+
+- Pass a `-d` for each directory holding services it depends on. Without `-d`
+  the host's own service directories are searched.
+- `dinit-check` exits 1 on warnings too. Off the target system,
+  `could not stat command executable` is expected when the package that ships
+  that path exists. Anything else, such as `unknown setting` or
+  `service description not found`, must be fixed.
+- Older dinit releases call the tool `dinitcheck`. If it is not packaged, build
+  it from https://github.com/davmac314/dinit with `make`; the binary is
+  `src/dinit-check`.
+- For `type = process`, run the daemon in the foreground. Use `bgprocess` with
+  `pid-file` only if it cannot stay in the foreground.
+- Declare ordering with `depends-on`, `depends-ms` or `waits-for`, never `sleep`.
+
+## linux-mainline kernel
+
+- Package final mainline releases only: no `-rc`, `-next` or git snapshots.
+- Verify the kernel.org PGP signature, and pin the SHA-256 of the tarball.
+- Keep configuration as fragments over `defconfig`, not a full `.config`.
+- Keep `CONFIG_EFI_STUB=y`. Do not disable module signing or lockdown support;
+  Secure Boot relies on them.
+- Installing a kernel must leave the previous one bootable, for rollback.
+
+Dry run, from the unpacked source, with an output directory outside the repo:
+
+```bash
+make O="$OUT" defconfig
+./scripts/kconfig/merge_config.sh -O "$OUT" "$OUT/.config" "$FRAGMENT"
+# merge_config.sh exits 0 even when it drops an option, so check each one:
+while IFS= read -r line; do
+  case $line in
+    CONFIG_*=* | '# CONFIG_'*' is not set')
+      grep -qxF -- "$line" "$OUT/.config" || echo "DROPPED: $line" ;;
+  esac
+done < "$FRAGMENT"
+make O="$OUT" -j"$(nproc)" prepare
+```
+
+Any `DROPPED` line is a failure. Do not use `make -n`: the kernel build does not
+support it on an unbuilt tree and it fails. `prepare` needs flex, bison, bc, and
+the libelf and OpenSSL headers. Run a full `bzImage modules` build when asked,
+or when a change adds patches; otherwise say it was not run.
+
+## iso-builder
+
+- UEFI only: no BIOS/CSM boot images, isolinux or MBR boot code.
+- Run the shell checks, then the script with `--dry-run`. Do a real build only
+  when asked, or in a disposable environment.
+- Never write to a block device. Output goes to a regular file in a build
+  directory. Use `trap` to clean up mounts and loop devices on every exit path.
+- After a real build, every boot image listed must have platform `UEFI`:
+
+```bash
+xorriso -indev path/to/image.iso -report_el_torito plain
+```
+
+## Safety
+
+- Never commit private keys, including Secure Boot and module signing keys, or
+  tokens. Read them from a path given at build time.
+- Do not commit build output: ISOs, kernels, packages or source tarballs.
+- Do not install to, mount over or change the boot configuration of the host.
