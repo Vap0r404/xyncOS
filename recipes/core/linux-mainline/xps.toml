@@ -17,11 +17,14 @@ sha256 = "pending"
 [build]
 depends = ["bc", "bison", "flex", "openssl-devel", "elfutils-devel", "pahole"]
 cflags = "-O3 -march=x86-64-v3"
+# defconfig makes warnings fatal, and -O3 triggers false ones that -O2 does not.
 # Everything lands in a per-version directory, so installing a kernel never
 # overwrites another version's files. The `build` link points at the build host.
 steps = [
   'make mrproper',
   'make defconfig',
+  './scripts/config -d WERROR',
+  'make olddefconfig',
   'make -j"$(nproc)" KCFLAGS="$CFLAGS" bzImage modules',
   'make INSTALL_MOD_PATH="$PKGDIR/usr" modules_install',
   'install -Dm644 arch/x86/boot/bzImage "$PKGDIR/usr/lib/modules/$VERSION/vmlinuz"',
