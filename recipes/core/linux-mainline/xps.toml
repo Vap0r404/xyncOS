@@ -1,0 +1,36 @@
+# `version`, `release` and `sha256` are maintained by
+# .github/workflows/mainline-kernel-watch.yml.
+
+[package]
+name = "linux-mainline"
+# Always X.Y.Z, matching `make kernelrelease`. Upstream drops a trailing ".0"
+# from file names: 6.12.0 is linux-6.12.tar.xz.
+version = "6.12.0"
+release = 1
+description = "Finalized upstream mainline Linux kernel"
+license = "GPL-2.0-only"
+source = "https://www.kernel.org"
+# SHA-256 of the .tar.xz. "pending" means the watcher has not pinned a tarball
+# yet; the package must not be built in that state.
+sha256 = "pending"
+
+# Steps run in order from the unpacked source tree. They expect CFLAGS to hold
+# `cflags` and DESTDIR to be the staging directory.
+[build]
+depends = ["bc", "bison", "flex", "openssl-devel", "elfutils-devel", "pahole"]
+cflags = "-O3 -march=x86-64-v3"
+steps = [
+  'make mrproper',
+  'make defconfig',
+  'make -j"$(nproc)" KCFLAGS="$CFLAGS" bzImage modules',
+]
+# Everything lands in a per-version directory, so installing a kernel never
+# overwrites another version's files. The `build` link points at the build host.
+install = [
+  'make INSTALL_MOD_PATH="$DESTDIR/usr" modules_install',
+  'install -Dm644 arch/x86/boot/bzImage "$DESTDIR/usr/lib/modules/$(make -s kernelrelease)/vmlinuz"',
+  'rm -f "$DESTDIR/usr/lib/modules/$(make -s kernelrelease)/build"',
+]
+
+[hooks]
+post_install = ["rebuild-uki", "sign-efi"]

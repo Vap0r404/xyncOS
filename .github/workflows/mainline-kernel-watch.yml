@@ -1,0 +1,61 @@
+name: Mainline Kernel Watch
+
+on:
+  schedule:
+    - cron: "0 */6 * * *"
+  workflow_dispatch:
+
+permissions: {}
+
+concurrency:
+  group: mainline-kernel-watch
+
+jobs:
+  bump:
+    name: Bump linux-mainline
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: write
+      pull-requests: write
+    env:
+      RECIPE: recipes/core/linux-mainline/xps.toml
+    steps:
+      - name: Check out main
+        uses: actions/checkout@v7
+        with:
+          ref: main
+
+      - name: Update recipe
+        id: update
+        run: python3 .github/scripts/kernel_watch.py "$RECIPE"
+
+      - name: Push to main or open a PR
+        if: steps.update.outputs.changed == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ steps.update.outputs.version }}
+        run: |
+          title="linux-mainline: update to $VERSION"
+          git config user.name "xync-bot"
+          # The Actions bot's address, so commits are not credited to a stranger.
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git commit -m "$title" -- "$RECIPE"
+
+          if git push origin HEAD:main; then
+            exit 0
+          fi
+
+          echo "::notice::Could not push to main, falling back to a pull request"
+          branch="xync-bot/linux-mainline-$VERSION"
+          # Include closed PRs, so a rejected bump is not proposed again.
+          existing="$(gh pr list --head "$branch" --state all --json url --jq '.[0].url // empty')"
+          if [ -n "$existing" ]; then
+            echo "::notice::$VERSION already has a pull request: $existing"
+            exit 0
+          fi
+          git push --force origin "HEAD:refs/heads/$branch"
+          # Needs "Allow GitHub Actions to create and approve pull requests" in
+          # the repository's Actions settings.
+          gh pr create --base main --head "$branch" --title "$title" \
+            --body "Automated update from kernel.org. The tarball's PGP signature was verified before its SHA-256 was pinned."
