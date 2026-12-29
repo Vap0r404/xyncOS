@@ -9,14 +9,17 @@ The repository is mostly a skeleton. Look at the tree before relying on a tool.
 
 | Path | Purpose | Status |
 | --- | --- | --- |
-| `xps/` | xps package tooling | empty |
-| `recipes/<category>/<name>/xps.toml` | package recipes (`core`, `desktop`, `wayland`) | `core/linux-mainline` only |
+| `xps/` | xps package manager | empty |
+| `recipes/<category>/<name>/xps.toml` | package recipes (`core`, `desktop`, `wayland`) | `core/dinit`, `core/linux-mainline` |
+| `scripts/build-recipe.py` | builds an `.xps` package from a recipe | working |
+| `scripts/update-repo-index.py` | adds packages to the `repo.toml` index | working |
 | `iso-builder/` | scripts that build the install ISO | empty |
 
-- The xps tool **does not exist yet**, and the only recipe format is what
-  `recipes/core/linux-mainline/xps.toml` uses. Never invent an xps command, flag
-  or recipe field, or report one as run. If a task depends on an undefined part,
-  ask, or propose a definition in the PR description.
+- The xps package manager **does not exist yet**; packages can be built but not
+  installed. The recipe format is what `scripts/build-recipe.py` accepts, and it
+  rejects unknown fields. Never invent an xps command, flag or recipe field, or
+  report one as run. If a task depends on an undefined part, ask, or propose a
+  definition in the PR description.
 - No location is set for service files. Follow existing files if there are any;
   otherwise state the location you chose in the PR.
 - When you add a real build or validation command, update this file in the same
@@ -53,15 +56,27 @@ shellcheck -x path/to/script.sh  # add -s bash if the file has no shebang
 
 - Pin an exact upstream version and a SHA-256 for every source. Never use
   `SKIP`, a placeholder checksum, or a moving target such as `latest` or a branch.
-  The one exception is `sha256 = "pending"` in `linux-mainline` until its watcher
-  first runs. Never build a package in that state.
 - Compute the checksum from the file you downloaded, and verify upstream's
   signature or published checksum when there is one.
-- Install into the staging directory only, never the build host's `/`.
-- Declare build and runtime dependencies separately. Target glibc and dinit: do
+- Steps run in order in one `bash` shell, from the unpacked source tree, with
+  `CFLAGS`, `CXXFLAGS`, `LDFLAGS`, `PKGDIR`, `RECIPE_DIR` and `VERSION` set.
+- Install into `$PKGDIR` only, never the build host's `/`.
+- Declare runtime dependencies in `package.depends` and build dependencies in
+  `build.depends`. Target glibc and dinit: do
   not add a systemd dependency or ship systemd units.
-- Validate: run the shell checks on shell-based recipes, then the xps dry run
-  once xps has one. Until then, report the dry run as unavailable.
+- Increase `release` when the package changes but `version` does not.
+- Validate with the dry run, then a real build. The build writes to `dist/` and
+  nothing else outside a temporary directory. For `linux-mainline`, the kernel
+  dry run below can replace the real build.
+
+```bash
+python3 scripts/build-recipe.py --dry-run recipes/core/dinit/xps.toml
+python3 scripts/build-recipe.py recipes/core/dinit/xps.toml
+```
+
+- `.github/workflows/build-packages.yml` builds changed recipes on PRs, and on
+  `main` publishes them to the `x86_64_v3-rolling` release. New build
+  dependencies must be added to its `apt-get install` list.
 
 ## dinit services
 
@@ -86,8 +101,8 @@ dinit-check -d path/to/services service-name
 
 - Package final releases only: no `-rc`, `-next` or git snapshots. Use mainline,
   or the newest stable release while mainline is an `-rc`.
-- `.github/workflows/mainline-kernel-watch.yml` maintains `version`, `release`
-  and `sha256` in the recipe through `.github/scripts/kernel_watch.py`. Do not
+- `.github/workflows/mainline-kernel-watch.yml` maintains `version`, `release`,
+  `source` and `sha256` in the recipe through `.github/scripts/kernel_watch.py`. Do not
   bump them by hand.
 - Verify the kernel.org PGP signature, and pin the SHA-256 of the tarball.
 - Keep configuration as fragments over `defconfig`, not a full `.config`.

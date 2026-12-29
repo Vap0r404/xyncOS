@@ -1,0 +1,163 @@
+name: Build Packages
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "recipes/**/xps.toml"
+      - scripts/build-recipe.py
+  pull_request:
+    paths:
+      - "recipes/**"
+  workflow_dispatch:
+    inputs:
+      recipe:
+        description: Path of the recipe to build and publish
+        required: true
+        default: recipes/core/dinit/xps.toml
+
+permissions: {}
+
+jobs:
+  select:
+    name: Select recipes
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    outputs:
+      recipes: ${{ steps.select.outputs.recipes }}
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Select recipes
+        id: select
+        env:
+          REQUESTED: ${{ inputs.recipe }}
+          BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
+        run: |
+          recipes=()
+          if [ -n "$REQUESTED" ]; then
+            if ! [[ "$REQUESTED" =~ ^recipes/[a-z0-9._/-]+/xps\.toml$ && -f "$REQUESTED" ]]; then
+              echo "::error::No such recipe: $REQUESTED"
+              exit 1
+            fi
+            recipes=("$REQUESTED")
+          else
+            # Map each changed file to the recipe directory that holds it.
+            changed="$(git diff --name-only "$BASE...HEAD" -- recipes scripts/build-recipe.py)"
+            mapfile -t candidates < <(
+              while IFS= read -r dir; do
+                while [[ "$dir" == */* ]]; do
+                  dir="${dir%/*}"
+                  if [ -f "$dir/xps.toml" ]; then
+                    echo "$dir/xps.toml"
+                    break
+                  fi
+                done
+              done <<< "$changed" | sort -u
+            )
+            for recipe in "${candidates[@]}"; do
+              if grep -q '^sha256 = "pending"' "$recipe"; then
+                echo "::warning file=$recipe::Skipped: its source checksum is still pending"
+              else
+                recipes+=("$recipe")
+              fi
+            done
+            # A change to the build script alone is tested on a small package.
+            if [ "${#recipes[@]}" -eq 0 ] && grep -qx scripts/build-recipe.py <<< "$changed"; then
+              recipes=(recipes/core/dinit/xps.toml)
+            fi
+          fi
+          json="$(jq -cn '$ARGS.positional' --args "${recipes[@]}")"
+          echo "Selected: $json"
+          echo "recipes=$json" >> "$GITHUB_OUTPUT"
+
+  build:
+    name: Build ${{ matrix.recipe }}
+    needs: select
+    if: needs.select.outputs.recipes != '[]'
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    # Recipes run arbitrary code, so this job gets no write access.
+    permissions:
+      contents: read
+    strategy:
+      fail-fast: false
+      matrix:
+        recipe: ${{ fromJSON(needs.select.outputs.recipes) }}
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - name: Install build dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            build-essential meson ninja-build zstd bc bison flex libssl-dev \
+            libelf-dev dwarves kmod libcap-dev m4
+
+      - name: Build package
+        env:
+          RECIPE: ${{ matrix.recipe }}
+        run: python3 scripts/build-recipe.py "$RECIPE"
+
+      - name: Upload package
+        uses: actions/upload-artifact@v7
+        with:
+          name: package-${{ strategy.job-index }}
+          path: dist/*.xps
+          if-no-files-found: error
+          compression-level: 0
+
+  publish:
+    name: Publish to rolling release
+    needs: build
+    if: github.event_name != 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    # One at a time, because each run rewrites repo.toml. GitHub keeps only the
+    # newest waiting run; if it cancels an older one, re-run that workflow.
+    concurrency:
+      group: publish-x86_64_v3-rolling
+    permissions:
+      contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      TAG: x86_64_v3-rolling
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - name: Download packages
+        uses: actions/download-artifact@v8
+        with:
+          pattern: package-*
+          path: dist
+          merge-multiple: true
+
+      - name: Publish packages and index
+        run: |
+          if ! gh release view "$TAG" > /dev/null 2>&1; then
+            gh release create "$TAG" --target "$GITHUB_SHA" --latest=false \
+              --title "x86_64_v3 rolling packages" \
+              --notes "Packages built from main. repo.toml lists the current version of each."
+          fi
+          # Check for the index before downloading it, so that a failed download
+          # stops the job and never replaces the index with an empty one.
+          assets="$(gh release view "$TAG" --json assets --jq '.assets[].name')"
+          if grep -qx 'repo\.toml' <<< "$assets"; then
+            gh release download "$TAG" --pattern repo.toml
+          fi
+          python3 scripts/update-repo-index.py repo.toml dist/*.xps
+          # Packages go first, so the index never names a missing file.
+          gh release upload "$TAG" dist/*.xps --clobber
+          gh release upload "$TAG" repo.toml --clobber
