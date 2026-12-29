@@ -5,14 +5,14 @@
 name = "linux-mainline"
 # Always X.Y.Z, matching `make kernelrelease`. Upstream drops a trailing ".0"
 # from file names: 6.12.0 is linux-6.12.tar.xz.
-version = "6.12.0"
+version = "7.4.0"
 release = 1
 description = "Finalized upstream mainline Linux kernel"
 license = "GPL-2.0-only"
 source = "https://www.kernel.org"
 # SHA-256 of the .tar.xz. "pending" means the watcher has not pinned a tarball
 # yet; the package must not be built in that state.
-sha256 = "pending"
+sha256 = "59e4a4492710120c2bbbb4308a230137d40e5c3addfda656ef443153f02c5db6"
 
 # Steps run in order from the unpacked source tree. They expect CFLAGS to hold
 # `cflags` and DESTDIR to be the staging directory.
