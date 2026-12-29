@@ -190,6 +190,8 @@ iso-builder/test-iso.sh --untrusted dist/xyncos-rolling-x86_64_v3.iso
 - Boot files that Secure Boot does not check itself must be covered by a hash in
   something it does check: `limine.conf` in `BOOTX64.EFI`, and `rootfs.squashfs`
   in the initramfs.
+- The ISO's `KEK` and `db` key files must keep Microsoft's certificates from
+  `iso-builder/microsoft/`, or enrolling them breaks dual boot with Windows.
 - Never write to a block device. Output goes to a regular file in a build
   directory. Use `trap` to clean up mounts and loop devices on every exit path.
 - After a real build, every boot image listed must have platform `UEFI`:

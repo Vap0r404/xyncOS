@@ -174,6 +174,9 @@ done
 
 # Certificates to enroll: .crt for tools, .der for firmware menus, and .auth for
 # writing to the firmware variables. KEK and PK are signed by PK, and db by KEK.
+# Writing a variable replaces it, so KEK and db also hold Microsoft's certificates:
+# Windows and the firmware on graphics cards need them.
+microsoft_owner=77fa9abd-0359-4d32-bd60-28f4e78f784b
 # The signature covers the write mode, and sbvarsign assumes appending by default,
 # which firmware rejects for a new PK.
 attributes=NON_VOLATILE,BOOTSERVICE_ACCESS,RUNTIME_ACCESS,TIME_BASED_AUTHENTICATED_WRITE_ACCESS
@@ -182,7 +185,17 @@ for pair in PK:PK KEK:PK db:KEK; do
   name="${pair%:*}" signer="${pair#*:}"
   run openssl x509 -in "$keys/$name.crt" -outform DER -out "$iso/secureboot/$name.der"
   run install -m644 "$keys/$name.crt" "$iso/secureboot/$name.crt"
-  run sbsiglist --owner "$owner" --type x509 --output "$work/$name.esl" "$iso/secureboot/$name.der"
+  run sbsiglist --owner "$owner" --type x509 --output "$work/$name.0.esl" "$iso/secureboot/$name.der"
+  count=1
+  if [ -d "$here/microsoft/$name" ]; then
+    run install -Dm644 -t "$iso/secureboot/microsoft/$name" "$here/microsoft/$name"/*.der
+    for certificate in "$here/microsoft/$name"/*.der; do
+      run sbsiglist --owner "$microsoft_owner" --type x509 --output "$work/$name.$count.esl" "$certificate"
+      count=$((count + 1))
+    done
+  fi
+  # shellcheck disable=SC2016 # The inner shell expands these.
+  run bash -c 'cat "$1".[0-9].esl > "$1.esl"' _ "$work/$name"
   run sbvarsign --attrs "$attributes" --key "$keys/$signer.key" --cert "$keys/$signer.crt" \
     --output "$iso/secureboot/$name.auth" "$name" "$work/$name.esl"
 done

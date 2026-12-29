@@ -2,7 +2,8 @@
 # Boot the ISO in QEMU with UEFI Secure Boot enforced and wait for a login prompt.
 #
 # Usage: test-iso.sh [--untrusted] [--log FILE] [--timeout SECONDS] image.iso
-#   --untrusted  enroll unrelated keys, and expect the firmware to reject the ISO
+#   --untrusted  enroll unrelated keys, and expect the firmware to reject the ISO.
+#                As on most PCs, Microsoft's keys are enrolled in both cases.
 #   --log        where to write the serial console (default: a temporary file)
 #   --timeout    default: 300
 #
@@ -64,7 +65,7 @@ else
   xorriso -osirrox on -indev "$iso" -extract /secureboot "$work/keys" 2> /dev/null
 fi
 owner="$(cat /proc/sys/kernel/random/uuid)"
-virt-fw-vars --input "$vars" --output "$work/vars.fd" --no-microsoft --secure-boot \
+virt-fw-vars --input "$vars" --output "$work/vars.fd" --secure-boot \
   --set-pk "$owner" "$work/keys/PK.crt" \
   --add-kek "$owner" "$work/keys/KEK.crt" \
   --add-db "$owner" "$work/keys/db.crt"
