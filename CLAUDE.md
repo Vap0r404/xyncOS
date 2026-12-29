@@ -10,19 +10,21 @@ The repository is mostly a skeleton. Look at the tree before relying on a tool.
 | Path | Purpose | Status |
 | --- | --- | --- |
 | `xps/` | the `xps` package manager, in Rust | working |
-| `recipes/<category>/<name>/xps.toml` | package recipes (`core`, `desktop`, `wayland`) | `core/dinit`, `core/linux-mainline` |
+| `recipes/<category>/<name>/xps.toml` | package recipes (`core`, `desktop`, `wayland`) | `core` has the seed image, the others are empty |
 | `scripts/build-recipe.py` | builds an `.xps` package from a recipe | working |
 | `scripts/update-repo-index.py` | adds packages to the `repo.toml` index | working |
 | `scripts/publish-packages.sh` | uploads packages and the index to the release | CI only |
-| `iso-builder/` | scripts that build the install ISO | empty |
+| `iso-builder/` | builds the signed live ISO and boots it in QEMU | working, no installer yet |
 
 - The recipe format is what `scripts/build-recipe.py` accepts, and it rejects
   unknown fields. The xps commands are what `xps --help` lists. Never invent a
   command, flag or recipe field, or report one as run. If a task depends on an
   undefined part, ask, or propose a definition in the PR description.
 - No hook programs exist yet, so xps skips every hook with a warning.
-- No location is set for service files. Follow existing files if there are any;
-  otherwise state the location you chose in the PR.
+- Boot services are in `recipes/core/xync-filesystem/files/etc/dinit.d/`. A
+  package's own services go to `/etc/dinit.d/` from its recipe. Users enable a
+  service with a link in `/etc/dinit.d/boot.d/`.
+- glibc is not packaged yet, so every program in the seed image is static.
 - When you add a real build or validation command, update this file in the same
   change.
 
@@ -65,6 +67,8 @@ shellcheck -x path/to/script.sh  # add -s bash if the file has no shebang
 - Declare runtime dependencies in `package.depends` and build dependencies in
   `build.depends`. Target glibc and dinit: do
   not add a systemd dependency or ship systemd units.
+- Depend on `xync-filesystem` if the package installs into `/usr/sbin`, `/bin`,
+  `/sbin` or `/lib*`: these are links, which must exist first.
 - Increase `release` when the package changes but `version` does not.
 - Validate with the dry run, then a real build. The build writes to `dist/` and
   nothing else outside a temporary directory. For `linux-mainline`, the kernel
@@ -132,7 +136,11 @@ dinit-check -d path/to/services service-name
   `source` and `sha256` in the recipe through `.github/scripts/kernel_watch.py`. Do not
   bump them by hand.
 - Verify the kernel.org PGP signature, and pin the SHA-256 of the tarball.
-- Keep configuration as fragments over `defconfig`, not a full `.config`.
+- Keep configuration as a fragment over `defconfig`, in
+  `recipes/core/linux-mainline/config`, not a full `.config`. The recipe fails if
+  the kernel drops one of its options.
+- Everything needed to mount the live root must be built in (`=y`): the initramfs
+  has no modules.
 - Keep `CONFIG_EFI_STUB=y`. Do not disable module signing or lockdown support;
   Secure Boot relies on them.
 - Installing a kernel must leave the previous one bootable, for rollback. On an
@@ -141,6 +149,7 @@ dinit-check -d path/to/services service-name
 Dry run, from the unpacked source, with an output directory outside the repo:
 
 ```bash
+FRAGMENT=recipes/core/linux-mainline/config  # as an absolute path
 make O="$OUT" defconfig
 ./scripts/kconfig/merge_config.sh -O "$OUT" "$OUT/.config" "$FRAGMENT"
 # merge_config.sh exits 0 even when it drops an option, so check each one:
@@ -162,7 +171,27 @@ or when a change adds patches; otherwise say it was not run.
 
 - UEFI only: no BIOS/CSM boot images, isolinux or MBR boot code.
 - Run the shell checks, then the script with `--dry-run`. Do a real build only
-  when asked, or in a disposable environment.
+  when asked, or in a disposable environment. After a real build, run both boot
+  tests:
+
+```bash
+shellcheck -x iso-builder/*.sh iso-builder/initramfs-init
+iso-builder/build-iso.sh --dry-run
+iso-builder/build-iso.sh
+iso-builder/test-iso.sh dist/xyncos-rolling-x86_64_v3.iso
+iso-builder/test-iso.sh --untrusted dist/xyncos-rolling-x86_64_v3.iso
+```
+
+- To test packages that are not published, put them in a directory with the `xps`
+  binary and a `repo.toml` from `scripts/update-repo-index.py`, and pass
+  `--repository file:///that/directory`.
+- Needed host packages are listed in `.github/workflows/build-iso.yml`, which
+  publishes the ISO only after the boot tests pass.
+- Boot files that Secure Boot does not check itself must be covered by a hash in
+  something it does check: `limine.conf` in `BOOTX64.EFI`, and `rootfs.squashfs`
+  in the initramfs.
+- The ISO's `KEK` and `db` key files must keep Microsoft's certificates from
+  `iso-builder/microsoft/`, or enrolling them breaks dual boot with Windows.
 - Never write to a block device. Output goes to a regular file in a build
   directory. Use `trap` to clean up mounts and loop devices on every exit path.
 - After a real build, every boot image listed must have platform `UEFI`:

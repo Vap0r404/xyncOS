@@ -1,0 +1,5 @@
+NAME="xyncOS"
+PRETTY_NAME="xyncOS (rolling)"
+ID=xyncos
+BUILD_ID=rolling
+HOME_URL="https://github.com/Vap0r404/xyncOS"

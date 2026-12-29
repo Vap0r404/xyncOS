@@ -1,0 +1,12 @@
+root:x:0:
+tty:x:5:
+disk:x:6:
+wheel:x:10:
+kmem:x:15:
+input:x:24:
+video:x:27:
+audio:x:29:
+dialout:x:30:
+kvm:x:78:
+render:x:79:
+nobody:x:65534:

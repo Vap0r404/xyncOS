@@ -1,0 +1,7 @@
+# <device>  <mount point>  <type>  <options>  <dump>  <pass>
+#
+# The installer adds the root filesystem. Select a Btrfs root with subvol=, not
+# subvolid=: `xps rollback` swaps subvolumes by name.
+#
+# /usr/lib/xync/early-init mounts /proc, /sys, /dev and /run itself.
+tmpfs  /tmp  tmpfs  nosuid,nodev,mode=1777  0  0

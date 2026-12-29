@@ -1,0 +1,44 @@
+#!/bin/sh
+# /init of the live image: find the ISO, check its root filesystem and start it.
+export PATH=/bin
+
+fail() {
+  # The kernel log reaches every console, unlike /dev/console.
+  echo "initramfs: $*" > /dev/kmsg
+  echo "initramfs: cannot start the live system" > /dev/kmsg
+  # Do not offer a shell: this runs under Secure Boot, before any login. The
+  # kernel panics if this process ends.
+  while :; do sleep 3600; done
+}
+
+mount -t proc proc /proc
+mount -t sysfs sysfs /sys
+mount -t devtmpfs devtmpfs /dev || fail "no devtmpfs"
+
+echo "initramfs: looking for the live medium"
+tries=0
+until device="$(findfs LABEL=XYNCOS 2> /dev/null)" && [ -n "$device" ]; do
+  tries=$((tries + 1))
+  [ "$tries" -lt 60 ] || fail "no filesystem has the label XYNCOS"
+  sleep 0.5
+done
+mount -t iso9660 -o ro "$device" /live/media || fail "cannot mount $device"
+
+# Secure Boot covers the kernel, its command line and this initramfs. The hash in
+# here extends that to the root filesystem.
+echo "initramfs: checking the root filesystem on $device"
+cd /live/media/xyncos || fail "$device is not a xyncOS image"
+sha256sum -c -s /rootfs.sha256 || fail "the root filesystem is damaged or was changed"
+cd /
+
+mount -t squashfs -o ro,loop /live/media/xyncos/rootfs.squashfs /live/rootfs \
+  || fail "cannot mount the root filesystem"
+mount -t tmpfs -o mode=0755 tmpfs /live/rw || fail "cannot mount a tmpfs"
+mkdir /live/rw/upper /live/rw/work
+mount -t overlay -o lowerdir=/live/rootfs,upperdir=/live/rw/upper,workdir=/live/rw/work \
+  overlay /live/root || fail "cannot mount the overlay"
+
+for dir in proc sys dev; do
+  mount --move "/$dir" "/live/root/$dir"
+done
+exec switch_root /live/root /sbin/init

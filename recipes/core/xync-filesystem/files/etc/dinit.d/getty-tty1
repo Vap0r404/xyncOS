@@ -1,0 +1,7 @@
+# Login prompt on the first virtual console.
+
+type = process
+command = /usr/bin/getty 38400 tty1 linux
+restart = true
+termsignal = HUP
+depends-on = early-init

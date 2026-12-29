@@ -1,0 +1,7 @@
+# The service dinit starts at boot. To enable another service, link it into boot.d.
+
+type = internal
+depends-on = early-init
+waits-for = mdevd
+waits-for = getty-tty1
+waits-for.d = boot.d

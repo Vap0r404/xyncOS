@@ -1,0 +1,6 @@
+# Mounts the system filesystems and makes the root filesystem writable.
+
+type = scripted
+command = /usr/lib/xync/early-init
+start-timeout = 60
+options = starts-on-console starts-rwfs

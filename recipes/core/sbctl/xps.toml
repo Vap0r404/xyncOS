@@ -1,0 +1,25 @@
+[package]
+name = "sbctl"
+version = "0.18"
+release = 1
+description = "Secure Boot key manager"
+license = "MIT"
+source = "https://github.com/Foxboron/sbctl/releases/download/0.18/sbctl-0.18.tar.gz"
+sha256 = "d274451b145b0aaecfdf2d01ad45473b61ab40f3f58e4735cee50aa7573c584d"
+depends = ["xync-filesystem"]
+
+[build]
+depends = ["go"]
+# A pure Go build is static. It has no YubiKey support, which needs libpcsclite:
+# pcsc_none.go replaces the functions that are missing without it. Go checks every
+# module it downloads against the go.sum file in the source.
+steps = [
+  'export CGO_ENABLED=0 GOAMD64=v3 GOFLAGS="-trimpath -modcacherw" GOMODCACHE="$PWD/.mod" GOCACHE="$PWD/.cache"',
+  'go mod download',
+  'cp -r "$(go list -m -f "{{.Dir}}" github.com/go-piv/piv-go/v2)" piv-go',
+  'cp "$RECIPE_DIR/pcsc_none.go" piv-go/piv/',
+  'go mod edit -replace=github.com/go-piv/piv-go/v2=./piv-go',
+  'go build -ldflags="-s -w -X github.com/foxboron/sbctl.Version=$VERSION" -o sbctl ./cmd/sbctl',
+  'install -Dm755 sbctl "$PKGDIR/usr/bin/sbctl"',
+  'install -Dm644 LICENSE "$PKGDIR/usr/share/licenses/sbctl/LICENSE"',
+]
