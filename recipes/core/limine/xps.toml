@@ -14,9 +14,10 @@ depends = ["binutils", "gcc", "make", "nasm"]
 # operating system has enabled AVX, so it keeps upstream's flags.
 cflags = "-O2 -march=x86-64-v3"
 ldflags = "-static"
-# Only the x86-64 UEFI port: xyncOS does not boot through a BIOS.
+# Only the x86-64 UEFI port: xyncOS does not boot through a BIOS. configure would
+# pick Clang if the build host has it, so name the toolchain.
 steps = [
-  './configure --prefix=/usr --enable-uefi-x86-64',
+  './configure --prefix=/usr --enable-uefi-x86-64 CC_FOR_TARGET=gcc LD_FOR_TARGET=ld OBJCOPY_FOR_TARGET=objcopy OBJDUMP_FOR_TARGET=objdump READELF_FOR_TARGET=readelf',
   'make -j"$(nproc)"',
   'make DESTDIR="$PKGDIR" install',
   'test -f "$PKGDIR/usr/share/limine/BOOTX64.EFI"',
