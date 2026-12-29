@@ -8,7 +8,6 @@
 #   --timeout    default: 300
 #
 # Enrolls the certificates from the ISO in a new, empty firmware variable store.
-# Uses KVM if it is available.
 set -euo pipefail
 
 untrusted=false
@@ -72,15 +71,10 @@ virt-fw-vars --input "$vars" --output "$work/vars.fd" --secure-boot \
   --add-kek "$owner" "$work/keys/KEK.crt" \
   --add-db "$owner" "$work/keys/db.crt"
 
-if [ -w /dev/kvm ]; then
-  accel=(-accel kvm -cpu host)
-else
-  echo "KVM is not available, this will be slow"
-  accel=(-accel "tcg,thread=multi" -cpu max)
-fi
-
 # SMM protects the variable store, so that the guest cannot turn Secure Boot off.
-qemu-system-x86_64 -machine q35,smm=on "${accel[@]}" -smp 2 -m 2048 \
+# No KVM: on some of GitHub's machines (EPYC 9V45), it sometimes stalls in the
+# firmware or in Limine's countdown. Emulation takes only a few seconds longer.
+qemu-system-x86_64 -machine q35,smm=on -accel tcg,thread=multi -cpu max -smp 2 -m 2048 \
   -global driver=cfi.pflash01,property=secure,value=on \
   -drive if=pflash,format=raw,unit=0,readonly=on,file="$code" \
   -drive if=pflash,format=raw,unit=1,file="$work/vars.fd" \

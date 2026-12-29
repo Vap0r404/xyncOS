@@ -37,9 +37,6 @@ jobs:
             cpio mtools openssl ovmf python3-virt-firmware qemu-system-x86 \
             sbsigntool squashfs-tools systemd-boot-efi systemd-ukify xorriso zstd
 
-      - name: Allow KVM
-        run: sudo chmod 666 /dev/kvm || echo "::warning::KVM is not available"
-
       - name: Build ISO
         run: iso-builder/build-iso.sh
 
