@@ -223,6 +223,8 @@ shellcheck tests/xync-stub/run.sh
 tests/xync-stub/run.sh
 ```
 
+- Both hooks have a `--dry-run`. Send every change to the ESP or to the state directory
+  through `run`, `save` or `replace`, so that it stays complete.
 - Treat the ESP as untrusted: only sign files whose hash `rebuild-uki` recorded, and
   never replace a kernel image that works with one that has not been started.
 - Limine only accepts the exact `limine.conf` whose hash is in its signed binary. The

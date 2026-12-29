@@ -28,6 +28,29 @@ die() {
   exit 1
 }
 
+# With --dry-run, a hook checks its input and works in a temporary directory, but only
+# prints what it would change on the ESP and in $state.
+dry_run=false
+case ${1:-} in
+  '') ;;
+  --dry-run) dry_run=true ;;
+  *) die "unknown argument: $1" ;;
+esac
+
+run() {
+  if $dry_run; then echo "+ $*"; else "$@"; fi
+}
+
+# Write standard input to file $1.
+save() {
+  if $dry_run; then
+    cat > /dev/null
+    echo "+ write $1"
+  else
+    cat > "$1"
+  fi
+}
+
 # Exit if this system does not boot from its disk, like the live image. Once it is
 # set up to, a missing ESP is an error: the kernel would silently not be updated.
 check_setup() {
@@ -37,9 +60,8 @@ check_setup() {
   fi
   [ -n "${XYNC_ESP:-}" ] || mountpoint -q "$esp" \
     || die "the EFI system partition is not mounted at $esp"
-  mkdir -p "$dir"
-  mkdir -p "$state"
-  chmod 700 "$state"
+  run mkdir -p "$dir" "$state"
+  run chmod 700 "$state"
 }
 
 hash_of() {
@@ -53,8 +75,8 @@ listed() {
 
 # Replace $2 with a copy of $1, so that a power cut leaves the old or the new file.
 replace() {
-  cp "$1" "$2.new"
-  sync
-  mv "$2.new" "$2"
-  sync
+  run cp "$1" "$2.new"
+  run sync
+  run mv "$2.new" "$2"
+  run sync
 }
