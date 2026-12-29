@@ -1,0 +1,17 @@
+# Packages the xps binary. Build it first, see "xps package manager" in CLAUDE.md.
+
+[package]
+name = "xps"
+# The same as in Cargo.toml.
+version = "0.1.0"
+release = 1
+description = "The xync packaging system"
+license = "MPL-2.0"
+
+[build]
+steps = [
+  'bin="$RECIPE_DIR/target/x86_64-unknown-linux-musl/release/xps"',
+  '[ "$("$bin" --version)" = "xps $VERSION" ]',
+  'install -Dm755 "$bin" "$PKGDIR/usr/bin/xps"',
+  'install -Dm644 "$RECIPE_DIR/../LICENSE" "$PKGDIR/usr/share/licenses/xps/LICENSE"',
+]

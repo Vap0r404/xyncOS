@@ -9,17 +9,18 @@ The repository is mostly a skeleton. Look at the tree before relying on a tool.
 
 | Path | Purpose | Status |
 | --- | --- | --- |
-| `xps/` | xps package manager | empty |
+| `xps/` | the `xps` package manager, in Rust | working |
 | `recipes/<category>/<name>/xps.toml` | package recipes (`core`, `desktop`, `wayland`) | `core/dinit`, `core/linux-mainline` |
 | `scripts/build-recipe.py` | builds an `.xps` package from a recipe | working |
 | `scripts/update-repo-index.py` | adds packages to the `repo.toml` index | working |
+| `scripts/publish-packages.sh` | uploads packages and the index to the release | CI only |
 | `iso-builder/` | scripts that build the install ISO | empty |
 
-- The xps package manager **does not exist yet**; packages can be built but not
-  installed. The recipe format is what `scripts/build-recipe.py` accepts, and it
-  rejects unknown fields. Never invent an xps command, flag or recipe field, or
-  report one as run. If a task depends on an undefined part, ask, or propose a
-  definition in the PR description.
+- The recipe format is what `scripts/build-recipe.py` accepts, and it rejects
+  unknown fields. The xps commands are what `xps --help` lists. Never invent a
+  command, flag or recipe field, or report one as run. If a task depends on an
+  undefined part, ask, or propose a definition in the PR description.
+- No hook programs exist yet, so xps skips every hook with a warning.
 - No location is set for service files. Follow existing files if there are any;
   otherwise state the location you chose in the PR.
 - When you add a real build or validation command, update this file in the same
@@ -78,6 +79,32 @@ python3 scripts/build-recipe.py recipes/core/dinit/xps.toml
   `main` publishes them to the `x86_64_v3-rolling` release. New build
   dependencies must be added to its `apt-get install` list.
 
+## xps package manager
+
+Run in `xps/`:
+
+```bash
+cargo fmt --check
+cargo clippy --all-targets -- -D warnings
+cargo test
+RUSTFLAGS="-C target-cpu=x86-64-v3" cargo build --release --target x86_64-unknown-linux-musl
+```
+
+- The release build must be static. It needs `musl-tools` and the musl target
+  (`rustup target add x86_64-unknown-linux-musl`). LTO is set in `Cargo.toml`.
+- **Never run `xps` without `--root` on the build host.** The default root is `/`.
+- Map every path in the target root with `Root::resolve`. Joining paths by hand
+  follows symlinks out of the root.
+- Check everything that can fail before the snapshot and the first file change.
+- Test changes to `src/btrfs.rs` on a loop-mounted Btrfs image, in a separate
+  mount namespace. `cargo test` does not cover snapshots and rollback.
+- Set the same version in `Cargo.toml` and `xps/xps.toml`, and increase it for
+  every change users should get: `xps upgrade` compares versions only.
+- A hook `NAME` is the executable `/usr/lib/xps/hooks/NAME`, which gets the root
+  to act on in `XPS_ROOT`. Hooks run on the live root only.
+- `.github/workflows/build-xps.yml` checks PRs, and on `main` publishes `xps` and
+  `xps.xps` to the rolling release.
+
 ## dinit services
 
 ```bash
@@ -108,7 +135,8 @@ dinit-check -d path/to/services service-name
 - Keep configuration as fragments over `defconfig`, not a full `.config`.
 - Keep `CONFIG_EFI_STUB=y`. Do not disable module signing or lockdown support;
   Secure Boot relies on them.
-- Installing a kernel must leave the previous one bootable, for rollback.
+- Installing a kernel must leave the previous one bootable, for rollback. On an
+  upgrade, xps keeps the old version's `/usr/lib/modules` files until the next one.
 
 Dry run, from the unpacked source, with an output directory outside the repo:
 

@@ -30,10 +30,10 @@ PACKAGE_REQUIRED = {
     "release": int,
     "description": str,
     "license": str,
-    "source": str,
-    "sha256": str,
 }
-PACKAGE_OPTIONAL = {"depends": list}
+# Recipes without a source package files that are already in the repository or
+# were built from it. Their steps start in an empty directory.
+PACKAGE_OPTIONAL = {"depends": list, "source": str, "sha256": str}
 BUILD_REQUIRED = {"steps": list}
 BUILD_OPTIONAL = {"depends": list, "cflags": str, "cxxflags": str, "ldflags": str}
 
@@ -81,10 +81,13 @@ def load_recipe(path):
             raise RecipeError(f"package.{key} has unsupported characters: {package[key]!r}")
     if package["release"] < 1:
         raise RecipeError("package.release must be at least 1")
-    if not package["source"].startswith("https://"):
-        raise RecipeError("package.source must be an https:// URL")
-    if not re.fullmatch(r"[0-9a-f]{64}", package["sha256"]):
-        raise RecipeError(f"package.sha256 is not a SHA-256: {package['sha256']!r}")
+    if ("source" in package) != ("sha256" in package):
+        raise RecipeError("package.source and package.sha256 need each other")
+    if "source" in package:
+        if not package["source"].startswith("https://"):
+            raise RecipeError("package.source must be an https:// URL")
+        if not re.fullmatch(r"[0-9a-f]{64}", package["sha256"]):
+            raise RecipeError(f"package.sha256 is not a SHA-256: {package['sha256']!r}")
     if not recipe["build"]["steps"]:
         raise RecipeError("build.steps is empty")
     return recipe
@@ -221,10 +224,15 @@ def build(recipe, recipe_dir, output):
         files_dir = staging / "FILES"
         files_dir.mkdir(parents=True)
 
-        print(f"==> Fetching {recipe['package']['source']}", flush=True)
-        source = extract(fetch_source(recipe["package"], work), work / "source")
-        # The top directory's timestamp comes from the tarball, so it is stable.
-        mtime = int(source.stat().st_mtime)
+        if "source" in recipe["package"]:
+            print(f"==> Fetching {recipe['package']['source']}", flush=True)
+            source = extract(fetch_source(recipe["package"], work), work / "source")
+            # The top directory's timestamp comes from the tarball, so it is stable.
+            mtime = int(source.stat().st_mtime)
+        else:
+            source = work / "source"
+            source.mkdir()
+            mtime = int(os.environ.get("SOURCE_DATE_EPOCH") or source.stat().st_mtime)
 
         print("==> Building", flush=True)
         variables = build_variables(recipe, recipe_dir, files_dir)
@@ -264,7 +272,7 @@ def main():
         if args.dry_run:
             script = build_script(recipe)
             subprocess.run(["bash", "-n", "-c", script], check=True)
-            print(f"# source: {package['source']}\n# sha256: {package['sha256']}")
+            print(f"# source: {package.get('source')}\n# sha256: {package.get('sha256')}")
             for key, value in build_variables(recipe, recipe_dir, "/tmp/PKGDIR").items():
                 print(f"export {key}={shlex.quote(value)}")
             print(f"{script}# output: {output}")

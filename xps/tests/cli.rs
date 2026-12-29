@@ -1,0 +1,309 @@
+//! Runs the xps binary against a file:// repository and a temporary root.
+
+use std::collections::BTreeMap;
+use std::fmt::Write as _;
+use std::fs;
+use std::os::unix::fs::{PermissionsExt, symlink};
+use std::path::{Path, PathBuf};
+use std::process::Command;
+
+use sha2::{Digest, Sha256};
+use tar::{Builder, EntryType, Header};
+use tempfile::TempDir;
+
+/// Contents of a test package.
+#[derive(Default)]
+struct Spec<'a> {
+    version: &'a str,
+    depends: &'a [&'a str],
+    dirs: &'a [&'a str],
+    files: &'a [(&'a str, &'a str)],
+    symlinks: &'a [(&'a str, &'a str)],
+    /// Unlisted file, to break the manifest.
+    extra: Option<&'a str>,
+}
+
+struct Fixture {
+    tmp: TempDir,
+    index: BTreeMap<String, String>,
+}
+
+fn sha256(data: &[u8]) -> String {
+    Sha256::digest(data).iter().map(|byte| format!("{byte:02x}")).collect()
+}
+
+impl Fixture {
+    fn new() -> Self {
+        let tmp = tempfile::tempdir().unwrap();
+        fs::create_dir(tmp.path().join("repo")).unwrap();
+        fs::create_dir_all(tmp.path().join("root/etc/xps")).unwrap();
+        let config = format!("repository = \"file://{}/repo\"\n", tmp.path().display());
+        fs::write(tmp.path().join("root/etc/xps/xps.conf"), config).unwrap();
+        Self { tmp, index: BTreeMap::new() }
+    }
+
+    fn root(&self, path: &str) -> PathBuf {
+        self.tmp.path().join("root").join(path)
+    }
+
+    fn read(&self, path: &str) -> String {
+        fs::read_to_string(self.root(path)).unwrap()
+    }
+
+    /// Add a package to the repository and sync the root.
+    fn publish(&mut self, name: &str, spec: &Spec) {
+        let mut metadata = format!(
+            "[package]\nname = \"{name}\"\nversion = \"{}\"\nrelease = 1\narchitecture = \"x86_64_v3\"\n\
+             description = \"The {name} package\"\nlicense = \"MIT\"\ndepends = {:?}\n\n\
+             [hooks]\npost_install = [\"rebuild-uki\"]\n\n[files]\n",
+            spec.version, spec.depends
+        );
+        for (path, data) in spec.files {
+            writeln!(metadata, "\"{path}\" = \"{}\"", sha256(data.as_bytes())).unwrap();
+        }
+        metadata += "\n[symlinks]\n";
+        for (path, target) in spec.symlinks {
+            writeln!(metadata, "\"{path}\" = \"{target}\"").unwrap();
+        }
+
+        let mut archive = Builder::new(zstd::Encoder::new(Vec::new(), 1).unwrap());
+        let mut add = |path: String, kind: EntryType, mode: u32, data: &str, link: &str| {
+            let mut header = Header::new_gnu();
+            header.set_entry_type(kind);
+            header.set_mode(mode);
+            header.set_uid(0);
+            header.set_gid(0);
+            header.set_mtime(1_000_000_000);
+            header.set_size(data.len() as u64);
+            if kind.is_symlink() {
+                archive.append_link(&mut header, path, link).unwrap();
+            } else {
+                archive.append_data(&mut header, path, data.as_bytes()).unwrap();
+            }
+        };
+        add("METADATA.toml".into(), EntryType::Regular, 0o644, &metadata, "");
+        add("FILES/".into(), EntryType::Directory, 0o755, "", "");
+        for path in spec.dirs {
+            add(format!("FILES/{path}/"), EntryType::Directory, 0o755, "", "");
+        }
+        for (path, data) in spec.files {
+            add(format!("FILES/{path}"), EntryType::Regular, 0o755, data, "");
+        }
+        for (path, target) in spec.symlinks {
+            add(format!("FILES/{path}"), EntryType::Symlink, 0o777, "", target);
+        }
+        if let Some(path) = spec.extra {
+            add(format!("FILES/{path}"), EntryType::Regular, 0o644, "extra", "");
+        }
+        let data = archive.into_inner().unwrap().finish().unwrap();
+
+        let filename = format!("{name}-{}-1-x86_64_v3.xps", spec.version);
+        fs::write(self.tmp.path().join("repo").join(&filename), &data).unwrap();
+        self.index.insert(
+            name.to_owned(),
+            format!(
+                "[packages.\"{name}\"]\nversion = \"{}\"\nrelease = 1\narchitecture = \"x86_64_v3\"\n\
+                 description = \"The {name} package\"\nlicense = \"MIT\"\ndepends = {:?}\n\
+                 filename = \"{filename}\"\nsize = {}\nsha256 = \"{}\"\n",
+                spec.version,
+                spec.depends,
+                data.len(),
+                sha256(&data)
+            ),
+        );
+        let index: String = self.index.values().cloned().collect();
+        fs::write(self.tmp.path().join("repo/repo.toml"), index).unwrap();
+        self.xps(&["sync"]);
+    }
+
+    fn run(&self, args: &[&str]) -> (bool, String) {
+        let output = Command::new(env!("CARGO_BIN_EXE_xps"))
+            .arg("--root")
+            .arg(self.root(""))
+            .args(args)
+            .output()
+            .unwrap();
+        let text = [output.stdout, output.stderr].concat();
+        (output.status.success(), String::from_utf8(text).unwrap())
+    }
+
+    #[track_caller]
+    fn xps(&self, args: &[&str]) -> String {
+        let (success, output) = self.run(args);
+        assert!(success, "xps {args:?} failed:\n{output}");
+        output
+    }
+
+    #[track_caller]
+    fn xps_fails(&self, args: &[&str], message: &str) {
+        let (success, output) = self.run(args);
+        assert!(!success, "xps {args:?} did not fail:\n{output}");
+        assert!(output.contains(message), "no {message:?} in:\n{output}");
+    }
+}
+
+fn exists(path: &Path) -> bool {
+    path.symlink_metadata().is_ok()
+}
+
+#[test]
+fn installs_with_dependencies_and_removes() {
+    let mut fixture = Fixture::new();
+    fixture.publish(
+        "lib",
+        &Spec {
+            version: "1",
+            files: &[("usr/lib/lib.so", "lib")],
+            dirs: &["usr", "usr/lib"],
+            ..Default::default()
+        },
+    );
+    fixture.publish(
+        "app",
+        &Spec {
+            version: "1",
+            depends: &["lib", "absent"],
+            dirs: &["etc", "etc/app.d", "usr", "usr/bin"],
+            files: &[("usr/bin/app", "app")],
+            symlinks: &[("usr/bin/alias", "app")],
+            ..Default::default()
+        },
+    );
+    assert!(fixture.xps(&["search", "APP"]).contains("app 1-1\n"));
+
+    let output = fixture.xps(&["install", "app"]);
+    assert!(output.contains("not in the repository, install them separately: absent"), "{output}");
+    assert!(output.contains("skipping the snapshot"), "{output}");
+    assert!(output.contains("skipping hooks: rebuild-uki"), "{output}");
+    assert_eq!(fixture.read("usr/lib/lib.so"), "lib");
+    assert_eq!(fixture.read("usr/bin/alias"), "app");
+    assert!(fixture.root("etc/app.d").is_dir());
+    let mode = fixture.root("usr/bin/app").metadata().unwrap().permissions().mode();
+    assert_eq!(mode & 0o7777, 0o755);
+    assert!(fixture.xps(&["info", "app"]).contains("Installed:    1-1"));
+    assert!(fixture.xps(&["install", "app"]).contains("up to date"));
+
+    fixture.xps_fails(&["remove", "lib"], "app depends on lib");
+    fixture.xps(&["remove", "app", "lib"]);
+    assert!(!exists(&fixture.root("usr")));
+    assert!(!exists(&fixture.root("etc/app.d")));
+    assert!(exists(&fixture.root("etc/xps/xps.conf")));
+    assert!(!exists(&fixture.root("var/lib/xps/local/app.toml")));
+}
+
+#[test]
+fn upgrade_replaces_files_and_keeps_changed_configuration() {
+    let mut fixture = Fixture::new();
+    let old = [("etc/changed", "1"), ("etc/same", "1"), ("usr/old", "1"), ("usr/app", "1")];
+    let new = [("etc/changed", "2"), ("etc/same", "2"), ("usr/app", "2")];
+    fixture.publish("app", &Spec { version: "1.9", files: &old, ..Default::default() });
+    fixture.xps(&["install", "app"]);
+    fs::write(fixture.root("etc/changed"), "mine").unwrap();
+
+    assert!(fixture.xps(&["upgrade"]).contains("Nothing to do"));
+    fixture.publish("app", &Spec { version: "1.10", files: &new, ..Default::default() });
+    fixture.xps(&["upgrade"]);
+    assert_eq!(fixture.read("usr/app"), "2");
+    assert_eq!(fixture.read("etc/same"), "2");
+    assert_eq!(fixture.read("etc/changed"), "mine");
+    assert_eq!(fixture.read("etc/changed.xpsnew"), "2");
+    assert!(!exists(&fixture.root("usr/old")));
+
+    // An older version in the repository is not a downgrade.
+    fixture.publish("app", &Spec { version: "1.9", files: &old, ..Default::default() });
+    assert!(fixture.xps(&["upgrade"]).contains("Nothing to do"));
+
+    fixture.xps(&["remove", "app"]);
+    assert_eq!(fixture.read("etc/changed"), "mine");
+    assert!(!exists(&fixture.root("etc/same")));
+}
+
+#[test]
+fn upgrade_keeps_one_previous_kernel() {
+    let mut fixture = Fixture::new();
+    for version in ["1", "2", "3"] {
+        let dir = format!("usr/lib/modules/{version}");
+        let file = format!("{dir}/vmlinuz");
+        let dirs = ["usr", "usr/lib", "usr/lib/modules", &dir];
+        fixture.publish(
+            "linux",
+            &Spec { version, dirs: &dirs, files: &[(&file, version)], ..Default::default() },
+        );
+        fixture.xps(if version == "1" { &["install", "linux"] } else { &["upgrade"] });
+    }
+    assert!(!exists(&fixture.root("usr/lib/modules/1")));
+    assert_eq!(fixture.read("usr/lib/modules/2/vmlinuz"), "2");
+    assert_eq!(fixture.read("usr/lib/modules/3/vmlinuz"), "3");
+    fixture.xps(&["remove", "linux"]);
+    assert!(!exists(&fixture.root("usr")));
+}
+
+#[test]
+fn refuses_conflicts_before_changing_anything() {
+    let mut fixture = Fixture::new();
+    fixture
+        .publish("a", &Spec { version: "1", files: &[("usr/bin/x", "a")], ..Default::default() });
+    fixture.publish(
+        "b",
+        &Spec {
+            version: "1",
+            files: &[("usr/bin/first", "b"), ("usr/sbin/x", "b")],
+            ..Default::default()
+        },
+    );
+    fs::create_dir_all(fixture.root("usr/bin")).unwrap();
+    symlink("bin", fixture.root("usr/sbin")).unwrap();
+    fs::write(fixture.root("usr/bin/x"), "untracked").unwrap();
+
+    fixture.xps_fails(&["install", "a"], "belongs to no package");
+    assert_eq!(fixture.read("usr/bin/x"), "untracked");
+    fixture.xps(&["install", "--overwrite", "a"]);
+    assert_eq!(fixture.read("usr/bin/x"), "a");
+
+    // The same file through the /usr/sbin link.
+    fixture.xps_fails(&["install", "--overwrite", "b"], "/usr/sbin/x belongs to a");
+    assert!(!exists(&fixture.root("usr/bin/first")));
+}
+
+#[test]
+fn rejects_bad_packages() {
+    let mut fixture = Fixture::new();
+    let files = [("usr/x", "x")];
+    fixture.publish(
+        "extra",
+        &Spec { version: "1", files: &files, extra: Some("usr/evil"), ..Default::default() },
+    );
+    fixture.xps_fails(&["install", "extra"], "do not match the manifest");
+
+    fixture.publish("app", &Spec { version: "1", files: &files, ..Default::default() });
+    let archive = fixture.tmp.path().join("repo/app-1-1-x86_64_v3.xps");
+    let mut data = fs::read(&archive).unwrap();
+    *data.last_mut().unwrap() ^= 1;
+    fs::write(&archive, data).unwrap();
+    fixture.xps_fails(&["install", "app"], "checksum mismatch");
+    assert!(!exists(&fixture.root("usr")));
+}
+
+#[test]
+fn never_writes_through_links_out_of_the_root() {
+    let mut fixture = Fixture::new();
+    let outside = fixture.tmp.path().join("outside");
+    fs::create_dir(&outside).unwrap();
+    symlink(&outside, fixture.root("opt")).unwrap();
+    fixture.publish(
+        "app",
+        &Spec { version: "1", dirs: &["opt"], files: &[("opt/x", "x")], ..Default::default() },
+    );
+    fixture.xps(&["install", "app"]);
+    assert!(!exists(&outside.join("x")));
+    fixture.xps(&["remove", "app"]);
+}
+
+#[test]
+fn needs_a_synced_index_and_a_safe_url() {
+    let fixture = Fixture::new();
+    fixture.xps_fails(&["search", "x"], "run `xps sync` first");
+    fixture.xps_fails(&["rollback"], "only works on the live root");
+    fs::write(fixture.root("etc/xps/xps.conf"), "repository = \"http://example.com\"\n").unwrap();
+    fixture.xps_fails(&["sync"], "must be an https:// or file:/// URL");
+}
