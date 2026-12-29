@@ -5,20 +5,20 @@ final mainline kernels, UEFI-only Secure Boot, and built-in rollback.
 
 ## Current state
 
-The repository is a skeleton. Look at the tree before relying on a tool.
+The repository is mostly a skeleton. Look at the tree before relying on a tool.
 
 | Path | Purpose | Status |
 | --- | --- | --- |
 | `xps/` | xps package tooling | empty |
-| `recipes/<category>/` | package recipes (`desktop`, `wayland` so far) | empty |
+| `recipes/<category>/<name>/xps.toml` | package recipes (`core`, `desktop`, `wayland`) | `core/linux-mainline` only |
 | `iso-builder/` | scripts that build the install ISO | empty |
 
-- The xps recipe format and command line are **not defined yet**. Never invent
-  an xps command, flag or recipe field, or report one as run. If a task depends
-  on an undefined part, ask, or propose a definition in the PR description.
-- No location is set for service files or the `linux-mainline` recipe. Follow
-  existing files if there are any; otherwise state the location you chose in
-  the PR.
+- The xps tool **does not exist yet**, and the only recipe format is what
+  `recipes/core/linux-mainline/xps.toml` uses. Never invent an xps command, flag
+  or recipe field, or report one as run. If a task depends on an undefined part,
+  ask, or propose a definition in the PR description.
+- No location is set for service files. Follow existing files if there are any;
+  otherwise state the location you chose in the PR.
 - When you add a real build or validation command, update this file in the same
   change.
 
@@ -53,6 +53,8 @@ shellcheck -x path/to/script.sh  # add -s bash if the file has no shebang
 
 - Pin an exact upstream version and a SHA-256 for every source. Never use
   `SKIP`, a placeholder checksum, or a moving target such as `latest` or a branch.
+  The one exception is `sha256 = "pending"` in `linux-mainline` until its watcher
+  first runs. Never build a package in that state.
 - Compute the checksum from the file you downloaded, and verify upstream's
   signature or published checksum when there is one.
 - Install into the staging directory only, never the build host's `/`.
@@ -82,7 +84,11 @@ dinit-check -d path/to/services service-name
 
 ## linux-mainline kernel
 
-- Package final mainline releases only: no `-rc`, `-next` or git snapshots.
+- Package final releases only: no `-rc`, `-next` or git snapshots. Use mainline,
+  or the newest stable release while mainline is an `-rc`.
+- `.github/workflows/mainline-kernel-watch.yml` maintains `version`, `release`
+  and `sha256` in the recipe through `.github/scripts/kernel_watch.py`. Do not
+  bump them by hand.
 - Verify the kernel.org PGP signature, and pin the SHA-256 of the tarball.
 - Keep configuration as fragments over `defconfig`, not a full `.config`.
 - Keep `CONFIG_EFI_STUB=y`. Do not disable module signing or lockdown support;
