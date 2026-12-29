@@ -1,0 +1,22 @@
+[package]
+name = "binutils"
+version = "2.47"
+release = 1
+description = "Tools for object files: objcopy and objdump"
+license = "GPL-3.0-or-later"
+source = "https://ftp.gnu.org/gnu/binutils/binutils-2.47.tar.xz"
+sha256 = "154ab23b60070e8f27013c22977f1129425d67d1e8acd6e13010e617811e4cff"
+
+[build]
+depends = ["bison", "flex", "gcc", "make"]
+cflags = "-O2 -march=x86-64-v3"
+# Only what xync-mkuki needs, until xyncOS has a compiler to go with the rest.
+# libtool drops a plain -static, so the programs are linked with -all-static.
+steps = [
+  'mkdir build && cd build',
+  '../configure --prefix=/usr --disable-nls --disable-shared --disable-gas --disable-gdb --disable-gold --disable-gprof --disable-gprofng --disable-ld --disable-plugins --disable-werror --without-debuginfod --without-zstd',
+  'make -j"$(nproc)" MAKEINFO=true configure-host',
+  'make -j"$(nproc)" MAKEINFO=true LDFLAGS=-all-static all-binutils',
+  'install -Dm755 -s -t "$PKGDIR/usr/bin" binutils/objcopy binutils/objdump',
+  'install -Dm644 ../COPYING3 "$PKGDIR/usr/share/licenses/binutils/COPYING3"',
+]

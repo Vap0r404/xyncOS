@@ -4,7 +4,8 @@
 Usage: build-recipe.py [--dry-run] [--output DIR] path/to/xps.toml
 
 An .xps file is a zstd-compressed tar holding METADATA.toml and FILES/, the tree
-to install at /. Needs only the Python standard library, bash, GNU tar and zstd.
+to install at /. Needs only the Python standard library, bash, GNU tar and zstd, and
+bsdtar if the source is an RPM package.
 """
 
 import argparse
@@ -136,8 +137,10 @@ def fetch_source(package, directory):
 def extract(tarball, directory):
     """Unpack the tarball and return the source tree's top directory."""
     directory.mkdir()
+    # GNU tar does not read RPM packages.
+    tar = "bsdtar" if tarball.suffix == ".rpm" else "tar"
     subprocess.run(
-        ["tar", "-xf", str(tarball), "-C", str(directory), "--no-same-owner"], check=True
+        [tar, "-xf", str(tarball), "-C", str(directory), "--no-same-owner"], check=True
     )
     entries = list(directory.iterdir())
     if len(entries) == 1 and entries[0].is_dir():

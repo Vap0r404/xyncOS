@@ -1,0 +1,13 @@
+#!/bin/sh
+# Run a login prompt on serial port $1, if the computer has it.
+#
+# Linux has device files for four ports, whether they exist or not. Without a port,
+# getty fails, and dinit would restart it again and again.
+set -eu
+
+if ! stty -F "/dev/$1" > /dev/null 2>&1; then
+  echo "getty-serial: there is no serial port $1" > /dev/kmsg
+  # Stay, so that dinit has nothing to restart.
+  exec sleep 2147483647
+fi
+exec getty -L 115200 "$1" vt100

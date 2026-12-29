@@ -14,13 +14,16 @@ The repository is mostly a skeleton. Look at the tree before relying on a tool.
 | `scripts/build-recipe.py` | builds an `.xps` package from a recipe | working |
 | `scripts/update-repo-index.py` | adds packages to the `repo.toml` index | working |
 | `scripts/publish-packages.sh` | uploads packages and the index to the release | CI only |
+| `tests/secure-boot/` | tests Secure Boot and kernel updates on an installed system | working |
+| `tests/xync-stub/` | runs the EFI stub on the build host with broken images | working |
 | `iso-builder/` | builds the signed live ISO and boots it in QEMU | working, no installer yet |
 
 - The recipe format is what `scripts/build-recipe.py` accepts, and it rejects
   unknown fields. The xps commands are what `xps --help` lists. Never invent a
   command, flag or recipe field, or report one as run. If a task depends on an
   undefined part, ask, or propose a definition in the PR description.
-- No hook programs exist yet, so xps skips every hook with a warning.
+- `recipes/core/xync-boot` has the `rebuild-uki` and `sign-efi` hooks. xps skips
+  other hooks with a warning.
 - Boot services are in `recipes/core/xync-filesystem/files/etc/dinit.d/`. A
   package's own services go to `/etc/dinit.d/` from its recipe. Users enable a
   service with a link in `/etc/dinit.d/boot.d/`.
@@ -200,6 +203,45 @@ iso-builder/test-iso.sh --untrusted dist/xyncos-rolling-x86_64_v3.iso
 ```bash
 xorriso -indev path/to/image.iso -report_el_torito plain
 ```
+
+## Boot files of an installed system
+
+- The chain is firmware, `shim` (signed by Microsoft), Limine (as `grubx64.efi`),
+  then the unified kernel image (UKI). shim accepts the last two because they are
+  signed with a key that `sign-efi` makes on each machine, in
+  `/var/lib/xync-secureboot/`, and that the user approves once in MokManager.
+- `rebuild-uki` does nothing without `/etc/kernel/cmdline`, so the live image has no
+  such file. An installer must create it and mount the ESP at `/boot`.
+- Ship Fedora's shim files unchanged. A newer shim needs new hashes in the recipe,
+  for the package and for each file. Verify the signature of the RPM.
+- Every EFI program that shim starts needs a `.sbat` section. Increase our stub's
+  generation in `stub.c` after fixing a Secure Boot bypass in it.
+- After a change to `stub.c`, run its own test, and add a case for each new check:
+
+```bash
+shellcheck tests/xync-stub/run.sh
+tests/xync-stub/run.sh
+```
+
+- Treat the ESP as untrusted: only sign files whose hash `rebuild-uki` recorded, and
+  never replace a kernel image that works with one that has not been started.
+- Limine only accepts the exact `limine.conf` whose hash is in its signed binary. The
+  possible menus are built from `recipes/core/xync-boot/menus/`.
+- After a change to `shim`, `limine`, `binutils`, `sbctl`, `xync-boot` or the hooks
+  in xps, put the packages in a directory as described under "iso-builder", then run
+  as a normal user:
+
+```bash
+shellcheck -x tests/secure-boot/build-disk.sh recipes/core/xync-boot/files/usr/bin/* \
+  recipes/core/xync-boot/files/usr/lib/xync/* recipes/core/xync-boot/files/usr/lib/xps/hooks/*
+python3 -m py_compile tests/secure-boot/run.py
+tests/secure-boot/build-disk.sh --dry-run --repository DIR --old-kernel VMLINUZ --output DISK
+tests/secure-boot/build-disk.sh --repository DIR --old-kernel VMLINUZ --output DISK
+tests/secure-boot/run.py DISK
+```
+
+- `.github/workflows/secure-boot-test.yml` does the same on PRs, with Ubuntu's kernel
+  as the old one, and after new packages are published.
 
 ## Safety
 

@@ -1,0 +1,34 @@
+[package]
+name = "xync-boot"
+version = "0.1.0"
+release = 1
+description = "Builds and signs the boot files after kernel updates"
+license = "MPL-2.0"
+depends = ["binutils", "busybox", "limine", "sbctl", "shim", "xync-filesystem"]
+
+[build]
+depends = ["mingw-w64-gcc"]
+# The stub is a UEFI program, which is a Windows-style executable: MinGW makes those
+# directly. It runs before an operating system has enabled AVX, so it gets no -march.
+cflags = "-std=gnu11 -Os -Wall -Wextra -Werror -ffreestanding -fshort-wchar -fno-stack-protector -fno-asynchronous-unwind-tables -mno-red-zone -mgeneral-regs-only"
+ldflags = "-nostdlib -s -Wl,--subsystem,10,-e,efi_main,--dynamicbase,--nxcompat,--no-insert-timestamp"
+steps = [
+  'cp -r "$RECIPE_DIR/files/." "$PKGDIR"',
+  'chmod 755 "$PKGDIR"/usr/bin/* "$PKGDIR"/usr/lib/xps/hooks/*',
+  'lib="$PKGDIR/usr/lib/xync"',
+  'x86_64-w64-mingw32-gcc $CFLAGS -DSTUB_VERSION="\"$VERSION\"" -o "$lib/stub.efi" "$RECIPE_DIR/stub.c" $LDFLAGS',
+  'chmod 644 "$lib/stub.efi"',
+  # Every boot menu that rebuild-uki can choose, with the hash that Limine wants.
+  'mkdir "$lib/menus"',
+  'cd "$RECIPE_DIR/menus"',
+  'cat current > "$lib/menus/current.conf"',
+  'cat current windows > "$lib/menus/current-windows.conf"',
+  'cat current previous > "$lib/menus/current-previous.conf"',
+  'cat current previous windows > "$lib/menus/current-previous-windows.conf"',
+  'for menu in "$lib"/menus/*.conf; do b2sum < "$menu" | cut -d " " -f 1 > "$menu.b2sum"; done',
+  # The boot entry that shim's fallback program creates: file, title, options, text.
+  '''printf '\uFEFFshimx64.efi,xyncOS,,This is the boot entry for xyncOS\n' | iconv -f UTF-8 -t UTF-16LE > "$lib/BOOTX64.CSV"''',
+]
+
+[hooks]
+post_install = ["rebuild-uki", "sign-efi"]

@@ -1,0 +1,60 @@
+# shellcheck shell=sh
+# Shared by the rebuild-uki and sign-efi hooks.
+#
+# The EFI system partition (ESP) can be changed by anyone who can start another
+# system on this computer, so nothing on it is trusted. $state is on the root
+# filesystem and holds this machine's private key, plus:
+#   pending  SHA-256 of an image that rebuild-uki made and sign-efi has to sign
+#   signed   SHA-256 of each image that sign-efi signed
+#   menu     name of the boot menu to install, a file in /usr/lib/xync/menus
+#   limine   SHA-256 of the signed boot loader, and of what it was made from
+
+# The system to act on. `xps rollback` passes the root it is about to switch to.
+root=${XPS_ROOT:-/}
+root=${root%/}
+# Only for building disk images: the ESP, and the state of the running system.
+esp=${XYNC_ESP:-/boot}
+state=${XYNC_STATE:-/var/lib/xync-secureboot}
+# shellcheck disable=SC2034 # The hooks use these.
+{
+  lib=$root/usr/lib/xync
+  dir=$esp/EFI/xyncOS
+  current=$dir/xyncos-mainline.efi
+  previous=$dir/xyncos-mainline-prev.efi
+}
+
+die() {
+  echo "${hook:?}: $*" >&2
+  exit 1
+}
+
+# Exit if this system does not boot from its disk, like the live image. Once it is
+# set up to, a missing ESP is an error: the kernel would silently not be updated.
+check_setup() {
+  if [ ! -s "$root/etc/kernel/cmdline" ]; then
+    echo "$hook: no /etc/kernel/cmdline, so this system is not set up to boot from disk, skipping"
+    exit 0
+  fi
+  [ -n "${XYNC_ESP:-}" ] || mountpoint -q "$esp" \
+    || die "the EFI system partition is not mounted at $esp"
+  mkdir -p "$dir"
+  mkdir -p "$state"
+  chmod 700 "$state"
+}
+
+hash_of() {
+  sha256sum < "$1" | cut -d ' ' -f 1
+}
+
+# Whether the hash of file $1 is in the list $2.
+listed() {
+  [ -f "$1" ] && [ -f "$state/$2" ] && grep -qxF "$(hash_of "$1")" "$state/$2"
+}
+
+# Replace $2 with a copy of $1, so that a power cut leaves the old or the new file.
+replace() {
+  cp "$1" "$2.new"
+  sync
+  mv "$2.new" "$2"
+  sync
+}

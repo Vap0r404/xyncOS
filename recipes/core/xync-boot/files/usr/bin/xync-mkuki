@@ -1,0 +1,96 @@
+#!/bin/sh
+# Combine a kernel, an initramfs and a command line into one EFI program, a unified
+# kernel image (UKI). A single signature then covers all of them.
+#
+# Usage: xync-mkuki [--dry-run] --linux FILE --initrd FILE --cmdline TEXT
+#                   --os-release FILE [--uname VERSION] [--stub FILE] --output FILE
+#
+# Needs objcopy and objdump. The output is not signed.
+set -eu
+
+die() {
+  echo "xync-mkuki: $*" >&2
+  exit 1
+}
+
+dry_run=false linux='' initrd='' cmdline='' os_release='' uname='' output=''
+stub=/usr/lib/xync/stub.efi
+while [ $# -gt 0 ]; do
+  case $1 in
+    --dry-run) dry_run=true; shift; continue ;;
+    --help) sed -n '2,/^set/s/^# \{0,1\}//p' "$0"; exit ;;
+    --linux | --initrd | --cmdline | --os-release | --uname | --stub | --output) ;;
+    *) die "unknown option: $1" ;;
+  esac
+  [ $# -ge 2 ] || die "$1 needs a value"
+  case $1 in
+    --linux) linux=$2 ;;
+    --initrd) initrd=$2 ;;
+    --cmdline) cmdline=$2 ;;
+    --os-release) os_release=$2 ;;
+    --uname) uname=$2 ;;
+    --stub) stub=$2 ;;
+    --output) output=$2 ;;
+  esac
+  shift 2
+done
+[ -n "$output" ] || die "--output is missing"
+[ -n "$cmdline" ] || die "--cmdline is missing"
+for file in "$linux" "$initrd" "$os_release" "$stub"; do
+  [ -s "$file" ] || die "missing or empty file: ${file:-an option was left out}"
+done
+# The stub converts the command line to UTF-16 one byte at a time.
+[ -z "$(printf %s "$cmdline" | LC_ALL=C tr -d ' -~')" ] || die "the command line is not plain ASCII"
+# The limit of x86 kernels, which would cut off the rest.
+[ "${#cmdline}" -le 2047 ] || die "the command line is too long"
+
+run() {
+  if $dry_run; then echo "+ $*"; else "$@"; fi
+}
+
+work="$(mktemp -d)"
+trap 'rm -rf "$work"' EXIT
+printf %s "$cmdline" > "$work/cmdline"
+printf %s "${uname:-unknown}" > "$work/uname"
+
+# New sections go after the stub's last one, each at the start of a page.
+layout="$(objdump -h -w "$stub")" || die "cannot read $stub"
+next=0
+while read -r index _ size address _; do
+  case $index in '' | *[!0-9]*) continue ;; esac
+  end=$((0x$address + 0x$size))
+  [ "$end" -le "$next" ] || next=$end
+done << END
+$layout
+END
+[ "$next" -gt 0 ] || die "$stub has no sections"
+
+set --
+add() {
+  next=$(((next + 4095) / 4096 * 4096))
+  set -- "$1" "$2" "$(printf '0x%x' "$next")"
+  next=$((next + $(stat -L -c %s "$2")))
+  arguments="$arguments --add-section $1=$2 --set-section-flags $1=contents,alloc,load,readonly,data --change-section-vma $1=$3"
+}
+# objcopy gets the files through links, so that their names can have spaces.
+for pair in "os-release:$os_release" "linux:$linux" "initrd:$initrd"; do
+  ln -s "$(realpath "${pair#*:}")" "$work/${pair%%:*}"
+done
+arguments=
+add .osrel "$work/os-release"
+add .cmdline "$work/cmdline"
+add .uname "$work/uname"
+add .initrd "$work/initrd"
+add .linux "$work/linux"
+# shellcheck disable=SC2086 # Nothing in $arguments has spaces, see above.
+run objcopy $arguments "$stub" "$work/uki.efi"
+$dry_run && exit
+
+# objcopy accepts layouts that firmware rejects, so read everything back.
+for pair in "os-release:.osrel" "cmdline:.cmdline" "uname:.uname" "initrd:.initrd" "linux:.linux"; do
+  file=$work/${pair%%:*}
+  objcopy -O binary --only-section="${pair#*:}" "$work/uki.efi" "$work/section"
+  head -c "$(stat -L -c %s "$file")" "$work/section" | cmp -s - "$file" \
+    || die "the section ${pair#*:} is damaged"
+done
+cp "$work/uki.efi" "$output"

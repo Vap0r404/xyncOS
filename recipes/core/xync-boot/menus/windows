@@ -1,0 +1,4 @@
+
+/Windows
+    protocol: efi_boot_entry
+    entry: Windows Boot Manager
