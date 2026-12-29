@@ -1,0 +1,24 @@
+[package]
+name = "dinit"
+version = "0.23.1"
+release = 1
+description = "Service manager and init system"
+license = "Apache-2.0"
+source = "https://github.com/davmac314/dinit/releases/download/v0.23.1/dinit-0.23.1.tar.xz"
+sha256 = "1484602da65e93796602433dba38f575636c07a203a3bef1865522ee0a2f37bd"
+depends = ["glibc", "libcap", "libgcc", "libstdc++"]
+
+[build]
+depends = ["gcc", "libcap-devel", "m4", "make"]
+cflags = "-O3 -march=x86-64-v3 -flto=auto"
+cxxflags = "-O3 -march=x86-64-v3 -flto=auto"
+ldflags = "-flto=auto"
+# configure turns capabilities off without a word if libcap is missing, so ask
+# for them explicitly.
+steps = [
+  './configure --prefix=/usr --enable-capabilities --enable-shutdown',
+  'make -j"$(nproc)"',
+  'make DESTDIR="$PKGDIR" install',
+  'install -d "$PKGDIR/etc/dinit.d"',
+  'install -Dm644 LICENSE "$PKGDIR/usr/share/licenses/dinit/LICENSE"',
+]

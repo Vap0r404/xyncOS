@@ -56,18 +56,25 @@ def select_release(data):
     raise ValueError("releases.json lists no final mainline or stable release")
 
 
-def update_recipe(text, version, sha256):
-    """Return the recipe text with a new version and checksum, at release 1."""
+def tarball_url(version):
+    """Return the .tar URL of an upstream version, without .xz or .sign."""
+    return TARBALL_URL.format(major=version.split(".")[0], version=version)
+
+
+def update_recipe(text, version, source, sha256):
+    """Return the recipe text with a new version and source, at release 1."""
     for key, value in (
         ("version", f'"{version}"'),
         ("release", "1"),
+        ("source", f'"{source}"'),
         ("sha256", f'"{sha256}"'),
     ):
         text, count = re.subn(rf"(?m)^{key} = .*$", f"{key} = {value}", text)
         if count != 1:
             raise ValueError(f"expected one `{key}` line in the recipe, found {count}")
     package = tomllib.loads(text)["package"]
-    if (package["version"], package["release"], package["sha256"]) != (version, 1, sha256):
+    expected = {"version": version, "release": 1, "source": source, "sha256": sha256}
+    if any(package[key] != value for key, value in expected.items()):
         raise ValueError("the recipe did not take the new values")
     return text
 
@@ -114,7 +121,7 @@ def verify_signature(tarball, signature, gnupg_home):
 
 def fetch_checksum(version):
     """Download and verify a release tarball, and return its SHA-256."""
-    url = TARBALL_URL.format(major=version.split(".")[0], version=version)
+    url = tarball_url(version)
     with tempfile.TemporaryDirectory() as tmp:
         tarball = Path(tmp, f"linux-{version}.tar.xz")
         signature = Path(tmp, f"linux-{version}.tar.sign")
@@ -151,8 +158,9 @@ def main(recipe):
         set_outputs(changed="false", version=package["version"])
         return
 
+    source = f"{tarball_url(upstream)}.xz"
     recipe.write_text(
-        update_recipe(text, version, fetch_checksum(upstream)), encoding="utf-8"
+        update_recipe(text, version, source, fetch_checksum(upstream)), encoding="utf-8"
     )
     set_outputs(changed="true", version=version)
 
