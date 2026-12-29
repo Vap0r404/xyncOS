@@ -6,7 +6,7 @@ name = "linux-mainline"
 # Always X.Y.Z, matching `make kernelrelease`. Upstream drops a trailing ".0"
 # from file names: 6.12.0 is linux-6.12.tar.xz.
 version = "7.4.0"
-release = 1
+release = 2
 description = "Finalized upstream mainline Linux kernel"
 license = "GPL-2.0-only"
 source = "https://cdn.kernel.org/pub/linux/kernel/v7.x/linux-7.4.tar.xz"
@@ -15,14 +15,16 @@ sha256 = "59e4a4492710120c2bbbb4308a230137d40e5c3addfda656ef443153f02c5db6"
 [build]
 depends = ["bc", "bison", "flex", "openssl-devel", "elfutils-devel", "pahole"]
 cflags = "-O3 -march=x86-64-v3"
-# defconfig makes warnings fatal, and -O3 triggers false ones that -O2 does not.
+# The configuration is defconfig plus ./config. merge_config.sh only warns when the
+# kernel drops an option, so check that each line made it into the result.
 # Everything lands in a per-version directory, so installing a kernel never
 # overwrites another version's files. The `build` link points at the build host.
 steps = [
   'make mrproper',
   'make defconfig',
-  './scripts/config -d WERROR',
-  'make olddefconfig',
+  './scripts/kconfig/merge_config.sh .config "$RECIPE_DIR/config"',
+  '''grep -E '^(CONFIG_[A-Z0-9_]+=|# CONFIG_[A-Z0-9_]+ is not set)' "$RECIPE_DIR/config" > wanted.config''',
+  'if grep -vxFf .config wanted.config; then echo "error: the kernel dropped the options above" >&2; exit 1; fi',
   'make -j"$(nproc)" KCFLAGS="$CFLAGS" bzImage modules',
   'make INSTALL_MOD_PATH="$PKGDIR/usr" modules_install',
   'install -Dm644 arch/x86/boot/bzImage "$PKGDIR/usr/lib/modules/$VERSION/vmlinuz"',

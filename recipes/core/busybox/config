@@ -1,0 +1,26 @@
+# Changes to BusyBox's defconfig. The recipe fails if one is not accepted.
+
+# The seed image has no shared libraries.
+CONFIG_STATIC=y
+CONFIG_EXTRA_CFLAGS="-O2 -march=x86-64-v3"
+
+# The full modprobe, which reads the kernel's modules.dep and modules.alias.
+# CONFIG_MODPROBE_SMALL is not set
+CONFIG_INSMOD=y
+CONFIG_RMMOD=y
+CONFIG_LSMOD=y
+CONFIG_MODINFO=y
+CONFIG_MODPROBE=y
+CONFIG_DEPMOD=y
+CONFIG_FEATURE_MODUTILS_ALIAS=y
+
+# dinit provides these.
+# CONFIG_INIT is not set
+# CONFIG_LINUXRC is not set
+# CONFIG_HALT is not set
+# CONFIG_POWEROFF is not set
+# CONFIG_REBOOT is not set
+# CONFIG_BOOTCHARTD is not set
+
+# Uses the CBQ scheduler, which kernel headers dropped in Linux 6.8.
+# CONFIG_TC is not set

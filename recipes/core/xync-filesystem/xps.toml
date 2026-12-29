@@ -1,0 +1,29 @@
+[package]
+name = "xync-filesystem"
+version = "0.1.0"
+release = 1
+description = "Directory layout, base configuration and boot services"
+license = "MPL-2.0"
+
+[build]
+# Everything is in files/, except for empty directories, links and modes, which
+# git does not store.
+steps = [
+  'cp -r "$RECIPE_DIR/files/." "$PKGDIR"',
+  'cd "$PKGDIR"',
+  'mkdir -p boot dev etc/dinit.d/boot.d etc/xps home mnt proc run sys usr/bin usr/include usr/lib usr/share usr/src',
+  'mkdir -p var/cache var/lib var/log var/spool',
+  'install -d -m 0700 root',
+  'install -d -m 1777 tmp var/tmp',
+  'chmod 0600 etc/shadow',
+  # One directory each for programs and libraries.
+  'ln -s usr/bin bin',
+  'ln -s usr/bin sbin',
+  'ln -s usr/lib lib',
+  'ln -s usr/lib lib64',
+  'ln -s bin usr/sbin',
+  'ln -s lib usr/lib64',
+  'ln -s ../run var/run',
+  'ln -s ../run/lock var/lock',
+  'ln -s ../proc/self/mounts etc/mtab',
+]

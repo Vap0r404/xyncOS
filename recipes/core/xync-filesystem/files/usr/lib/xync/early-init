@@ -1,0 +1,31 @@
+#!/bin/sh
+# Prepare the filesystems before any other service starts. The initramfs may have
+# mounted some of them already.
+set -eu
+
+mount_once() {
+  mountpoint -q "$4" || mount -t "$1" -o "$2" "$3" "$4"
+}
+
+mount_once proc nosuid,noexec,nodev proc /proc
+mount_once sysfs nosuid,noexec,nodev sysfs /sys
+mount_once devtmpfs nosuid,mode=0755 devtmpfs /dev
+mount_once tmpfs nosuid,nodev,mode=0755 tmpfs /run
+mkdir -p /dev/pts /dev/shm /run/lock
+mount_once devpts nosuid,noexec,gid=5,mode=0620 devpts /dev/pts
+mount_once tmpfs nosuid,nodev,mode=1777 tmpfs /dev/shm
+
+# Present only when the kernel or the firmware supports them.
+if [ -d /sys/kernel/security ]; then
+  mount_once securityfs nosuid,noexec,nodev securityfs /sys/kernel/security
+fi
+if [ -d /sys/firmware/efi/efivars ]; then
+  mount_once efivarfs nosuid,noexec,nodev efivarfs /sys/firmware/efi/efivars
+fi
+
+mount -o remount,rw /
+# A missing data disk must not keep the system from starting.
+mount -a || echo "early-init: some filesystems in /etc/fstab were not mounted" >&2
+
+hostname -F /etc/hostname
+: > /run/utmp
