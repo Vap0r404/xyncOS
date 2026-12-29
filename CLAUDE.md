@@ -56,8 +56,6 @@ shellcheck -x path/to/script.sh  # add -s bash if the file has no shebang
 
 - Pin an exact upstream version and a SHA-256 for every source. Never use
   `SKIP`, a placeholder checksum, or a moving target such as `latest` or a branch.
-  The one exception is `sha256 = "pending"` in `linux-mainline` until its watcher
-  first runs. Never build a package in that state.
 - Compute the checksum from the file you downloaded, and verify upstream's
   signature or published checksum when there is one.
 - Steps run in order in one `bash` shell, from the unpacked source tree, with
