@@ -43,6 +43,9 @@ jobs:
       - name: Boot with Secure Boot enforced
         run: iso-builder/test-iso.sh --log serial.log dist/xyncos-rolling-x86_64_v3.iso
 
+      - name: Boot through shim with Microsoft's keys
+        run: iso-builder/test-iso.sh --shim --log serial-shim.log dist/xyncos-rolling-x86_64_v3.iso
+
       - name: Check that other keys are rejected
         run: |
           iso-builder/test-iso.sh --untrusted --log serial-untrusted.log \

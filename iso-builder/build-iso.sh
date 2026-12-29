@@ -10,8 +10,11 @@
 #                     instead of new keys that are deleted after the build
 #   --dry-run         check the inputs and print the commands without running them
 #
-# Needs no root privileges. The certificates to enroll are on the ISO in
-# /secureboot. Private keys never leave the temporary directory or --keys.
+# Needs no root privileges. The ISO starts with shim, which PCs trust through
+# Microsoft's signature. On the first boot, the user approves the certificate that is
+# on the EFI system partition as xyncos-mok.cer. Alternatively, the firmware's own keys
+# can be replaced with the certificates in /secureboot on the ISO. Private keys never
+# leave the temporary directory or --keys.
 set -euo pipefail
 
 here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -22,7 +25,7 @@ output=dist
 keys=
 dry_run=false
 
-packages=(xync-filesystem busybox dinit linux-mainline limine sbctl xps)
+packages=(xync-filesystem busybox dinit linux-mainline limine sbctl shim xps)
 stub=/usr/lib/systemd/boot/efi/linuxx64.efi.stub
 # The last console is the main one. The serial console is for the boot test.
 cmdline="console=ttyS0,115200 console=tty0 lockdown=integrity"
@@ -203,17 +206,25 @@ done
 # --- ISO --------------------------------------------------------------------
 
 step "Building the EFI system partition"
+shim="$rootfs/usr/share/xync-shim"
 esp="$work/esp.img"
 if $dry_run; then
   esp_size=64M
 else
-  # The two images and 2 MiB for the filesystem itself, in KiB.
-  esp_size="$(($(du -kc "$work/BOOTX64.EFI.signed" "$uki.signed" | tail -n 1 | cut -f 1) + 2048))K"
+  # The programs and 2 MiB for the filesystem itself, in KiB.
+  programs=("$shim/shimx64.efi" "$shim/mmx64.efi" "$work/BOOTX64.EFI.signed" "$uki.signed")
+  esp_size="$(($(du -kc "${programs[@]}" | tail -n 1 | cut -f 1) + 2048))K"
 fi
 run truncate -s "$esp_size" "$esp"
 run mformat -i "$esp" -v XYNCOS_ESP ::
 run mmd -i "$esp" ::/EFI ::/EFI/BOOT ::/EFI/Linux
-run mcopy -i "$esp" "$work/BOOTX64.EFI.signed" ::/EFI/BOOT/BOOTX64.EFI
+# shim starts grubx64.efi from its own directory, or mmx64.efi (MokManager) if it does
+# not trust that. Without fbx64.efi, it does not add boot entries to the firmware.
+run mcopy -i "$esp" "$shim/shimx64.efi" ::/EFI/BOOT/BOOTX64.EFI
+run mcopy -i "$esp" "$shim/mmx64.efi" ::/EFI/BOOT/mmx64.efi
+run mcopy -i "$esp" "$work/BOOTX64.EFI.signed" ::/EFI/BOOT/grubx64.efi
+# In lower case, because some firmware makes MokManager refuse ".CER".
+run mcopy -i "$esp" "$iso/secureboot/db.der" ::/xyncos-mok.cer
 run mcopy -i "$esp" "$here/limine.conf" ::/EFI/BOOT/limine.conf
 run mcopy -i "$esp" "$uki.signed" ::/EFI/Linux/xyncos-mainline.efi
 
