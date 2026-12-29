@@ -63,6 +63,8 @@ if $untrusted; then
   done
 else
   xorriso -osirrox on -indev "$iso" -extract /secureboot "$work/keys" 2> /dev/null
+  # The directories on the ISO are read-only, so cleanup would fail without root.
+  chmod -R u+w "$work/keys"
 fi
 owner="$(cat /proc/sys/kernel/random/uuid)"
 virt-fw-vars --input "$vars" --output "$work/vars.fd" --secure-boot \

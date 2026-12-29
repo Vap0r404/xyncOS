@@ -182,6 +182,7 @@ iso-builder/test-iso.sh dist/xyncos-rolling-x86_64_v3.iso
 iso-builder/test-iso.sh --untrusted dist/xyncos-rolling-x86_64_v3.iso
 ```
 
+- Run the boot tests as a normal user, as CI does: root hides permission errors.
 - To test packages that are not published, put them in a directory with the `xps`
   binary and a `repo.toml` from `scripts/update-repo-index.py`, and pass
   `--repository file:///that/directory`.
