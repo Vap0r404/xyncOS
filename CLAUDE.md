@@ -174,14 +174,15 @@ or when a change adds patches; otherwise say it was not run.
 
 - UEFI only: no BIOS/CSM boot images, isolinux or MBR boot code.
 - Run the shell checks, then the script with `--dry-run`. Do a real build only
-  when asked, or in a disposable environment. After a real build, run both boot
-  tests:
+  when asked, or in a disposable environment. After a real build, run all
+  boot tests:
 
 ```bash
 shellcheck -x iso-builder/*.sh iso-builder/initramfs-init
 iso-builder/build-iso.sh --dry-run
 iso-builder/build-iso.sh
 iso-builder/test-iso.sh dist/xyncos-rolling-x86_64_v3.iso
+iso-builder/test-iso.sh --shim dist/xyncos-rolling-x86_64_v3.iso
 iso-builder/test-iso.sh --untrusted dist/xyncos-rolling-x86_64_v3.iso
 ```
 
@@ -191,9 +192,11 @@ iso-builder/test-iso.sh --untrusted dist/xyncos-rolling-x86_64_v3.iso
   `--repository file:///that/directory`.
 - Needed host packages are listed in `.github/workflows/build-iso.yml`, which
   publishes the ISO only after the boot tests pass.
+- The ISO starts with `shim`, so that it boots on PCs that only trust Microsoft. Its
+  own key has to be approved in MokManager, or be enrolled in the firmware.
 - Boot files that Secure Boot does not check itself must be covered by a hash in
-  something it does check: `limine.conf` in `BOOTX64.EFI`, and `rootfs.squashfs`
-  in the initramfs.
+  something it does check: `limine.conf` in Limine's program (`grubx64.efi`), and
+  `rootfs.squashfs` in the initramfs.
 - The ISO's `KEK` and `db` key files must keep Microsoft's certificates from
   `iso-builder/microsoft/`, or enrolling them breaks dual boot with Windows.
 - Never write to a block device. Output goes to a regular file in a build
