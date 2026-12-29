@@ -1,0 +1,4 @@
+
+/xyncOS (previous kernel)
+    protocol: efi
+    path: boot():/EFI/xyncOS/xyncos-mainline-prev.efi

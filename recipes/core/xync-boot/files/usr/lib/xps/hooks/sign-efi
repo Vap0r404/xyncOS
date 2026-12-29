@@ -1,0 +1,128 @@
+#!/bin/sh
+# xps hook: sign the boot loader and new kernel images with this machine's key, and
+# install them with shim on the EFI system partition.
+#
+# Creates the key on the first run. shim only accepts it after someone approves the
+# certificate, EFI/xyncOS/xyncos-mok.cer, in MokManager at boot. With --dry-run, prints
+# the changes instead of making them, and leaves out the signatures.
+set -eu
+hook=sign-efi
+# shellcheck source=recipes/core/xync-boot/files/usr/lib/xync/boot-common
+. "${XPS_ROOT:-}/usr/lib/xync/boot-common"
+check_setup
+umask 077
+shim=$root/usr/share/xync-shim
+
+# Not in /tmp, so that a new key can be moved into place in one step.
+if $dry_run; then work="$(mktemp -d)"; else work="$(mktemp -d "$state/tmp.XXXXXX")"; fi
+trap 'rm -rf "${work:?}"' EXIT
+
+# Run sbctl with the keys in directory $1.
+sbctl_with() {
+  cat > "$work/sbctl.conf" << END
+keydir: $1
+guid: $1/GUID
+files_db: $work/files.json
+bundles_db: $work/bundles.json
+landlock: false
+END
+  shift
+  sbctl --config "$work/sbctl.conf" "$@" > "$work/log" 2>&1 || {
+    cat "$work/log" >&2
+    die "sbctl $1 failed"
+  }
+}
+
+if [ ! -d "$state/keys" ]; then
+  echo "sign-efi: creating this machine's key"
+  sbctl_with "$work/keys" create-keys
+  run sync
+  run mv "$work/keys" "$state/keys"
+fi
+certificate=$state/keys/db/db.pem
+if $dry_run && [ ! -d "$state/keys" ]; then
+  certificate=$work/keys/db/db.pem
+elif [ ! -s "$state/keys/db/db.key" ] || [ ! -s "$certificate" ]; then
+  die "$state/keys is incomplete"
+fi
+
+sign() {
+  if $dry_run; then
+    echo "+ sbctl sign --output $2 $1"
+    cp "$1" "$2"
+    return
+  fi
+  sbctl_with "$state/keys" sign --output "$2" "$1"
+  [ -s "$2" ] || die "sbctl did not sign $1"
+}
+
+# Sign what rebuild-uki made, never something else that is on the ESP.
+if [ ! -f "$state/menu" ] || [ ! -f "$current" ]; then
+  die "there is no kernel image, run rebuild-uki first"
+fi
+cp "$current" "$work/uki.efi"
+if listed "$work/uki.efi" pending; then
+  sign "$work/uki.efi" "$work/uki.signed"
+  # List it first: if this is interrupted, the image is still pending.
+  { [ ! -f "$state/signed" ] || cat "$state/signed"; hash_of "$work/uki.signed"; } > "$work/list"
+  replace "$work/list" "$state/signed"
+  replace "$work/uki.signed" "$current"
+  run rm "$state/pending"
+elif ! listed "$work/uki.efi" signed; then
+  die "$current was changed by something else, not signing it. Run rebuild-uki to replace it."
+fi
+if [ -f "$previous" ] && ! listed "$previous" signed; then
+  echo "sign-efi: warning: $previous was changed by something else, not signing it" >&2
+fi
+# Forget images that are gone.
+for image in "$current" "$previous"; do
+  if listed "$image" signed; then hash_of "$image"; fi
+done > "$work/signed"
+replace "$work/signed" "$state/signed"
+
+# Limine only accepts the menu whose hash it contains, so install both together.
+read -r name < "$state/menu"
+menu=$lib/menus/$name.conf
+cp "$root/usr/share/limine/BOOTX64.EFI" "$work/limine.efi"
+limine enroll-config "$work/limine.efi" "$(cat "$menu.b2sum")" > "$work/log" || die "cannot set the menu's hash"
+inputs="$(cat "$work/limine.efi" "$certificate" | sha256sum | cut -d ' ' -f 1)"
+if ! cmp -s "$menu" "$dir/limine.conf" || ! listed "$dir/grubx64.efi" limine \
+  || ! grep -qxF "$inputs" "$state/limine"; then
+  sign "$work/limine.efi" "$work/limine.signed"
+  { hash_of "$work/limine.signed"; echo "$inputs"; } | save "$state/limine"
+  # shim always starts a file with this name.
+  replace "$menu" "$dir/limine.conf"
+  replace "$work/limine.signed" "$dir/grubx64.efi"
+fi
+
+update() {
+  cmp -s "$1" "$2" || replace "$1" "$2"
+}
+# Firmware starts EFI/BOOT/BOOTX64.EFI when it has no boot entry. fbx64.efi then
+# creates one from BOOTX64.CSV. Leave another system's loader there alone.
+fallback=$esp/EFI/BOOT/BOOTX64.EFI
+if [ ! -e "$fallback" ] || cmp -s "$fallback" "$dir/shimx64.efi"; then
+  run mkdir -p "$esp/EFI/BOOT"
+  update "$shim/fbx64.efi" "$esp/EFI/BOOT/fbx64.efi"
+  update "$shim/mmx64.efi" "$esp/EFI/BOOT/mmx64.efi"
+  update "$shim/shimx64.efi" "$fallback"
+else
+  echo "sign-efi: leaving the other boot loader in EFI/BOOT alone"
+fi
+update "$lib/BOOTX64.CSV" "$dir/BOOTX64.CSV"
+update "$shim/mmx64.efi" "$dir/mmx64.efi"
+# Last, because the check above compares with it.
+update "$shim/shimx64.efi" "$dir/shimx64.efi"
+
+sed '/^-----/d' "$certificate" | base64 -d > "$work/xyncos-mok.cer"
+update "$work/xyncos-mok.cer" "$dir/xyncos-mok.cer"
+
+# The root that `xps rollback` restores has an older key and lists, or none.
+own=$root/var/lib/xync-secureboot
+if [ -n "$root" ] && [ "$state" != "$own" ]; then
+  run mkdir -p "$own/keys"
+  run chmod 700 "$own" "$own/keys"
+  run cp -a "$state/keys/." "$own/keys"
+  run cp -a "$state/signed" "$state/limine" "$state/menu" "$own"
+fi
+$dry_run || echo "sign-efi: the boot files are signed"

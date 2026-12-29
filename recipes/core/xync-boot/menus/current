@@ -1,0 +1,9 @@
+# From the xync-boot package. The signed boot loader only accepts this file
+# unchanged, so an edited one stops the system from booting under Secure Boot.
+timeout: 5
+serial: yes
+interface_branding: xyncOS
+
+/xyncOS
+    protocol: efi
+    path: boot():/EFI/xyncOS/xyncos-mainline.efi

@@ -1,7 +1,7 @@
 [package]
 name = "limine"
 version = "12.12.0"
-release = 1
+release = 2
 description = "UEFI boot loader"
 license = "BSD-2-Clause"
 source = "https://github.com/Limine-Bootloader/Limine/releases/download/v12.12.0/limine-12.12.0.tar.xz"
@@ -16,10 +16,22 @@ cflags = "-O2 -march=x86-64-v3"
 ldflags = "-static"
 # Only the x86-64 UEFI port: xyncOS does not boot through a BIOS. configure would
 # pick Clang if the build host has it, so name the toolchain.
+#
+# shim refuses to start a program without SBAT data, which lets it block versions
+# with known security holes. Limine has none, so add it. The generation, the second
+# field, goes up when upstream fixes a Secure Boot bypass.
 steps = [
   './configure --prefix=/usr --enable-uefi-x86-64 CC_FOR_TARGET=gcc LD_FOR_TARGET=ld OBJCOPY_FOR_TARGET=objcopy OBJDUMP_FOR_TARGET=objdump READELF_FOR_TARGET=readelf',
   'make -j"$(nproc)"',
   'make DESTDIR="$PKGDIR" install',
-  'test -f "$PKGDIR/usr/share/limine/BOOTX64.EFI"',
+  'efi="$PKGDIR/usr/share/limine/BOOTX64.EFI"',
+  'end=$(objdump -p "$efi" | sed -n "s/^SizeOfImage[[:space:]]*/0x/p")',
+  'base=$(objdump -p "$efi" | sed -n "s/^ImageBase[[:space:]]*/0x/p")',
+  'sed "s/@VERSION@/$VERSION/" "$RECIPE_DIR/sbat.csv" > sbat.csv',
+  'objcopy --add-section .sbat=sbat.csv --set-section-flags .sbat=alloc,load,readonly,data --change-section-vma .sbat=$((base + end)) "$efi"',
+  'objcopy -O binary --only-section=.sbat "$efi" sbat.check && cmp -n "$(stat -c %s sbat.csv)" sbat.csv sbat.check',
   'install -Dm644 COPYING "$PKGDIR/usr/share/licenses/limine/COPYING"',
 ]
+
+[hooks]
+post_install = ["sign-efi"]

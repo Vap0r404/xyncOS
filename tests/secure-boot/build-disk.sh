@@ -1,0 +1,151 @@
+#!/usr/bin/env bash
+# Build a disk image of an installed xyncOS, to test Secure Boot and kernel updates.
+#
+# Usage: build-disk.sh [--dry-run] --repository DIR --old-kernel FILE --output DIR
+#   --repository  directory with the xps binary, repo.toml and all packages
+#   --old-kernel  another kernel, older than linux-mainline. It is installed first,
+#                 and the image has linux-mainline in a repository to upgrade to.
+#                 Needs built-in ext4, VFAT and virtio-blk.
+#   --output      new directory for disk.img and mok.cer, the certificate to enroll
+#
+# Runs without root. The boot files are made by the hooks in the xync-boot package.
+# Root has no password on this image: only use it for tests.
+set -euo pipefail
+
+dry_run=false
+repository=
+old_kernel=
+output=
+esp_mib=256
+root_mib=1024
+
+die() {
+  echo "error: $*" >&2
+  exit 1
+}
+run() {
+  if $dry_run; then
+    printf '+'
+    printf ' %q' "$@"
+    echo
+  else
+    "$@"
+  fi
+}
+
+while [ $# -gt 0 ]; do
+  case $1 in
+    --dry-run) dry_run=true ;;
+    --repository | --old-kernel | --output)
+      [ $# -ge 2 ] || die "$1 needs a value"
+      name="${1#--}"
+      declare "${name//-/_}=$2"
+      shift
+      ;;
+    *) die "unknown argument: $1" ;;
+  esac
+  shift
+done
+
+for tool in fakeroot mcopy mke2fs mkfs.vfat python3 sfdisk zstd; do
+  command -v "$tool" > /dev/null || die "missing tool: $tool"
+done
+[ -n "$output" ] || die "--output is missing"
+[ ! -e "$output" ] || die "$output already exists"
+[ -r "$old_kernel" ] || die "cannot read the old kernel: ${old_kernel:-none given}"
+[ -d "$repository" ] || die "no such directory: ${repository:-none given}"
+repository="$(realpath "$repository")"
+[[ $repository != *[\"\\]* ]] || die "unsupported character in $repository"
+[ -x "$repository/xps" ] || die "no xps binary in $repository"
+[ -f "$repository/repo.toml" ] || die "no repo.toml in $repository"
+new_kernels=("$repository"/linux-mainline-*.xps)
+if [ "${#new_kernels[@]}" -ne 1 ] || [ ! -f "${new_kernels[0]}" ]; then
+  die "expected one linux-mainline package in $repository"
+fi
+
+scripts="$(realpath "$(dirname "${BASH_SOURCE[0]}")/../../scripts")"
+work="$(mktemp -d)"
+trap 'rm -rf "$work"' EXIT
+rootfs="$work/rootfs"
+esp="$work/esp"
+
+echo "==> Packaging the old kernel"
+mkdir "$work/recipe" "$work/packages"
+cp "$old_kernel" "$work/recipe/vmlinuz"
+cat > "$work/recipe/xps.toml" << 'END'
+[package]
+name = "linux-mainline"
+version = "0.0.1"
+release = 1
+description = "An older kernel to upgrade from"
+license = "GPL-2.0-only"
+
+[build]
+steps = ['install -Dm644 "$RECIPE_DIR/vmlinuz" "$PKGDIR/usr/lib/modules/$VERSION/vmlinuz"']
+
+[hooks]
+post_install = ["rebuild-uki", "sign-efi"]
+END
+run python3 "$scripts/build-recipe.py" --output "$work/packages" "$work/recipe/xps.toml"
+
+echo "==> Installing the system"
+for package in "$repository"/*.xps; do
+  [ "$package" = "${new_kernels[0]}" ] || ln -s "$package" "$work/packages/"
+done
+cp "$repository/repo.toml" "$work/packages/repo.toml"
+run python3 "$scripts/update-repo-index.py" "$work/packages/repo.toml" \
+  "$work/packages/linux-mainline-0.0.1-1-x86_64_v3.xps"
+mkdir -p "$rootfs/etc/xps"
+printf 'repository = "file://%s"\n' "$work/packages" > "$rootfs/etc/xps/xps.conf"
+run "$repository/xps" --root "$rootfs" sync
+run "$repository/xps" --root "$rootfs" install \
+  xync-filesystem busybox dinit linux-mainline xync-boot xps
+
+echo "==> Configuring the system"
+run sed -i 's/^root:!:/root::/' "$rootfs/etc/shadow"
+run ln -s ../getty-ttyS0 "$rootfs/etc/dinit.d/boot.d/getty-ttyS0"
+if ! $dry_run; then
+  mkdir -p "$rootfs/etc/kernel" "$rootfs/root/repository"
+  echo "root=LABEL=xyncos-root rootfstype=ext4 console=tty0 console=ttyS0,115200 lockdown=integrity" \
+    > "$rootfs/etc/kernel/cmdline"
+  # The old kernel may have its character sets as modules, which are not installed.
+  printf '%s\n' "LABEL=xyncos-root / ext4 defaults 0 1" \
+    "LABEL=XYNC-ESP /boot vfat umask=0077,iocharset=default 0 2" >> "$rootfs/etc/fstab"
+  echo 'repository = "file:///root/repository"' > "$rootfs/etc/xps/xps.conf"
+  cp "$repository/repo.toml" "${new_kernels[0]}" "$rootfs/root/repository/"
+fi
+
+echo "==> Making the boot files with the hooks"
+mkdir "$esp"
+for hook in rebuild-uki sign-efi; do
+  run env XPS_ROOT="$rootfs" XYNC_ESP="$esp" \
+    XYNC_STATE="$rootfs/var/lib/xync-secureboot" PATH="$rootfs/usr/bin:$PATH" \
+    "$rootfs/usr/lib/xps/hooks/$hook"
+done
+
+echo "==> Writing the disk image"
+image="$work/disk.img"
+truncate -s "$((esp_mib + root_mib + 2))M" "$image"
+run sfdisk --quiet "$image" << END
+label: gpt
+start=1MiB, size=${esp_mib}MiB, type=uefi, name=esp
+size=${root_mib}MiB, type=linux, name=root
+END
+truncate -s "${esp_mib}M" "$work/esp.img"
+run mkfs.vfat -F 32 -n XYNC-ESP "$work/esp.img"
+run mcopy -s -i "$work/esp.img" "$esp/EFI" ::
+# In the top directory too, where it is easy to find in MokManager. The name has to be
+# in lower case: with some firmware, MokManager does not accept ".CER".
+run mcopy -i "$work/esp.img" "$esp/EFI/xyncOS/xyncos-mok.cer" ::mok.cer
+truncate -s "${root_mib}M" "$work/root.img"
+# With fakeroot, the files belong to root in the image.
+run fakeroot mke2fs -q -t ext4 -L xyncos-root -d "$rootfs" "$work/root.img"
+run dd if="$work/esp.img" of="$image" bs=1M seek=1 conv=notrunc,sparse status=none
+run dd if="$work/root.img" of="$image" bs=1M seek="$((1 + esp_mib))" conv=notrunc,sparse \
+  status=none
+if ! $dry_run; then
+  mkdir -p "$output"
+  cp --sparse=always "$image" "$output/disk.img"
+  cp "$esp/EFI/xyncOS/xyncos-mok.cer" "$output/mok.cer"
+  echo "==> Built $output/disk.img"
+fi

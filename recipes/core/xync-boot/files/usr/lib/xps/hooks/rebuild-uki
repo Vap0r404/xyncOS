@@ -1,0 +1,85 @@
+#!/bin/sh
+# xps hook: build a unified kernel image for the newest installed kernel, and keep
+# the previous working one as a second boot menu entry. sign-efi has to run next.
+#
+# The kernel command line comes from /etc/kernel/cmdline. With --dry-run, prints the
+# changes instead of making them.
+set -eu
+hook=rebuild-uki
+# shellcheck source=recipes/core/xync-boot/files/usr/lib/xync/boot-common
+. "${XPS_ROOT:-}/usr/lib/xync/boot-common"
+check_setup
+
+work="$(mktemp -d)"
+trap 'rm -rf "${work:?}"; $dry_run || rm -f "${current:?}.new"' EXIT
+
+# After an upgrade, xps keeps the old version's modules directory for a while.
+version="$(cd "$root/usr/lib/modules" && for kernel in */vmlinuz; do echo "${kernel%/*}"; done \
+  | sort -V | tail -n 1)"
+kernel=$root/usr/lib/modules/$version/vmlinuz
+[ -f "$kernel" ] || die "no kernel is installed in $root/usr/lib/modules"
+
+tree=$work/initramfs
+mkdir -p "$tree/bin" "$tree/dev" "$tree/proc" "$tree/sys" "$tree/root"
+cp "$root/usr/bin/busybox" "$tree/bin/busybox"
+cp "$lib/initramfs-init" "$tree/init"
+chmod 755 "$tree/init" "$tree/bin/busybox"
+for applet in echo findfs mount sh sleep switch_root; do
+  ln -s busybox "$tree/bin/$applet"
+done
+
+# The id of an image is a hash of what goes into it. It is on the kernel command
+# line, so it also tells which image the running system was started from.
+read -r cmdline < "$root/etc/kernel/cmdline"
+id="$({
+  printf '%s\n' "$version" "$cmdline"
+  cat "$kernel" "$lib/stub.efi" "$tree/init" "$tree/bin/busybox" "$root/etc/os-release"
+} | sha256sum | cut -c 1-16)"
+
+id_from() {
+  tr -d '\0' < "$1" | sed -n 's/.*xync\.image=\([0-9a-f]*\).*/\1/p'
+}
+image_id() {
+  [ -f "$1" ] || return 0
+  objcopy -O binary --only-section=.cmdline "$1" "$work/cmdline" 2> /dev/null || return 0
+  id_from "$work/cmdline"
+}
+
+choose_menu() {
+  menu=current
+  [ ! -f "$previous" ] || menu=$menu-previous
+  [ ! -f "$esp/EFI/Microsoft/Boot/bootmgfw.efi" ] || menu=$menu-windows
+  echo "$menu" | save "$state/menu"
+}
+
+if [ "$(image_id "$current")" = "$id" ] \
+  && { listed "$current" signed || listed "$current" pending; }; then
+  echo "rebuild-uki: the image for Linux $version is up to date"
+  choose_menu
+  exit
+fi
+
+echo "rebuild-uki: building an image for Linux $version"
+(cd "$tree" && find . | sort | cpio -o -H newc -R 0:0) 2> /dev/null | gzip > "$work/initrd.img"
+xync-mkuki --linux "$kernel" --initrd "$work/initrd.img" --uname "$version" \
+  --cmdline "$cmdline xync.image=$id" --os-release "$root/etc/os-release" \
+  --stub "$lib/stub.efi" --output "$work/uki.efi"
+run cp "$work/uki.efi" "$current.new"
+run sync
+
+# The current image becomes the previous one, unless something else changed it. It
+# is also not kept if the running system was started from the previous one, because
+# then nothing shows that the current one works.
+if listed "$current" signed && [ "$(image_id "$current")" != "$id" ]; then
+  running="$(id_from /proc/cmdline)"
+  if [ -n "$running" ] && listed "$previous" signed \
+    && [ "$running" = "$(image_id "$previous")" ]; then
+    echo "rebuild-uki: this system runs the previous image, so that one is kept"
+  else
+    run mv "$current" "$previous"
+  fi
+fi
+hash_of "$work/uki.efi" | save "$state/pending"
+run mv "$current.new" "$current"
+choose_menu
+run sync

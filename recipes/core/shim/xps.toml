@@ -1,0 +1,26 @@
+[package]
+name = "shim"
+version = "16.1"
+release = 1
+description = "First-stage UEFI boot loader signed by Microsoft, as shipped by Fedora"
+license = "BSD-2-Clause"
+source = "https://dl.fedoraproject.org/pub/fedora/linux/releases/45/Everything/x86_64/os/Packages/s/shim-x64-16.1-7.x86_64.rpm"
+sha256 = "04b7132d6316bff71427120b6aba85eb4490b2621ccb2f2559bd321ccb25f028"
+
+[build]
+depends = ["bsdtar"]
+# Never build, strip or change these files: Secure Boot trusts Microsoft's signature
+# on shimx64.efi, and shim trusts Fedora's on the other two. The hashes are the ones
+# in Fedora's signed package.
+steps = [
+  'install -Dm644 -t "$PKGDIR/usr/share/xync-shim" usr/lib/efi/shim/*/EFI/fedora/shimx64.efi usr/lib/efi/shim/*/EFI/fedora/mmx64.efi usr/lib/efi/shim/*/EFI/BOOT/fbx64.efi',
+  'cd "$PKGDIR/usr/share/xync-shim"',
+  '''sha256sum -c --strict - << END
+351e131d3c4a636704e9cae7d1296baf8a05beca9922cfebbfa48933c9bf1ad3  shimx64.efi
+ed4442fa88cccba3a9e6a32d21a8f4c56bf5aab184f1fb9aadde8d3a9d04dc27  mmx64.efi
+73c123a0ae3b91d8e9410e0c194bf25dbcc71dbd44a97ee2b169a90b2f7dc6df  fbx64.efi
+END''',
+]
+
+[hooks]
+post_install = ["sign-efi"]
