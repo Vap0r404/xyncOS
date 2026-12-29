@@ -1,0 +1,23 @@
+[package]
+name = "ca-certificates"
+# The Firefox release that the list is from.
+version = "162.0"
+release = 1
+description = "Mozilla's certificate authorities, to verify HTTPS servers"
+license = "MPL-2.0"
+source = "https://raw.githubusercontent.com/mozilla-firefox/firefox/e1faf9f52600559fe0ac1366c4f05c58cf746cd7/security/nss/lib/ckfw/builtins/certdata.txt"
+sha256 = "6d177e33ab54b338edfee24dc3868585833636716a320a725137ab4a15927292"
+depends = ["xync-filesystem"]
+
+[build]
+depends = ["openssl", "python"]
+steps = [
+  'mkdir -p "$PKGDIR/etc/ssl/certs"',
+  # The date is when this version was packaged.
+  'python3 "$RECIPE_DIR/certdata.py" certdata.txt 2026-12-29 > "$PKGDIR/etc/ssl/certs/ca-certificates.crt"',
+  # OpenSSL's default path.
+  'ln -s certs/ca-certificates.crt "$PKGDIR/etc/ssl/cert.pem"',
+  # OpenSSL has to accept every certificate.
+  'openssl crl2pkcs7 -nocrl -certfile "$PKGDIR/etc/ssl/certs/ca-certificates.crt" | openssl pkcs7 -print_certs -noout > subjects',
+  'test "$(grep -c ^subject subjects)" -eq "$(grep -c "BEGIN CERTIFICATE" "$PKGDIR/etc/ssl/certs/ca-certificates.crt")"',
+]

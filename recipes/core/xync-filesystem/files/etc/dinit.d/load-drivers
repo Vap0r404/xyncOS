@@ -1,0 +1,7 @@
+# Loads the drivers of the hardware that is present at boot.
+
+type = scripted
+command = /usr/lib/xync/load-drivers
+start-timeout = 60
+depends-on = early-init
+waits-for = mdevd

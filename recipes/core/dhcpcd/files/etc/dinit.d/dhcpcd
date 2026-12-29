@@ -1,0 +1,8 @@
+# Configures every wired interface, and wireless ones when iwd has connected them.
+# To start it at boot: ln -s ../dhcpcd /etc/dinit.d/boot.d/dhcpcd
+
+type = process
+command = /usr/bin/dhcpcd --nobackground
+restart = true
+depends-on = early-init
+waits-for = mdevd

@@ -1,0 +1,34 @@
+[package]
+name = "gcc-libs"
+version = "16.2.0"
+release = 1
+description = "Runtime libraries of GCC: libgcc_s and libstdc++"
+license = "GPL-3.0-or-later WITH GCC-exception-3.1"
+source = "https://ftp.gnu.org/gnu/gcc/gcc-16.2.0/gcc-16.2.0.tar.xz"
+sha256 = "e6738e29597f733270731aa90600f37ffdc045079dfc27ec7e8192cc81085c3e"
+depends = ["glibc"]
+
+[build]
+depends = ["gcc", "gmp", "make", "mpc", "mpfr"]
+cflags = "-O2 -march=x86-64-v3"
+cxxflags = "-O2 -march=x86-64-v3"
+# The libraries have to be built with the compiler from the same source.
+steps = [
+  'mkdir build',
+  'cd build',
+  '''
+  ../configure --prefix=/usr --libdir=/usr/lib --enable-languages=c,c++ --disable-bootstrap \
+    --disable-multilib --disable-nls --enable-cet \
+    CFLAGS=-O1 CXXFLAGS=-O1 CFLAGS_FOR_TARGET="$CFLAGS" CXXFLAGS_FOR_TARGET="$CXXFLAGS"
+  ''',
+  'make -j"$(nproc)" all-target-libgcc all-target-libstdc++-v3',
+  'make DESTDIR="$PWD/installed" install-target-libgcc install-target-libstdc++-v3',
+  'mkdir -p "$PKGDIR/usr/lib"',
+  # Depending on the host, GCC installs into lib or lib64.
+  'mapfile -t libraries < <(find installed/usr -name "libgcc_s.so.1" -o -name "libstdc++.so.6*" ! -name "*.py")',
+  'cp -P "${libraries[@]}" "$PKGDIR/usr/lib/"',
+  'test -e "$PKGDIR/usr/lib/libgcc_s.so.1"',
+  'test -e "$PKGDIR/usr/lib/libstdc++.so.6"',
+  'strip --strip-unneeded "$PKGDIR"/usr/lib/*.so.*',
+  'install -Dm644 -t "$PKGDIR/usr/share/licenses/gcc-libs" ../COPYING3 ../COPYING.RUNTIME',
+]

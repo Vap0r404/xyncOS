@@ -10,11 +10,12 @@ The repository is mostly a skeleton. Look at the tree before relying on a tool.
 | Path | Purpose | Status |
 | --- | --- | --- |
 | `xps/` | the `xps` package manager, in Rust | working |
-| `recipes/<category>/<name>/xps.toml` | package recipes (`core`, `desktop`, `wayland`) | `core` has the seed image, the others are empty |
+| `recipes/<category>/<name>/xps.toml` | package recipes (`core`, `desktop`, `wayland`) | `core` has the base system, the others are empty |
 | `scripts/build-recipe.py` | builds an `.xps` package from a recipe | working |
 | `scripts/update-repo-index.py` | adds packages to the `repo.toml` index | working |
 | `scripts/publish-packages.sh` | uploads packages and the index to the release | CI only |
 | `tests/secure-boot/` | tests Secure Boot and kernel updates on an installed system | working |
+| `tests/btrfs-network/` | tests the network, snapshots and rollback on Btrfs | working |
 | `tests/xync-stub/` | runs the EFI stub on the build host with broken images | working |
 | `iso-builder/` | builds the signed live ISO and boots it in QEMU | working, no installer yet |
 
@@ -27,7 +28,10 @@ The repository is mostly a skeleton. Look at the tree before relying on a tool.
 - Boot services are in `recipes/core/xync-filesystem/files/etc/dinit.d/`. A
   package's own services go to `/etc/dinit.d/` from its recipe. Users enable a
   service with a link in `/etc/dinit.d/boot.d/`.
-- glibc is not packaged yet, so every program in the seed image is static.
+- The official OS installer is called `xcellent`. It does not exist yet and is the next
+  step after the base libraries and networking. Use that name for it everywhere.
+- The live ISO has only static programs. Packages that need glibc, such as `btrfs-progs`
+  and the network ones, are not on it yet.
 - When you add a real build or validation command, update this file in the same
   change.
 
@@ -72,8 +76,15 @@ shellcheck -x path/to/script.sh  # add -s bash if the file has no shebang
   not add a systemd dependency or ship systemd units.
 - Depend on `xync-filesystem` if the package installs into `/usr/sbin`, `/bin`,
   `/sbin` or `/lib*`: these are links, which must exist first.
+- Packages are linked to the build host's libraries. Its glibc must not be newer than the
+  one in `recipes/core/glibc`, and each library must have the same soname in both.
+- glibc does not support `-O3` or LTO. Do not use them for it or for `gcc-libs`.
+- BusyBox and `util-linux` must not install programs with the same name. Turn the one in
+  BusyBox off in `recipes/core/busybox/config` if the full version is needed.
+- Service users are in `xync-filesystem`, in `passwd`, `group` and `shadow`.
 - Increase `release` when the package changes but `version` does not.
-- Validate with the dry run, then a real build. The build writes to `dist/` and
+- Validate with the dry run, then a real build as a normal user, as CI does: root hides
+  permission errors. The build writes to `dist/` and
   nothing else outside a temporary directory. For `linux-mainline`, the kernel
   dry run below can replace the real build.
 
@@ -239,7 +250,7 @@ tests/xync-stub/run.sh
 ```bash
 shellcheck -x tests/secure-boot/build-disk.sh recipes/core/xync-boot/files/usr/bin/* \
   recipes/core/xync-boot/files/usr/lib/xync/* recipes/core/xync-boot/files/usr/lib/xps/hooks/*
-python3 -m py_compile tests/secure-boot/run.py
+python3 -m py_compile tests/vm.py tests/secure-boot/run.py
 tests/secure-boot/build-disk.sh --dry-run --repository DIR --old-kernel VMLINUZ --output DISK
 tests/secure-boot/build-disk.sh --repository DIR --old-kernel VMLINUZ --output DISK
 tests/secure-boot/run.py DISK
@@ -247,6 +258,31 @@ tests/secure-boot/run.py DISK
 
 - `.github/workflows/secure-boot-test.yml` does the same on PRs, with Ubuntu's kernel
   as the old one, and after new packages are published.
+
+## Network, snapshots and rollback
+
+- xps needs `btrfs-progs` for snapshots: without it, xps fails on a Btrfs root.
+- xps trusts the certificates in `ca-certificates` and a list that is built into it. The
+  built-in list keeps it working on a root without `ca-certificates`.
+- `dhcpcd` and `iwd` are not started by default: link them into `/etc/dinit.d/boot.d/`.
+- Network drivers that load firmware must be modules. Their firmware is in
+  `linux-firmware-network`: a new driver needs its files added there.
+- To update `ca-certificates`, use the `certdata.txt` of a Firefox release by commit ID,
+  and set the date in the recipe to the day of the update.
+- After a change to a package in the test image, `src/btrfs.rs` or the network options of
+  the kernel, run this as a normal user. It needs internet access:
+
+```bash
+shellcheck -x tests/secure-boot/build-disk.sh
+python3 -m py_compile tests/vm.py tests/get-packages.py tests/btrfs-network/run.py
+tests/get-packages.py --dry-run --release URL --output DIR NAME...
+tests/get-packages.py --release URL --output DIR NAME...
+tests/secure-boot/build-disk.sh --btrfs --repository DIR --output DISK
+tests/btrfs-network/run.py DISK
+```
+
+- The package names and the URL are in `.github/workflows/btrfs-network-test.yml`, which
+  does the same on PRs and after new packages are published.
 
 ## Safety
 

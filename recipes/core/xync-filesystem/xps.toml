@@ -1,7 +1,7 @@
 [package]
 name = "xync-filesystem"
 version = "0.1.0"
-release = 2
+release = 3
 description = "Directory layout, base configuration and boot services"
 license = "MPL-2.0"
 
@@ -14,6 +14,8 @@ steps = [
   'mkdir -p boot dev etc/dinit.d/boot.d etc/xps home mnt proc run sys usr/bin usr/include usr/lib usr/share usr/src',
   'mkdir -p var/cache var/lib var/log var/spool',
   'install -d -m 0700 root',
+  # The home of service users, some of which use it as their root directory.
+  'install -d -m 0555 var/empty',
   'install -d -m 1777 tmp var/tmp',
   'chmod 0600 etc/shadow',
   # One directory each for programs and libraries.

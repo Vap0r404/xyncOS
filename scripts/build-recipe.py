@@ -137,6 +137,11 @@ def fetch_source(package, directory):
 def extract(tarball, directory):
     """Unpack the tarball and return the source tree's top directory."""
     directory.mkdir()
+    if tarball.suffix == ".txt":
+        # A single file. It has no timestamp of its own, so use a fixed one.
+        tarball.rename(directory / tarball.name)
+        os.utime(directory, (0, 0))
+        return directory
     # GNU tar does not read RPM packages.
     tar = "bsdtar" if tarball.suffix == ".rpm" else "tar"
     subprocess.run(

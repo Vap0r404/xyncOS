@@ -1,0 +1,14 @@
+#!/bin/sh
+# Load the drivers of all hardware that is present at boot. mdev only does this for
+# hardware that appears later. Loading a driver can reveal more devices, which mdev
+# then handles.
+set -eu
+
+# There is nothing to load without the modules of the running kernel.
+[ -d "/usr/lib/modules/$(uname -r)" ] || exit 0
+
+find /sys/devices -name modalias -exec cat {} + 2> /dev/null | sort -u |
+  while IFS= read -r alias; do
+    # Most devices have no module, because their driver is built in or not needed.
+    modprobe -bq "$alias" 2> /dev/null || true
+  done

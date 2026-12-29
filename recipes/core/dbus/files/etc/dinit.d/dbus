@@ -1,0 +1,8 @@
+# The system message bus. Services that need it, such as iwd, start it.
+
+type = process
+command = /usr/lib/xync/dbus-system
+# dbus-daemon prints its address here once it accepts connections.
+ready-notification = pipefd:3
+restart = true
+depends-on = early-init

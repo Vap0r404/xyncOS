@@ -24,3 +24,7 @@ CONFIG_FEATURE_MODUTILS_ALIAS=y
 
 # Uses the CBQ scheduler, which kernel headers dropped in Linux 6.8.
 # CONFIG_TC is not set
+
+# util-linux has the full versions. sbctl needs the JSON output of its lsblk.
+# CONFIG_LSBLK is not set
+# CONFIG_UUIDGEN is not set

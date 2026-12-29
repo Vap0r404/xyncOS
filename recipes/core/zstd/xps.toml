@@ -1,0 +1,23 @@
+[package]
+name = "zstd"
+version = "1.6.0"
+release = 1
+description = "Zstandard compression library and programs"
+license = "BSD-3-Clause OR GPL-2.0-only"
+source = "https://github.com/facebook/zstd/releases/download/v1.6.0/zstd-1.6.0.tar.gz"
+sha256 = "2ba599ae2a257976278e7e71e998433a387bfd18aa7b78678229fd5d84f5e9b8"
+depends = ["glibc"]
+
+[build]
+depends = ["gcc", "make"]
+cflags = "-O3 -march=x86-64-v3 -flto=auto"
+steps = [
+  # The program gets no zlib, lzma or lz4 support, which it would pick up from the host.
+  'options=(PREFIX=/usr LIBDIR=/usr/lib HAVE_ZLIB=0 HAVE_LZMA=0 HAVE_LZ4=0)',
+  'make -j"$(nproc)" "${options[@]}" -C lib libzstd',
+  'make -j"$(nproc)" "${options[@]}" -C programs zstd',
+  'make "${options[@]}" DESTDIR="$PKGDIR" -C lib install-shared install-includes install-pc',
+  'make "${options[@]}" DESTDIR="$PKGDIR" -C programs install',
+  'grep -rlZP "\A\x7fELF" "$PKGDIR/usr" | xargs -0 strip --strip-unneeded',
+  'install -Dm644 LICENSE "$PKGDIR/usr/share/licenses/zstd/LICENSE"',
+]

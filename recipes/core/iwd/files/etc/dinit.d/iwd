@@ -1,0 +1,8 @@
+# Connects to Wi-Fi networks. Choose one with iwctl. dhcpcd then gets an address.
+# To start it at boot: ln -s ../iwd /etc/dinit.d/boot.d/iwd
+
+type = process
+command = /usr/lib/iwd/iwd
+restart = true
+depends-on = dbus
+waits-for = mdevd

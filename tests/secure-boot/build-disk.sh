@@ -1,11 +1,14 @@
 #!/usr/bin/env bash
-# Build a disk image of an installed xyncOS, to test Secure Boot and kernel updates.
+# Build a disk image of an installed xyncOS, for the tests in secure-boot/ and
+# btrfs-network/.
 #
-# Usage: build-disk.sh [--dry-run] --repository DIR --old-kernel FILE --output DIR
+# Usage: build-disk.sh [--dry-run] --repository DIR (--old-kernel FILE | --btrfs) --output DIR
 #   --repository  directory with the xps binary, repo.toml and all packages
 #   --old-kernel  another kernel, older than linux-mainline. It is installed first,
 #                 and the image has linux-mainline in a repository to upgrade to.
 #                 Needs built-in ext4, VFAT and virtio-blk.
+#   --btrfs       install linux-mainline on Btrfs, in the subvolume @, with the network
+#                 packages. The image has a repository with the other packages.
 #   --output      new directory for disk.img and mok.cer, the certificate to enroll
 #
 # Runs without root. The boot files are made by the hooks in the xync-boot package.
@@ -15,9 +18,10 @@ set -euo pipefail
 dry_run=false
 repository=
 old_kernel=
+btrfs=false
 output=
 esp_mib=256
-root_mib=1024
+root_mib=2048
 
 die() {
   echo "error: $*" >&2
@@ -36,6 +40,7 @@ run() {
 while [ $# -gt 0 ]; do
   case $1 in
     --dry-run) dry_run=true ;;
+    --btrfs) btrfs=true ;;
     --repository | --old-kernel | --output)
       [ $# -ge 2 ] || die "$1 needs a value"
       name="${1#--}"
@@ -52,7 +57,11 @@ for tool in fakeroot mcopy mke2fs mkfs.vfat python3 sfdisk zstd; do
 done
 [ -n "$output" ] || die "--output is missing"
 [ ! -e "$output" ] || die "$output already exists"
-[ -r "$old_kernel" ] || die "cannot read the old kernel: ${old_kernel:-none given}"
+if $btrfs; then
+  [ -z "$old_kernel" ] || die "--old-kernel and --btrfs exclude each other"
+else
+  [ -r "$old_kernel" ] || die "cannot read the old kernel: ${old_kernel:-none given}"
+fi
 [ -d "$repository" ] || die "no such directory: ${repository:-none given}"
 repository="$(realpath "$repository")"
 [[ $repository != *[\"\\]* ]] || die "unsupported character in $repository"
@@ -69,10 +78,31 @@ trap 'rm -rf "$work"' EXIT
 rootfs="$work/rootfs"
 esp="$work/esp"
 
-echo "==> Packaging the old kernel"
-mkdir "$work/recipe" "$work/packages"
-cp "$old_kernel" "$work/recipe/vmlinuz"
-cat > "$work/recipe/xps.toml" << 'END'
+mkdir "$work/packages"
+cp "$repository/repo.toml" "$work/packages/repo.toml"
+for package in "$repository"/*.xps; do
+  ln -s "$package" "$work/packages/"
+done
+packages=(xync-filesystem busybox dinit linux-mainline xync-boot xps)
+services=(getty-ttyS0)
+if $btrfs; then
+  type=btrfs
+  options="rootflags=subvol=@ "
+  mount_options="subvol=@"
+  packages+=(btrfs-progs ca-certificates dhcpcd util-linux)
+  services+=(dhcpcd)
+  # Something to install in the VM.
+  repository_files=("$repository"/{dbus,expat,iwd,readline,wireless-regdb}-*.xps)
+else
+  type=ext4
+  options=
+  mount_options=defaults
+  repository_files=("${new_kernels[0]}")
+
+  echo "==> Packaging the old kernel"
+  mkdir "$work/recipe"
+  cp "$old_kernel" "$work/recipe/vmlinuz"
+  cat > "$work/recipe/xps.toml" << 'END'
 [package]
 name = "linux-mainline"
 version = "0.0.1"
@@ -86,33 +116,32 @@ steps = ['install -Dm644 "$RECIPE_DIR/vmlinuz" "$PKGDIR/usr/lib/modules/$VERSION
 [hooks]
 post_install = ["rebuild-uki", "sign-efi"]
 END
-run python3 "$scripts/build-recipe.py" --output "$work/packages" "$work/recipe/xps.toml"
+  rm "$work/packages/$(basename "${new_kernels[0]}")"
+  run python3 "$scripts/build-recipe.py" --output "$work/packages" "$work/recipe/xps.toml"
+  run python3 "$scripts/update-repo-index.py" "$work/packages/repo.toml" \
+    "$work/packages/linux-mainline-0.0.1-1-x86_64_v3.xps"
+fi
 
 echo "==> Installing the system"
-for package in "$repository"/*.xps; do
-  [ "$package" = "${new_kernels[0]}" ] || ln -s "$package" "$work/packages/"
-done
-cp "$repository/repo.toml" "$work/packages/repo.toml"
-run python3 "$scripts/update-repo-index.py" "$work/packages/repo.toml" \
-  "$work/packages/linux-mainline-0.0.1-1-x86_64_v3.xps"
 mkdir -p "$rootfs/etc/xps"
 printf 'repository = "file://%s"\n' "$work/packages" > "$rootfs/etc/xps/xps.conf"
 run "$repository/xps" --root "$rootfs" sync
-run "$repository/xps" --root "$rootfs" install \
-  xync-filesystem busybox dinit linux-mainline xync-boot xps
+run "$repository/xps" --root "$rootfs" install "${packages[@]}"
 
 echo "==> Configuring the system"
 run sed -i 's/^root:!:/root::/' "$rootfs/etc/shadow"
-run ln -s ../getty-ttyS0 "$rootfs/etc/dinit.d/boot.d/getty-ttyS0"
+for service in "${services[@]}"; do
+  run ln -s "../$service" "$rootfs/etc/dinit.d/boot.d/$service"
+done
 if ! $dry_run; then
   mkdir -p "$rootfs/etc/kernel" "$rootfs/root/repository"
-  echo "root=LABEL=xyncos-root rootfstype=ext4 console=tty0 console=ttyS0,115200 lockdown=integrity" \
+  echo "root=LABEL=xyncos-root rootfstype=$type ${options}console=tty0 console=ttyS0,115200 lockdown=integrity" \
     > "$rootfs/etc/kernel/cmdline"
   # The old kernel may have its character sets as modules, which are not installed.
-  printf '%s\n' "LABEL=xyncos-root / ext4 defaults 0 1" \
+  printf '%s\n' "LABEL=xyncos-root / $type $mount_options 0 1" \
     "LABEL=XYNC-ESP /boot vfat umask=0077,iocharset=default 0 2" >> "$rootfs/etc/fstab"
   echo 'repository = "file:///root/repository"' > "$rootfs/etc/xps/xps.conf"
-  cp "$repository/repo.toml" "${new_kernels[0]}" "$rootfs/root/repository/"
+  cp "$repository/repo.toml" "${repository_files[@]}" "$rootfs/root/repository/"
 fi
 
 echo "==> Making the boot files with the hooks"
@@ -139,7 +168,19 @@ run mcopy -s -i "$work/esp.img" "$esp/EFI" ::
 run mcopy -i "$work/esp.img" "$esp/EFI/xyncOS/xyncos-mok.cer" ::mok.cer
 truncate -s "${root_mib}M" "$work/root.img"
 # With fakeroot, the files belong to root in the image.
-run fakeroot mke2fs -q -t ext4 -L xyncos-root -d "$rootfs" "$work/root.img"
+if $btrfs; then
+  mkdir "$work/top"
+  mv "$rootfs" "$work/top/@"
+  # Use the packaged mkfs.btrfs with the packaged libraries. Older versions do not have
+  # --subvol. The variables are for the shell that fakeroot starts, which sets
+  # LD_LIBRARY_PATH for its own library.
+  # shellcheck disable=SC2016
+  run fakeroot sh -c 'lib=$1/@/usr/lib; exec "$lib/ld-linux-x86-64.so.2" \
+    --library-path "$lib:$LD_LIBRARY_PATH" "$1/@/usr/bin/mkfs.btrfs" -q -L xyncos-root \
+    --rootdir "$1" --subvol rw:@ "$2"' sh "$work/top" "$work/root.img"
+else
+  run fakeroot mke2fs -q -t ext4 -L xyncos-root -d "$rootfs" "$work/root.img"
+fi
 run dd if="$work/esp.img" of="$image" bs=1M seek=1 conv=notrunc,sparse status=none
 run dd if="$work/root.img" of="$image" bs=1M seek="$((1 + esp_mib))" conv=notrunc,sparse \
   status=none
