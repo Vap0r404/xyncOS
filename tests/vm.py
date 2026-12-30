@@ -1,4 +1,4 @@
-"""Run a disk image from secure-boot/build-disk.sh in QEMU, with Secure Boot enforced.
+"""Run a disk image in QEMU, with Secure Boot enforced.
 
 Used by the tests in the directories next to this file.
 """
@@ -26,7 +26,7 @@ class Failure(Exception):
 
 
 class Machine:
-    """A running VM with its serial console."""
+    """A running VM with its serial console. `disk` is an image, or a list of QEMU options."""
 
     def __init__(self, name, disk, variables, logs, network=False):
         self.name = name
@@ -35,6 +35,8 @@ class Machine:
         self.directory = tempfile.TemporaryDirectory()
         serial = Path(self.directory.name, "serial")
         monitor = Path(self.directory.name, "monitor")
+        if not isinstance(disk, list):
+            disk = ["-drive", f"if=virtio,format=raw,file={disk}"]
         self.log = open(logs / f"{name}.log", "wb")
         # The same machine as in iso-builder/test-iso.sh, which explains the options.
         self.qemu = subprocess.Popen(
@@ -43,7 +45,7 @@ class Machine:
             + ["-global", "driver=cfi.pflash01,property=secure,value=on"]
             + ["-drive", f"if=pflash,format=raw,unit=0,readonly=on,file={CODE}"]
             + ["-drive", f"if=pflash,format=raw,unit=1,file={variables}"]
-            + ["-drive", f"if=virtio,format=raw,file={disk}"]
+            + disk
             # The driver of this network card is a module, so it also has to load by itself.
             + ["-nic", "user,model=igb" if network else "none", "-display", "none"]
             + ["-monitor", f"unix:{monitor},server,nowait"]
@@ -112,17 +114,31 @@ class Machine:
             self.monitor.sendall(f"sendkey {name}\n".encode())
             time.sleep(0.5)
 
-    def login(self):
-        self.expect("xyncos login:", 180, never="Kernel panic|cannot start the system")
-        self.serial.sendall(b"root\n")
-        self.expect("# ")
+    def send(self, line):
+        self.serial.sendall(f"{line}\n".encode())
+
+    def login(self, host="xyncos", user="root", password=None):
+        self.expect(f"{host} login:", 180, never="Kernel panic|cannot start the system")
+        self.send(user)
+        if password:
+            self.expect("Password:")
+            self.send(password)
+        self.expect("[#$] ")
         # Keep the shell from wrapping long commands, which would mix with the output.
-        self.serial.sendall(b"stty cols 1000\n")
-        self.expect("# ")
+        self.send("stty cols 1000")
+        self.expect("[#$] ")
 
     def reboot(self):
         self.serial.sendall(b"reboot\n")
         self.expect("BdsDxe: starting")
+
+    def power_off(self):
+        """Shut down, and wait until everything is on the disk."""
+        self.send("poweroff")
+        try:
+            self.qemu.wait(120)
+        except subprocess.TimeoutExpired:
+            raise Failure(f"{self.name}: did not shut down") from None
 
     def run(self, command, timeout=60):
         """Run a shell command in the VM and return its output."""

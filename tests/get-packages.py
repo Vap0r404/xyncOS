@@ -3,9 +3,11 @@
 
 Usage: get-packages.py [--dry-run] --release URL --output DIR NAME...
 
-Each NAME is a recipe in recipes/core/. A package whose version and release match the
-recipe is downloaded from the release, and any other one is built from its recipe. So
-increase the recipe's `release` with every change, or the change is not tested.
+Each NAME is a recipe in recipes/core/, or xcellent, which is always packaged from the
+binary in its target directory, so compile that first. Of the others, a package whose
+version and release match the recipe is downloaded from the release, and any other one is
+built from its recipe. So increase the recipe's `release` with every change, or the change
+is not tested.
 """
 
 import argparse
@@ -37,6 +39,10 @@ def main():
     published = tomllib.loads(index.decode())["packages"]
     wanted, builds = [], []
     for name in arguments.names:
+        if name == "xcellent":
+            builds.append(REPOSITORY / name / "xps.toml")
+            print(f"package {name}")
+            continue
         recipe = REPOSITORY / "recipes/core" / name / "xps.toml"
         package = tomllib.loads(recipe.read_text(encoding="utf-8"))["package"]
         entry = published.get(name)
