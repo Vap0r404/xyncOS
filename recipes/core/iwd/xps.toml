@@ -1,0 +1,25 @@
+[package]
+name = "iwd"
+version = "3.12"
+release = 1
+description = "Wi-Fi daemon and its command line client, iwctl"
+license = "LGPL-2.1-or-later"
+source = "https://www.kernel.org/pub/linux/network/wireless/iwd-3.12.tar.xz"
+sha256 = "d89a5e45c7180170e19be828f9e944a768c593758094fc57a358d0e7c4cb1a49"
+depends = ["dbus", "dinit", "glibc", "readline", "xync-filesystem"]
+
+[build]
+depends = ["gcc", "linux-headers", "make", "pkgconf", "readline"]
+cflags = "-O3 -march=x86-64-v3 -flto=auto"
+steps = [
+  '''
+  ./configure --prefix=/usr --libexecdir=/usr/lib/iwd --sysconfdir=/etc --localstatedir=/var \
+    --with-dbus-datadir=/usr/share --disable-systemd-service --disable-manual-pages
+  ''',
+  'make -j"$(nproc)"',
+  'make install DESTDIR="$PKGDIR"',
+  'grep -rlZP "\A\x7fELF" "$PKGDIR/usr" | xargs -0 strip --strip-unneeded',
+  'cp -r "$RECIPE_DIR/files/." "$PKGDIR"',
+  'install -d -m 0700 "$PKGDIR/var/lib/iwd"',
+  'install -Dm644 COPYING "$PKGDIR/usr/share/licenses/iwd/COPYING"',
+]

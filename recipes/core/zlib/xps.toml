@@ -1,0 +1,21 @@
+[package]
+name = "zlib"
+version = "1.4"
+release = 1
+description = "Compression library for the deflate format"
+license = "Zlib"
+source = "https://github.com/madler/zlib/releases/download/v1.4/zlib-1.4.tar.xz"
+sha256 = "4f11c512053d7bab8d9e9b89bde3575add3e4c50a383b42ef6cb837035fc5a7c"
+depends = ["glibc"]
+
+[build]
+depends = ["gcc", "make"]
+cflags = "-O3 -march=x86-64-v3 -flto=auto"
+steps = [
+  './configure --prefix=/usr --libdir=/usr/lib --sharedlibdir=/usr/lib',
+  'make -j"$(nproc)"',
+  'make install DESTDIR="$PKGDIR"',
+  'rm "$PKGDIR/usr/lib/libz.a"',
+  'grep -rlZP "\A\x7fELF" "$PKGDIR/usr" | xargs -0 strip --strip-unneeded',
+  'install -Dm644 LICENSE "$PKGDIR/usr/share/licenses/zlib/LICENSE"',
+]

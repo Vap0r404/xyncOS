@@ -16,165 +16,28 @@ Needs QEMU, OVMF, mtools and sbsigntool. Uses only the Python standard library.
 import argparse
 import re
 import shutil
-import socket
 import subprocess
 import sys
 import tempfile
-import threading
 import time
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
-CODE = "/usr/share/OVMF/OVMF_CODE_4M.secboot.fd"
-VARS = "/usr/share/OVMF/OVMF_VARS_4M.ms.fd"
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
+from vm import (  # noqa: E402
+    KERNEL_STARTED,
+    LIMINE_REFUSED,
+    VARS,
+    Failure,
+    Machine,
+    approve_certificate,
+    check_secure_boot,
+)
+
 ESP_OFFSET = "1M"
 UKI = "EFI/xyncOS/xyncos-mainline.efi"
 LIMINE = "EFI/xyncOS/grubx64.efi"
 MENU = "EFI/xyncOS/limine.conf"
-# Appears as soon as any kernel starts.
-KERNEL_STARTED = r"Linux version|EFI stub:|initramfs:"
-ESCAPES = re.compile(r"\x1b(\[[0-9;?=]*[A-Za-z]|[()][A-Z0-9])")
-
-
-class Failure(Exception):
-    pass
-
-
-class Machine:
-    """A running VM with its serial console."""
-
-    def __init__(self, name, disk, variables, logs):
-        self.name = name
-        self.raw = b""
-        self.mark = 0
-        self.directory = tempfile.TemporaryDirectory()
-        serial = Path(self.directory.name, "serial")
-        monitor = Path(self.directory.name, "monitor")
-        self.log = open(logs / f"{name}.log", "wb")
-        # The same machine as in iso-builder/test-iso.sh, which explains the options.
-        self.qemu = subprocess.Popen(
-            ["qemu-system-x86_64", "-machine", "q35,smm=on"]
-            + ["-accel", "tcg,thread=multi", "-cpu", "max", "-smp", "2", "-m", "2048"]
-            + ["-global", "driver=cfi.pflash01,property=secure,value=on"]
-            + ["-drive", f"if=pflash,format=raw,unit=0,readonly=on,file={CODE}"]
-            + ["-drive", f"if=pflash,format=raw,unit=1,file={variables}"]
-            + ["-drive", f"if=virtio,format=raw,file={disk}"]
-            + ["-nic", "none", "-display", "none"]
-            + ["-monitor", f"unix:{monitor},server,nowait"]
-            + ["-serial", f"unix:{serial},server,nowait"]
-        )
-        self.serial = self.connect(serial)
-        self.monitor = self.connect(monitor)
-        threading.Thread(target=self.read, daemon=True).start()
-
-    def connect(self, path):
-        for _ in range(100):
-            connection = socket.socket(socket.AF_UNIX)
-            try:
-                connection.connect(str(path))
-                return connection
-            except OSError:
-                connection.close()
-                time.sleep(0.1)
-        raise Failure(f"{self.name}: QEMU did not start")
-
-    def read(self):
-        while True:
-            try:
-                data = self.serial.recv(65536)
-            except OSError:
-                return
-            if not data:
-                return
-            self.raw += data
-            self.log.write(data)
-            self.log.flush()
-
-    def __enter__(self):
-        return self
-
-    def __exit__(self, *_):
-        self.qemu.kill()
-        self.qemu.wait()
-        self.serial.close()
-        self.monitor.close()
-        self.log.close()
-        self.directory.cleanup()
-
-    def text(self):
-        """Return the console output since the last match, without escape codes."""
-        return ESCAPES.sub("", self.raw[self.mark :].decode(errors="replace"))
-
-    def expect(self, pattern, timeout=120, never=None):
-        """Wait for output that matches, and return the match."""
-        deadline = time.monotonic() + timeout
-        while True:
-            size = len(self.raw)
-            text = self.text()
-            if never and (match := re.search(never, text)):
-                raise Failure(f"{self.name}: unexpected output: {match[0]!r}")
-            if match := re.search(pattern, text):
-                self.mark = size
-                return match
-            if time.monotonic() > deadline:
-                tail = "\n".join(text.splitlines()[-30:])
-                raise Failure(f"{self.name}: no {pattern!r} in {timeout} s, only:\n{tail}")
-            time.sleep(0.2)
-
-    def key(self, *names):
-        for name in names:
-            self.monitor.sendall(f"sendkey {name}\n".encode())
-            time.sleep(0.5)
-
-    def login(self):
-        self.expect("xyncos login:", 180, never="Kernel panic|cannot start the system")
-        self.serial.sendall(b"root\n")
-        self.expect("# ")
-        # Keep the shell from wrapping long commands, which would mix with the output.
-        self.serial.sendall(b"stty cols 1000\n")
-        self.expect("# ")
-
-    def reboot(self):
-        self.serial.sendall(b"reboot\n")
-        self.expect("BdsDxe: starting")
-
-    def run(self, command, timeout=60):
-        """Run a shell command in the VM and return its output."""
-        # The quotes keep the echoed command from matching.
-        self.serial.sendall(f"{command}; echo 'exit'=$?=\n".encode())
-        match = self.expect(r"(?s)(.*)exit=(\d+)=", timeout)
-        output = match[1].partition("\n")[2].replace("\r", "").strip()
-        if match[2] != "0":
-            raise Failure(f"{self.name}: {command!r} failed:\n{output}")
-        return output
-
-
-def approve_certificate(vm):
-    """Enroll mok.cer from the top directory of the ESP in MokManager."""
-    vm.expect(LIMINE_REFUSED, never=KERNEL_STARTED)
-    print("PASS: refused before its certificate is approved", flush=True)
-    vm.key("ret")
-    vm.expect("Press any key to perform MOK management")
-    vm.key("ret")
-    # Each step is a choice in a menu that starts at its first line.
-    for menu, keys in (
-        ("Continue boot.*Enroll key from disk", ["down", "ret"]),
-        ("XYNC-ESP", ["ret"]),
-        (r"EFI/.*mok\.cer", ["down", "ret"]),
-        ("View key 0.*Continue", ["down", "ret"]),
-        (r"Enroll the key\(s\)\?.*Yes", ["down", "ret"]),
-        ("Reboot.*Enroll key from disk", ["ret"]),
-    ):
-        vm.expect(f"(?s){menu}")
-        time.sleep(1)
-        vm.key(*keys)
-
-
-def check_secure_boot(vm):
-    variable = "/sys/firmware/efi/efivars/SecureBoot-8be4df61-93ca-11d2-aa0d-00e098032b8c"
-    # The last byte is 1 if it is on.
-    if vm.run(f"tail -c 1 {variable} | tr '\\001' y") != "y":
-        raise Failure(f"{vm.name}: Secure Boot is off")
 
 
 def running_image(vm):
@@ -259,9 +122,6 @@ def edit_menu(path):
     return path
 
 
-# 0x1a is EFI_SECURITY_VIOLATION. shim checks what the firmware starts and, since
-# version 16, also what Limine starts.
-LIMINE_REFUSED = r"Verification failed: \(0x1A\) Security Violation"
 UKI_REFUSED = r"(?s)Security Policy Violation.*LoadImage failure \(0x800000000000001a\)"
 MENU_REFUSED = "CHECKSUM MISMATCH FOR CONFIG FILE"
 CASES = {

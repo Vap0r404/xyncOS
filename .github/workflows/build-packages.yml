@@ -101,8 +101,10 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends \
             build-essential meson ninja-build zstd bc bison flex libssl-dev \
-            libelf-dev dwarves kmod libcap-dev m4 nasm \
-            gcc-mingw-w64-x86-64 libarchive-tools
+            libelf-dev dwarves kmod libcap-dev m4 nasm gawk texinfo pkg-config \
+            gcc-mingw-w64-x86-64 libarchive-tools libblkid-dev libexpat1-dev \
+            libgmp-dev liblzo2-dev libmpc-dev libmpfr-dev libncurses-dev \
+            libreadline-dev libzstd-dev uuid-dev zlib1g-dev
 
       - name: Build package
         env:

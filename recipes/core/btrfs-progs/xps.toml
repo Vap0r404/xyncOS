@@ -1,0 +1,27 @@
+[package]
+name = "btrfs-progs"
+version = "7.3"
+release = 1
+description = "Tools for Btrfs filesystems, which xps needs for snapshots"
+license = "GPL-2.0-only"
+source = "https://www.kernel.org/pub/linux/kernel/people/kdave/btrfs-progs/btrfs-progs-v7.3.tar.xz"
+sha256 = "d37b63403d25fe025704c758e6a3da0979ae50c30c5f02aa78e4410e7b346e3a"
+depends = ["glibc", "lzo", "util-linux", "zlib", "zstd"]
+
+[build]
+depends = ["gcc", "linux-headers", "lzo", "make", "pkgconf", "util-linux", "zlib", "zstd"]
+cflags = "-O3 -march=x86-64-v3 -flto=auto"
+steps = [
+  '''
+  ./configure --prefix=/usr --libdir=/usr/lib --bindir=/usr/bin --sbindir=/usr/bin \
+    --disable-documentation --disable-convert --disable-python --disable-libudev \
+    --disable-static --enable-lzo --enable-zstd --with-crypto=builtin
+  ''',
+  'make -j"$(nproc)" V=1',
+  'make install DESTDIR="$PKGDIR"',
+  # Only for systems with udev.
+  'rm -rf "$PKGDIR/usr/lib/udev"',
+  'rm -f "$PKGDIR"/usr/lib/*.a',
+  'grep -rlZP "\A\x7fELF" "$PKGDIR/usr" | xargs -0 strip --strip-unneeded',
+  'install -Dm644 COPYING "$PKGDIR/usr/share/licenses/btrfs-progs/COPYING"',
+]

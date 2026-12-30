@@ -1,0 +1,49 @@
+[package]
+name = "glibc"
+version = "2.44"
+release = 1
+description = "GNU C library, dynamic linker and the C.UTF-8 locale"
+license = "LGPL-2.1-or-later"
+source = "https://ftp.gnu.org/gnu/glibc/glibc-2.44.tar.xz"
+sha256 = "37f600f2bef3c5e8300147059568b2a2e40a7ad6ccc65ce942556d49429cc667"
+# /lib64, where programs look for the dynamic linker, is a link in xync-filesystem.
+depends = ["xync-filesystem"]
+
+[build]
+depends = ["bison", "gawk", "gcc", "linux-headers", "make", "python", "texinfo"]
+# glibc does not support LTO or -O3.
+cflags = "-O2 -march=x86-64-v3"
+cxxflags = "-O2 -march=x86-64-v3"
+steps = [
+  'mkdir build',
+  'cd build',
+  # All programs in /usr/bin and all libraries in /usr/lib, not /sbin and /lib64.
+  '''printf '%s\n' slibdir=/usr/lib rtlddir=/usr/lib sbindir=/usr/bin rootsbindir=/usr/bin > configparms''',
+  '''
+  ../configure --prefix=/usr --libdir=/usr/lib --libexecdir=/usr/lib --sysconfdir=/etc \
+    --localstatedir=/var --enable-kernel=6.6 --enable-stack-protector=strong \
+    --enable-bind-now --enable-cet --disable-nscd --disable-profile --disable-werror \
+    libc_cv_slibdir=/usr/lib libc_cv_rtlddir=/usr/lib libc_cv_complocaledir=/usr/lib/locale
+  ''',
+  'make -j"$(nproc)"',
+  'make install DESTDIR="$PKGDIR"',
+  # Static programs are not built on xyncOS. The empty archives of libraries that are
+  # now part of libc stay, because build systems still link to them.
+  'rm "$PKGDIR"/usr/lib/lib{c,m,m-"$VERSION",mvec}.a',
+  'rm -rf "$PKGDIR/usr/share/info" "$PKGDIR/var" "$PKGDIR/etc/ld.so.cache"',
+  # These need Bash or Perl, which are not packaged. ldd only needs its shebang and
+  # its translated strings, $"", changed.
+  'rm "$PKGDIR"/usr/bin/{mtrace,sotruss,tzselect,xtrace}',
+  '''sed -i -e '1s,.*,#!/usr/bin/sh,' -e 's/\$"/"/g' "$PKGDIR/usr/bin/ldd"''',
+  # Run the new programs with the new library, which the build host may not have.
+  'run() { elf/ld-linux-x86-64.so.2 --library-path . "$@"; }',
+  'mkdir -p "$PKGDIR/usr/lib/locale"',
+  'I18NPATH="$PKGDIR/usr/share/i18n" run locale/localedef --no-archive -i C -f UTF-8 "$PKGDIR/usr/lib/locale/C.utf8"',
+  # The time zone until a user picks another one.
+  'echo "Zone UTC 0 - UTC" > utc',
+  'run timezone/zic -d "$PKGDIR/usr/share/zoneinfo" utc',
+  'install -Dm644 "$RECIPE_DIR/files/etc/nsswitch.conf" "$PKGDIR/etc/nsswitch.conf"',
+  'ln -s ../usr/share/zoneinfo/UTC "$PKGDIR/etc/localtime"',
+  'install -Dm644 ../COPYING.LIB "$PKGDIR/usr/share/licenses/glibc/COPYING.LIB"',
+  'install -Dm644 ../LICENSES "$PKGDIR/usr/share/licenses/glibc/LICENSES"',
+]

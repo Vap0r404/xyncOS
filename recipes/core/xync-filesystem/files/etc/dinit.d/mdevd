@@ -1,4 +1,4 @@
-# Creates device nodes and loads drivers, for present and for new hardware.
+# Creates device nodes, and loads the drivers of hardware that appears after the boot.
 
 type = process
 command = /usr/bin/mdev -d -f

@@ -1,0 +1,21 @@
+[package]
+name = "readline"
+version = "8.3"
+release = 1
+description = "Library for editing command lines"
+license = "GPL-3.0-or-later"
+source = "https://ftp.gnu.org/gnu/readline/readline-8.3.tar.gz"
+sha256 = "fe5383204467828cd495ee8d1d3c037a7eba1389c22bc6a041f627976f9061cc"
+depends = ["glibc", "ncurses"]
+
+[build]
+depends = ["gcc", "make", "ncurses"]
+cflags = "-O3 -march=x86-64-v3 -flto=auto"
+steps = [
+  './configure --prefix=/usr --libdir=/usr/lib --disable-static --disable-install-examples --with-curses',
+  'make -j"$(nproc)" SHLIB_LIBS=-ltinfo',
+  'make install DESTDIR="$PKGDIR" SHLIB_LIBS=-ltinfo',
+  'rm -rf "$PKGDIR"/usr/share/{doc,info,man}',
+  'grep -rlZP "\A\x7fELF" "$PKGDIR/usr" | xargs -0 strip --strip-unneeded',
+  'install -Dm644 COPYING "$PKGDIR/usr/share/licenses/readline/COPYING"',
+]

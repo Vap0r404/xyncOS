@@ -1,0 +1,29 @@
+[package]
+name = "ncurses"
+version = "6.6"
+release = 1
+description = "Terminal handling libraries and the terminal database"
+license = "X11-distribute-modifications-variant"
+source = "https://ftp.gnu.org/gnu/ncurses/ncurses-6.6.tar.gz"
+sha256 = "355b4cbbed880b0381a04c46617b7656e362585d52e9cf84a67e2009b749ff11"
+depends = ["glibc"]
+
+[build]
+depends = ["gcc", "make"]
+cflags = "-O3 -march=x86-64-v3 -flto=auto"
+# libtinfo is separate and symbols have versions, as on the hosts that build packages.
+steps = [
+  '''
+  ./configure --prefix=/usr --libdir=/usr/lib --mandir=/usr/share/man --with-shared \
+    --without-normal --without-debug --without-ada --without-cxx --without-cxx-binding \
+    --without-manpages --without-tests --enable-widec --with-termlib=tinfo \
+    --with-versioned-syms --enable-pc-files --with-pkg-config-libdir=/usr/lib/pkgconfig \
+    --with-default-terminfo-dir=/usr/share/terminfo --disable-stripping
+  ''',
+  'make -j"$(nproc)"',
+  'make install DESTDIR="$PKGDIR"',
+  # BusyBox has these.
+  'rm -f "$PKGDIR"/usr/bin/{clear,reset}',
+  'grep -rlZP "\A\x7fELF" "$PKGDIR/usr" | xargs -0 strip --strip-unneeded',
+  'install -Dm644 COPYING "$PKGDIR/usr/share/licenses/ncurses/COPYING"',
+]
