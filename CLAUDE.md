@@ -104,6 +104,7 @@ shellcheck -x path/to/script.sh  # add -s bash if the file has no shebang
 - glibc does not support `-O3` or LTO. Do not use them for it or for `gcc-libs`.
 - BusyBox and `util-linux` must not install programs with the same name. Turn the one in
   BusyBox off in `recipes/core/busybox/config` if the full version is needed.
+- Settings of interactive shells go to `/etc/profile.d/NAME.sh`, which `/etc/shrc` reads.
 - Service users are in `xync-filesystem`, in `passwd`, `group` and `shadow`.
 - Increase `release` when the package changes but `version` does not.
 - Validate with the dry run, then a real build as a normal user, as CI does: root hides

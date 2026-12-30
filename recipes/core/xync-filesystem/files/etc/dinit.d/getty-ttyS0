@@ -6,3 +6,5 @@ command = /usr/lib/xync/getty-serial ttyS0
 restart = true
 termsignal = HUP
 depends-on = early-init
+# Otherwise dinit reports the drivers on top of the prompt.
+waits-for = load-drivers

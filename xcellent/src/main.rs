@@ -54,6 +54,9 @@ fn run(cli: &Cli) -> Result<()> {
             Config::parse(&text).with_context(|| format!("invalid {}", path.display()))?
         }
         None => {
+            // Before the questions, so that nobody has to answer them twice.
+            println!("Checking the internet connection...");
+            install::check_repository(&system, None)?;
             let Some(config) =
                 wizard::ask(&disks, &mut io::stdin().lock(), &mut io::stdout().lock())?
             else {

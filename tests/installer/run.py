@@ -13,7 +13,9 @@ In both, the tests check that:
   - xcellent installs without questions, and queues the new key
   - the key can be approved with the code, and the system then starts with Secure Boot on
   - it runs from the Btrfs subvolume @, and can reach the package repository over HTTPS
+  - the drivers are loaded before the login prompt appears
   - the accounts work, and the user can become root with doas
+  - the user can restart the computer without a password
   - snapshots and `xps rollback` work with the separate subvolume @snapshots
   - nothing of Windows was changed, and the boot menu can start it
 
@@ -183,6 +185,8 @@ class Test:
 
     def installed(self, vm):
         vm.login("box", "ada", USER_PASSWORD)
+        # Shells that are not login shells need the alias too, for example after su.
+        check("doas reboot" in vm.run("sh -ic 'alias reboot'"), "no alias for reboot")
         check(vm.run("id -u; pwd").split() == ["1000", "/home/ada"], "the user is wrong")
         vm.run("touch ~/file")
         vm.send("doas id -u")
@@ -192,6 +196,13 @@ class Test:
         vm.send("exit")
         vm.login("box", "root", ROOT_PASSWORD)
         self.passed("the accounts work, and the user can become root")
+        vm.send("su ada")
+        vm.expect(r"ada@box:.*\$ ")
+        vm.reboot()
+        vm.login("box", "root", ROOT_PASSWORD)
+        # The prompt waits for them. Otherwise they are reported on top of it.
+        vm.run("dinitctl status load-drivers | grep -q 'State: STARTED'")
+        self.passed("the user can restart the computer without a password")
 
         check_secure_boot(vm)
         mounts = vm.run("awk '{ print $5, $4 }' /proc/self/mountinfo").splitlines()

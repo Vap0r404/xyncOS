@@ -5,3 +5,5 @@ command = /usr/bin/getty 38400 tty1 linux
 restart = true
 termsignal = HUP
 depends-on = early-init
+# Otherwise dinit reports the drivers on top of the prompt.
+waits-for = load-drivers
