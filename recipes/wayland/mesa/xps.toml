@@ -7,16 +7,16 @@ license = "MIT"
 source = "https://archive.mesa3d.org/mesa-26.3.3.tar.xz"
 sha256 = "36d5dd6f96244ceb3ab27e93cd20da63c8c57800151d032955d4d7adc81df025"
 depends = [
-  "eudev", "expat", "gcc-libs", "glibc", "libdisplay-info", "libdrm", "libglvnd", "libx11",
-  "libxcb", "libxext", "libxfixes", "libxrandr", "libxshmfence", "libxxf86vm", "llvm",
-  "wayland", "zlib", "zstd",
+  "eudev", "expat", "gcc-libs", "glibc", "libdisplay-info", "libdrm", "libelf", "libglvnd",
+  "libx11", "libxcb", "libxext", "libxfixes", "libxrandr", "libxshmfence", "libxxf86vm",
+  "llvm", "wayland", "zlib", "zstd",
 ]
 
 [build]
 # No LTO: upstream does not support it.
 depends = [
   "bison", "clang", "eudev", "expat", "flex", "gcc", "glslang", "libclc", "libdisplay-info",
-  "libdrm", "libglvnd", "libx11", "libxcb", "libxext", "libxfixes", "libxrandr",
+  "libdrm", "libelf", "libglvnd", "libx11", "libxcb", "libxext", "libxfixes", "libxrandr",
   "libxshmfence", "libxxf86vm", "llvm", "meson", "ninja", "pkgconf", "python",
   "python-mako", "python-yaml", "spirv-llvm-translator", "spirv-tools", "wayland",
   "wayland-protocols", "xcb-proto", "xorgproto", "zlib", "zstd",
@@ -40,12 +40,12 @@ steps = [
   meson setup build --prefix=/usr --libdir=lib --sbindir=bin --libexecdir=lib \
     --sysconfdir=/etc --localstatedir=/var --buildtype=plain --wrap-mode=nodownload \
     -Dmesa-clc=system -Db_ndebug=true -Dplatforms=x11,wayland \
-    -Dgallium-drivers=radeonsi,iris,crocus,llvmpipe,virgl \
-    -Dvulkan-drivers=amd,intel,swrast,virtio -Dllvm=enabled -Dshared-llvm=enabled \
-    -Dglvnd=enabled -Dglx=dri -Degl=enabled -Dgbm=enabled -Dgles1=disabled -Dgles2=enabled \
-    -Dgallium-va=disabled -Dgallium-rusticl=false -Dvideo-codecs= -Dvalgrind=disabled \
-    -Dlibunwind=disabled -Dlmsensors=disabled -Dselinux=false -Ddisplay-info=enabled \
-    -Dzstd=enabled -Dbuild-tests=false
+    -Dgallium-drivers=radeonsi,iris,crocus,llvmpipe,virgl -Dvulkan-drivers=amd,intel,swrast \
+    -Dllvm=enabled -Dshared-llvm=enabled -Dglvnd=enabled -Dglx=dri -Degl=enabled \
+    -Dgbm=enabled -Dgles1=disabled -Dgles2=enabled -Dgallium-va=disabled \
+    -Dgallium-rusticl=false -Dvideo-codecs= -Dvalgrind=disabled -Dlibunwind=disabled \
+    -Dlmsensors=disabled -Dselinux=false -Ddisplay-info=enabled -Dzstd=enabled \
+    -Dbuild-tests=false
   ''',
   'ninja -C build',
   'DESTDIR="$PKGDIR" ninja -C build install',

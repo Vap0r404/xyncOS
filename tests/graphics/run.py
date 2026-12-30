@@ -128,7 +128,7 @@ def test_vulkan(vm):
     check("llvmpipe" in summary, f"no Vulkan driver works:\n{summary}")
     passed("Vulkan works, with lavapipe")
     drivers = vm.run("ls /usr/share/vulkan/icd.d")
-    for driver in ("radeon", "intel", "virtio"):
+    for driver in ("radeon", "intel"):
         check(driver in drivers, f"no {driver} Vulkan driver: {drivers}")
 
 
