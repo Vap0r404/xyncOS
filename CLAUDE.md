@@ -45,6 +45,11 @@ A task is not done until, for everything you changed:
    run (missing tool, blocked host, no dry-run mode yet), say which and why.
    Never describe a skipped check as passed.
 
+When a numbered step of the project is merged, published and checked, give the user a
+report of it in the chat, as plain text in one code block. Cover what was asked for and
+its result, extras, what went wrong, changes from the request, known limits, published
+packages and the status. Do not add suggestions or next steps.
+
 Do not silence a check to make it pass. A `# shellcheck disable=SCxxxx` needs a
 comment giving the reason.
 
