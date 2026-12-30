@@ -236,13 +236,17 @@ mod tests {
 
     #[test]
     fn sets_up_dual_boot() {
-        let (config, output) = answer("2\n2\n1\nbox\nada\npw\npw\npw\npw\nn\nERASE\n");
+        let (config, output) = answer("2\n1\n1\nbox\nada\npw\npw\npw\npw\nn\nERASE\n");
         let config = config.unwrap().unwrap();
         assert_eq!(config.mode, Mode::DualBoot);
         assert_eq!(config.esp.as_deref(), Some("/dev/nvme0n1p1"));
         assert_eq!(config.root.as_deref(), Some("/dev/nvme0n1p5"));
         assert!(!config.secure_boot);
-        assert!(!output.contains("/dev/nvme0n1p2") && !output.contains("/dev/nvme0n1p4"));
+        assert!(
+            !output.contains("/dev/nvme0n1p2")
+                && !output.contains("/dev/nvme0n1p3")
+                && !output.contains("/dev/nvme0n1p4")
+        );
     }
 
     #[test]
