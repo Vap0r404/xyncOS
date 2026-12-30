@@ -155,11 +155,12 @@ cargo fmt --check
 cargo clippy --all-targets -- -D warnings
 cargo test
 RUSTFLAGS="-C target-cpu=x86-64-v3" cargo build --release --target x86_64-unknown-linux-musl
-target/x86_64-unknown-linux-musl/release/xcellent --dry-run --disks tests/disks.json --config FILE
+target/x86_64-unknown-linux-musl/release/xcellent --dry-run --disks tests/disks.json \
+  --config install.example.toml
 ```
 
 - **Never run `xcellent` without `--dry-run` on the build host.** It erases disks.
-- The fields of the config file are in `src/config.rs`. It rejects unknown ones.
+- `install.example.toml` shows all fields of the config file. `xcellent` rejects others.
 - Send every change through `System`, so that `--dry-run` stays complete. Check everything
   that can fail before the first change to the disk, including the package repository.
 - Never format an existing EFI system partition, and change nothing on it outside

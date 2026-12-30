@@ -1,0 +1,29 @@
+# Example for `xcellent --config install.toml`, which installs without any question.
+# It holds passwords, so do not keep it.
+
+# "erase-disk" deletes everything on `disk`.
+mode = "erase-disk"
+disk = "/dev/nvme0n1"
+
+# "dual-boot" formats only the partition `root`. `esp` is the EFI system partition that the
+# other system uses. It is not formatted.
+# mode = "dual-boot"
+# esp = "/dev/nvme0n1p1"
+# root = "/dev/nvme0n1p5"
+# overwrite = true          # allow a `root` partition that has a file system on it
+
+hostname = "xyncos"
+root-password = "change this"
+
+# Ask for this computer's key to be approved at the next start. xcellent shows the code for
+# it at the end, and makes one up if there is none here.
+# secure-boot = true
+# secure-boot-code = "24681357"
+
+# kernel-options = "console=ttyS0,115200"
+# repository = "https://github.com/Vap0r404/xyncOS/releases/download/x86_64_v3-rolling"
+
+# This user can run commands as root with `doas`.
+[user]
+name = "ada"
+password = "change this too"

@@ -170,6 +170,20 @@ pub mod tests {
     }
 
     #[test]
+    fn the_example_is_valid() {
+        const EXAMPLE: &str = include_str!("../install.example.toml");
+        assert_eq!(Config::parse(EXAMPLE).unwrap().mode, Mode::EraseDisk);
+        // The lines for dual-boot and the other options are commented out.
+        let dual: Vec<&str> = EXAMPLE
+            .lines()
+            .filter(|line| !["mode", "disk"].iter().any(|field| line.starts_with(field)))
+            .map(|line| line.strip_prefix("# ").filter(|line| line.contains(" = ")).unwrap_or(line))
+            .collect();
+        let dual = Config::parse(&dual.join("\n")).unwrap();
+        assert!(dual.mode == Mode::DualBoot && dual.overwrite && dual.repository.is_some());
+    }
+
+    #[test]
     fn rejects_unsafe_values() {
         for name in ["", "Ada", "1a", "a:b", "a b", "../x", "root", "wheel", "dhcpcd", "-a"] {
             assert!(check_user_name(name).is_err(), "{name}");
