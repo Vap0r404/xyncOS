@@ -19,6 +19,9 @@ LIMINE_REFUSED = r"Verification failed: \(0x1A\) Security Violation"
 # Appears as soon as any kernel starts.
 KERNEL_STARTED = r"Linux version|EFI stub:|initramfs:"
 ESCAPES = re.compile(r"\x1b(\[[0-9;?=]*[A-Za-z]|[()][A-Z0-9])")
+# dinit reports the services that start after the login prompt on the same console, even in
+# the middle of a command's output. Failures are not hidden.
+STARTED = re.compile(r"\[  OK  \] [^\n]*\n")
 
 
 class Failure(Exception):
@@ -90,8 +93,8 @@ class Machine:
         self.directory.cleanup()
 
     def text(self):
-        """Return the console output since the last match, without escape codes."""
-        return ESCAPES.sub("", self.raw[self.mark :].decode(errors="replace"))
+        """Return the console output since the last match, without escape codes and STARTED."""
+        return STARTED.sub("", ESCAPES.sub("", self.raw[self.mark :].decode(errors="replace")))
 
     def expect(self, pattern, timeout=120, never=None):
         """Wait for output that matches, and return the match."""
@@ -143,9 +146,9 @@ class Machine:
     def run(self, command, timeout=60):
         """Run a shell command in the VM and return its output."""
         # The quotes keep the echoed command from matching.
-        self.serial.sendall(f"{command}; echo 'exit'=$?=\n".encode())
-        match = self.expect(r"(?s)(.*)exit=(\d+)=", timeout)
-        output = match[1].partition("\n")[2].replace("\r", "").strip()
+        self.send(f"echo 'output'=; {command}; echo 'exit'=$?=")
+        match = self.expect(r"(?s)output=\r?\n(.*)exit=(\d+)=", timeout)
+        output = match[1].replace("\r", "").strip()
         if match[2] != "0":
             raise Failure(f"{self.name}: {command!r} failed:\n{output}")
         return output
