@@ -30,7 +30,9 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import time
 import tomllib
+import urllib.error
 import urllib.request
 from pathlib import Path
 
@@ -159,6 +161,19 @@ def download(package, tarball):
             out.write(chunk)
 
 
+def download_with_retries(package, tarball):
+    """Download the source, and try again if the network or the server fails for a moment."""
+    for delay in (5, 20, 60, None):
+        try:
+            return download(package, tarball)
+        except (OSError, subprocess.CalledProcessError) as error:
+            missing = isinstance(error, urllib.error.HTTPError) and error.code in (403, 404, 410)
+            if delay is None or missing:
+                raise
+            print(f"    {error}: trying again in {delay} s", file=sys.stderr, flush=True)
+            time.sleep(delay)
+
+
 def fetch_source(package, directory, sources):
     """Download the source tarball into directory and verify its checksum."""
     name = package["source"].rsplit("/", 1)[-1]
@@ -170,7 +185,7 @@ def fetch_source(package, directory, sources):
         if file_sha256(tarball) == package["sha256"]:
             print(f"    found {local}", flush=True)
             return tarball
-    download(package, tarball)
+    download_with_retries(package, tarball)
     actual = file_sha256(tarball)
     if actual != package["sha256"]:
         raise RecipeError(
