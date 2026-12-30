@@ -1,0 +1,18 @@
+# Packages the xcellent binary. Build it first, see "xcellent installer" in CLAUDE.md.
+
+[package]
+name = "xcellent"
+# The same as in Cargo.toml.
+version = "0.1.0"
+release = 1
+description = "The xyncOS installer"
+license = "MPL-2.0"
+depends = ["btrfs-progs", "busybox", "util-linux", "xps"]
+
+[build]
+steps = [
+  'bin="$RECIPE_DIR/target/x86_64-unknown-linux-musl/release/xcellent"',
+  '[ "$("$bin" --version)" = "xcellent $VERSION" ]',
+  'install -Dm755 "$bin" "$PKGDIR/usr/bin/xcellent"',
+  'install -Dm644 "$RECIPE_DIR/../LICENSE" "$PKGDIR/usr/share/licenses/xcellent/LICENSE"',
+]

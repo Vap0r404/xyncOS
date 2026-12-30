@@ -1,0 +1,117 @@
+name: Build xcellent
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "xcellent/**"
+  pull_request:
+    paths:
+      - "xcellent/**"
+      # The installer edits these files.
+      - "recipes/core/xync-filesystem/files/etc/**"
+
+permissions: {}
+
+defaults:
+  run:
+    working-directory: xcellent
+
+jobs:
+  check:
+    name: Check
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: read
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - name: Check formatting
+        run: cargo fmt --check
+
+      - name: Run Clippy
+        run: cargo clippy --locked --all-targets -- -D warnings
+
+      - name: Run tests
+        run: cargo test --locked
+
+  build:
+    name: Build static binary
+    needs: check
+    if: github.event_name == 'push'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read
+    env:
+      TARGET: x86_64-unknown-linux-musl
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - name: Install musl toolchain
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends musl-tools zstd
+          rustup target add "$TARGET"
+
+      - name: Build
+        env:
+          # Fat LTO is set in Cargo.toml: cargo rejects `-C lto` in RUSTFLAGS.
+          RUSTFLAGS: -C target-cpu=x86-64-v3
+        run: |
+          cargo build --release --locked --target "$TARGET"
+          if readelf --program-headers "target/$TARGET/release/xcellent" | grep -w INTERP; then
+            echo "::error::The binary is not statically linked"
+            exit 1
+          fi
+
+      - name: Package
+        run: |
+          SOURCE_DATE_EPOCH="$(git log -1 --format=%ct)"
+          export SOURCE_DATE_EPOCH
+          python3 ../scripts/build-recipe.py --output dist xps.toml
+          mv dist/xcellent-*.xps dist/xcellent.xps
+
+      - name: Upload package
+        uses: actions/upload-artifact@v7
+        with:
+          name: xcellent
+          path: xcellent/dist/
+          if-no-files-found: error
+
+  publish:
+    name: Publish to rolling release
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    # Shared with build-packages.yml. GitHub keeps only the newest waiting run;
+    # if it cancels an older one, re-run that workflow.
+    concurrency:
+      group: publish-x86_64_v3-rolling
+    permissions:
+      contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      TAG: x86_64_v3-rolling
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - name: Download package
+        uses: actions/download-artifact@v8
+        with:
+          name: xcellent
+          path: dist
+
+      - name: Publish package and index
+        working-directory: .
+        run: scripts/publish-packages.sh dist/xcellent.xps

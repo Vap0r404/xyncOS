@@ -1,0 +1,439 @@
+//! The installation itself. Everything that can fail without changes is checked first.
+
+use std::fs;
+use std::path::{Path, PathBuf};
+use std::thread::sleep;
+use std::time::Duration;
+
+use anyhow::{Context, Result, ensure};
+use sha_crypt::{Sha512Params, sha512_crypt_b64};
+
+use crate::config::Config;
+use crate::disks::{Disks, ESP_SIZE, ESP_TYPE, LINUX_TYPE, Target, partition};
+use crate::efi;
+use crate::guide;
+use crate::random;
+use crate::system::{System, output};
+
+const ROOT: &str = "/mnt";
+const TRIAL: &str = "/run/xcellent";
+const ESP_LABEL: &str = "XYNC-ESP";
+/// Room for three kernel images, during an update, and the boot loader.
+const MIN_ESP_FREE: u64 = 64 << 20;
+/// Applies to the whole file system, so it has to be in the first mount.
+const COMPRESSION: &str = "compress=zstd";
+const SUBVOLUMES: [(&str, &str); 3] =
+    [("@", ""), ("@home", "/home"), ("@snapshots", "/.snapshots")];
+const SERVICES: [&str; 2] = ["dhcpcd", "iwd"];
+/// xps adds what these depend on.
+const PACKAGES: [&str; 20] = [
+    "xync-filesystem",
+    "glibc",
+    "gcc-libs",
+    "busybox",
+    "dinit",
+    "linux-mainline",
+    "limine",
+    "shim",
+    "sbctl",
+    "binutils",
+    "xync-boot",
+    "xps",
+    "btrfs-progs",
+    "util-linux",
+    "ca-certificates",
+    "dhcpcd",
+    "iwd",
+    "linux-firmware-network",
+    "wireless-regdb",
+    "opendoas",
+];
+
+fn step(text: &str) {
+    println!("==> {text}");
+}
+
+fn target(path: &str) -> PathBuf {
+    PathBuf::from(format!("{ROOT}{path}"))
+}
+
+pub fn install(system: &System, config: &Config, disks: &Disks) -> Result<()> {
+    let selected = disks.target(config)?;
+    let mounts = fs::read_to_string("/proc/mounts").context("cannot read /proc/mounts")?;
+    let mounted = |line: &str| line.split(' ').nth(1).is_some_and(|path| path == ROOT);
+    ensure!(!mounts.lines().any(mounted), "something is mounted at {ROOT}, unmount it first");
+
+    step("Checking the package repository");
+    check_repository(system, config)?;
+
+    // From here on, the target is changed.
+    let (esp, root) = match &selected {
+        Target::Disk { disk } => partition_disk(system, disk)?,
+        Target::Partitions { esp, root, root_disk, root_number } => {
+            step(&format!("Preparing {root}"));
+            system.run("wipefs", &["--all", root])?;
+            // Otherwise Windows offers to format it.
+            let number = root_number.to_string();
+            system.run("sfdisk", &["--quiet", "--part-type", root_disk, &number, LINUX_TYPE])?;
+            (esp.clone(), root.clone())
+        }
+    };
+    let uuid = random::uuid()?;
+    step(&format!("Formatting {root}"));
+    system
+        .run("mkfs.btrfs", &["--quiet", "--force", "--label", "xyncOS", "--uuid", &uuid, &root])?;
+
+    let mut mounted = Mounted { system, paths: Vec::new() };
+    let result = fill(system, config, &selected, &esp, &root, &uuid, &mut mounted);
+    let unmounted = mounted.unmount();
+    let code = result?;
+    unmounted?;
+
+    print!("{}", guide::finished(code.as_deref(), efi::secure_boot_is_on()));
+    Ok(())
+}
+
+/// Download the index and look for the packages, before the disk is changed.
+fn check_repository(system: &System, config: &Config) -> Result<()> {
+    system.remove(Path::new(TRIAL))?;
+    system.create_dir(&PathBuf::from(TRIAL).join("etc/xps"), 0o755, 0)?;
+    use_repository(system, config, Path::new(TRIAL))?;
+    system.run("xps", &["--root", TRIAL, "sync"]).context(
+        "cannot reach the package repository, and nothing was changed. Check the network cable, \
+         or connect to Wi-Fi with `iwctl`",
+    )?;
+    for package in PACKAGES {
+        if !system.dry_run {
+            output("xps", &["--root", TRIAL, "info", package])
+                .context("the package repository is incomplete, and nothing was changed")?;
+        }
+    }
+    system.remove(Path::new(TRIAL))
+}
+
+fn use_repository(system: &System, config: &Config, root: &Path) -> Result<()> {
+    let Some(repository) = &config.repository else { return Ok(()) };
+    let text = format!("repository = \"{repository}\"\n");
+    system.write(&root.join("etc/xps/xps.conf"), &text, 0o644)
+}
+
+/// Create a partition table with an EFI system partition and a root partition.
+fn partition_disk(system: &System, disk: &str) -> Result<(String, String)> {
+    step(&format!("Erasing {disk}"));
+    let (esp, root) = (partition(disk, 1), partition(disk, 2));
+    system.run("wipefs", &["--all", "--force", disk])?;
+    let table = format!(
+        "label: gpt\n\
+         size={}MiB, type={ESP_TYPE}, name=\"EFI system partition\"\n\
+         type={LINUX_TYPE}, name=\"xyncOS\"\n",
+        ESP_SIZE >> 20
+    );
+    // --wipe-partitions: old file systems can reappear where the new partitions start.
+    let options = ["--quiet", "--wipe", "always", "--wipe-partitions", "always", disk];
+    system.run_with_input("sfdisk", &options, &table)?;
+    if !system.dry_run {
+        for path in [&esp, &root] {
+            wait_for(Path::new(path))?;
+        }
+    }
+    step(&format!("Formatting {esp}"));
+    system.run("mkfs.vfat", &["-n", ESP_LABEL, &esp])?;
+    Ok((esp, root))
+}
+
+fn wait_for(path: &Path) -> Result<()> {
+    for _ in 0..100 {
+        if path.exists() {
+            return Ok(());
+        }
+        sleep(Duration::from_millis(100));
+    }
+    anyhow::bail!("{} did not appear", path.display())
+}
+
+/// File systems to unmount again, also after an error.
+struct Mounted<'a> {
+    system: &'a System,
+    paths: Vec<String>,
+}
+
+impl Mounted<'_> {
+    fn mount(&mut self, kind: &str, options: &str, source: &str, path: &str) -> Result<()> {
+        let path = format!("{ROOT}{path}");
+        self.system.run("mount", &["-t", kind, "-o", options, source, &path])?;
+        self.paths.push(path);
+        Ok(())
+    }
+
+    fn unmount(&mut self) -> Result<()> {
+        let mut result = Ok(());
+        while let Some(path) = self.paths.pop() {
+            result = result.and(self.system.run("umount", &[&path]));
+        }
+        result
+    }
+}
+
+impl Drop for Mounted<'_> {
+    fn drop(&mut self) {
+        _ = self.unmount();
+    }
+}
+
+/// Install into the formatted partitions. Returns the code to approve the key with.
+fn fill(
+    system: &System,
+    config: &Config,
+    selected: &Target,
+    esp: &str,
+    root: &str,
+    uuid: &str,
+    mounted: &mut Mounted,
+) -> Result<Option<String>> {
+    step("Creating the subvolumes");
+    mounted.mount("btrfs", COMPRESSION, root, "")?;
+    for (name, _) in SUBVOLUMES {
+        system.run("btrfs", &["subvolume", "create", &format!("{ROOT}/{name}")])?;
+    }
+    mounted.unmount()?;
+    for (name, path) in SUBVOLUMES {
+        if !path.is_empty() {
+            // Snapshots keep old setuid programs, so do not let users in.
+            let mode = if name == "@snapshots" { 0o750 } else { 0o755 };
+            system.create_dir(&target(path), mode, 0)?;
+        }
+        mounted.mount("btrfs", &format!("subvol={name},{COMPRESSION}"), root, path)?;
+        if name == "@snapshots" {
+            // Now the subvolume itself, instead of the directory it is mounted on.
+            system.create_dir(&target(path), 0o750, 0)?;
+        }
+    }
+    system.create_dir(&target("/boot"), 0o755, 0)?;
+    mounted.mount("vfat", "umask=0077", esp, "/boot")?;
+    check_esp_space(system, config)?;
+
+    step("Installing the packages");
+    system.create_dir(&target("/etc/xps"), 0o755, 0)?;
+    use_repository(system, config, Path::new(ROOT))?;
+    system.run("xps", &["--root", ROOT, "sync"])?;
+    let mut arguments = vec!["--root", ROOT, "install"];
+    arguments.extend(PACKAGES);
+    system.run("xps", &arguments)?;
+    if config.repository.is_some() {
+        system.remove(&target("/etc/xps/xps.conf"))?;
+    }
+
+    step("Configuring the system");
+    // Read again: formatting gave the EFI system partition a new UUID.
+    let device = if system.dry_run { None } else { Some(Disks::load()?.get(esp)?.clone()) };
+    let esp_uuid = match &device {
+        Some(device) => device.uuid.clone().context("the EFI system partition has no UUID")?,
+        None => "ESP-UUID".to_owned(),
+    };
+    configure(system, config, uuid, &esp_uuid)?;
+
+    step("Installing the boot files");
+    // Kernels and keys that an earlier installation left there no longer work.
+    system.remove(&target("/boot/EFI/xyncOS"))?;
+    mounted.mount("proc", "nosuid,noexec,nodev", "proc", "/proc")?;
+    mounted.mount("sysfs", "nosuid,noexec,nodev", "sysfs", "/sys")?;
+    mounted.mount("devtmpfs", "nosuid", "devtmpfs", "/dev")?;
+    for hook in ["rebuild-uki", "sign-efi"] {
+        system.run("chroot", &[ROOT, &format!("/usr/lib/xps/hooks/{hook}")])?;
+    }
+
+    if let Some(device) = &device {
+        let sectors = device.sector_size / 512;
+        let entry = efi::Partition {
+            number: device.partn.context("the EFI system partition has no number")?,
+            start: device.start.context("the EFI system partition has no start")? / sectors,
+            size: device.size / device.sector_size,
+            uuid: device.partuuid.clone().context("the EFI system partition has no GUID")?,
+        };
+        if let Err(error) = efi::add_boot_entry(system, &entry) {
+            // Firmware also starts EFI/BOOT/BOOTX64.EFI, but in dual-boot that can be
+            // another system's.
+            ensure!(matches!(selected, Target::Disk { .. }), error);
+            eprintln!("warning: {error:#}");
+        }
+    } else {
+        println!("+ add a boot entry to the firmware");
+    }
+
+    let volume = match selected {
+        Target::Disk { .. } => format!("\"{ESP_LABEL}\""),
+        Target::Partitions { .. } => "the volume that has \"EFI\" on it".to_owned(),
+    };
+    system.write(&target("/root/secure-boot.txt"), &guide::by_hand(&volume), 0o600)?;
+    if !config.secure_boot {
+        return Ok(None);
+    }
+    step("Asking for the approval of this computer's key");
+    let code = config.secure_boot_code.clone().map_or_else(random::code, Ok)?;
+    let certificate = target("/boot/EFI/xyncOS/xyncos-mok.cer");
+    let certificate = if system.dry_run {
+        Vec::new()
+    } else {
+        fs::read(&certificate).context("cannot read this computer's certificate")?
+    };
+    efi::request_approval(system, &certificate, &code)?;
+    Ok(Some(code))
+}
+
+/// Other systems share the partition, so it can be almost full.
+fn check_esp_space(system: &System, config: &Config) -> Result<()> {
+    if system.dry_run || config.esp.is_none() {
+        return Ok(());
+    }
+    let boot = format!("{ROOT}/boot");
+    // -P keeps each file system on one line.
+    let report = output("df", &["-P", "-k", &boot])?;
+    let free: u64 = report
+        .lines()
+        .nth(1)
+        .and_then(|line| line.split_whitespace().nth(3))
+        .and_then(|number| number.parse().ok())
+        .context("cannot understand the output of df")?;
+    ensure!(
+        free << 10 >= MIN_ESP_FREE,
+        "the EFI system partition has only {} MiB free, xyncOS needs {} MiB",
+        free >> 10,
+        MIN_ESP_FREE >> 20
+    );
+    Ok(())
+}
+
+fn configure(system: &System, config: &Config, uuid: &str, esp_uuid: &str) -> Result<()> {
+    system.edit(&target("/etc/fstab"), |text| Ok(format!("{text}{}", fstab(uuid, esp_uuid))))?;
+    system.create_dir(&target("/etc/kernel"), 0o755, 0)?;
+    system.write(&target("/etc/kernel/cmdline"), &cmdline(config, uuid), 0o644)?;
+
+    let host = &config.hostname;
+    system.write(&target("/etc/hostname"), &format!("{host}\n"), 0o644)?;
+    system.edit(&target("/etc/hosts"), |text| {
+        Ok(text.replace("127.0.1.1\txyncos\n", &format!("127.0.1.1\t{host}\n")))
+    })?;
+
+    let user = &config.user.name;
+    let root_hash = hash(&config.root_password)?;
+    let user_hash = hash(&config.user.password)?;
+    system.edit(&target("/etc/passwd"), |text| {
+        Ok(format!("{text}{user}:x:1000:1000:{user}:/home/{user}:/usr/bin/sh\n"))
+    })?;
+    system.edit(&target("/etc/group"), |text| add_to_groups(text, user))?;
+    system.edit(&target("/etc/shadow"), |text| {
+        ensure!(text.contains("root:!:"), "/etc/shadow has no locked root account");
+        let text = text.replacen("root:!:", &format!("root:{root_hash}:"), 1);
+        Ok(format!("{text}{user}:{user_hash}:0::::::\n"))
+    })?;
+    system.create_dir(&target(&format!("/home/{user}")), 0o700, 1000)?;
+
+    for service in services(config) {
+        let link = target(&format!("/etc/dinit.d/boot.d/{service}"));
+        system.symlink(&format!("../{service}"), &link)?;
+    }
+    Ok(())
+}
+
+/// The services to start at boot, besides the ones that every system starts.
+fn services(config: &Config) -> Vec<&'static str> {
+    let mut services = SERVICES.to_vec();
+    // Someone who wants the kernel's messages on the serial port also wants to log in there.
+    let is_serial = |word: &str| word == "console=ttyS0" || word.starts_with("console=ttyS0,");
+    if config.kernel_options.split_whitespace().any(is_serial) {
+        services.push("getty-ttyS0");
+    }
+    services
+}
+
+fn hash(password: &str) -> Result<String> {
+    let (rounds, salt) = (100_000, random::salt()?);
+    let parameters = Sha512Params::new(rounds)
+        .map_err(|error| anyhow::anyhow!("invalid hash parameters: {error:?}"))?;
+    let hash = sha512_crypt_b64(password.as_bytes(), salt.as_bytes(), &parameters)
+        .map_err(|error| anyhow::anyhow!("cannot hash the password: {error:?}"))?;
+    Ok(format!("$6$rounds={rounds}${salt}${hash}"))
+}
+
+/// Give the user a group, and the right to become root with doas.
+fn add_to_groups(text: &str, user: &str) -> Result<String> {
+    ensure!(text.contains("\nwheel:x:10:\n"), "/etc/group has no empty group wheel");
+    let text = text.replacen("\nwheel:x:10:\n", &format!("\nwheel:x:10:{user}\n"), 1);
+    Ok(format!("{text}{user}:x:1000:\n"))
+}
+
+fn fstab(uuid: &str, esp_uuid: &str) -> String {
+    let mut text = String::new();
+    for (name, path) in SUBVOLUMES {
+        let path = if path.is_empty() { "/" } else { path };
+        text += &format!("UUID={uuid}  {path}  btrfs  subvol={name},{COMPRESSION}  0  0\n");
+    }
+    text + &format!("UUID={esp_uuid}  /boot  vfat  umask=0077  0  2\n")
+}
+
+fn cmdline(config: &Config, uuid: &str) -> String {
+    // Without rootfstype, the initramfs tries other file systems first, which log errors.
+    let mut text =
+        format!("root=UUID={uuid} rootfstype=btrfs rootflags=subvol=@,{COMPRESSION} rw quiet");
+    if config.secure_boot {
+        // Otherwise root could change the running kernel, which Secure Boot protects.
+        text += " lockdown=integrity";
+    }
+    if !config.kernel_options.trim().is_empty() {
+        text += &format!(" {}", config.kernel_options.trim());
+    }
+    text + "\n"
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::config::tests::ERASE;
+
+    #[test]
+    fn boots_from_the_subvolume_by_name() {
+        let config = Config::parse(ERASE).unwrap();
+        assert_eq!(
+            cmdline(&config, "U"),
+            "root=UUID=U rootfstype=btrfs rootflags=subvol=@,compress=zstd rw quiet lockdown=integrity\n"
+        );
+        let config = Config { secure_boot: false, kernel_options: " a=b ".into(), ..config };
+        assert_eq!(
+            cmdline(&config, "U"),
+            "root=UUID=U rootfstype=btrfs rootflags=subvol=@,compress=zstd rw quiet a=b\n"
+        );
+        let fstab = fstab("U", "1234-ABCD");
+        assert!(fstab.contains("UUID=U  /  btrfs  subvol=@,compress=zstd  0  0\n"));
+        assert!(fstab.contains("UUID=U  /.snapshots  btrfs  subvol=@snapshots,"));
+        assert!(fstab.ends_with("UUID=1234-ABCD  /boot  vfat  umask=0077  0  2\n"));
+        // `xps rollback` refuses this.
+        assert!(!fstab.contains("subvolid"));
+    }
+
+    #[test]
+    fn starts_a_login_on_the_serial_console() {
+        let config = Config::parse(ERASE).unwrap();
+        assert_eq!(services(&config), ["dhcpcd", "iwd"]);
+        let serial = Config { kernel_options: "console=ttyS0,115200 a".into(), ..config };
+        assert_eq!(services(&serial), ["dhcpcd", "iwd", "getty-ttyS0"]);
+    }
+
+    #[test]
+    fn edits_the_shipped_account_files() {
+        let group = include_str!("../../recipes/core/xync-filesystem/files/etc/group");
+        let changed = add_to_groups(group, "ada").unwrap();
+        assert!(changed.contains("\nwheel:x:10:ada\n") && changed.ends_with("\nada:x:1000:\n"));
+        assert!(add_to_groups("wheel:x:10:bob\n", "ada").is_err());
+        let shadow = include_str!("../../recipes/core/xync-filesystem/files/etc/shadow");
+        assert!(shadow.contains("root:!:"));
+        let hosts = include_str!("../../recipes/core/xync-filesystem/files/etc/hosts");
+        assert!(hosts.contains("127.0.1.1\txyncos\n"));
+    }
+
+    #[test]
+    fn hashes_passwords() {
+        let hash = hash("secret").unwrap();
+        assert!(hash.starts_with("$6$rounds=100000$") && !hash.contains([':', '\n']));
+        assert!(sha_crypt::sha512_check("secret", &hash).is_ok());
+    }
+}
