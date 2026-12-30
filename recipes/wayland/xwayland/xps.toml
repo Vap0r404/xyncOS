@@ -23,6 +23,10 @@ cflags = "-O3 -march=x86-64-v3 -flto=auto"
 cxxflags = "-O3 -march=x86-64-v3 -flto=auto"
 steps = [
   '''
+  # Not the path in the build directory.
+  sed -i "s/dri_dep.get_variable(pkgconfig : 'dridriverdir')/'\/usr\/lib\/dri'/" include/meson.build
+  ''',
+  '''
   meson setup build --prefix=/usr --libdir=lib --sbindir=bin --libexecdir=lib \
     --sysconfdir=/etc --localstatedir=/var --buildtype=plain --wrap-mode=nodownload \
     -Dxvfb=false -Dglamor=true -Ddri3=true -Dglx=true -Dsha1=libnettle -Dxselinux=false \

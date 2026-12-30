@@ -27,9 +27,9 @@ steps = [
   '''
   meson setup build --prefix=/usr --libdir=lib --sbindir=bin --libexecdir=lib \
     --sysconfdir=/etc --localstatedir=/var --buildtype=plain --wrap-mode=nodownload \
-    -Dexamples=false -Dxcb-errors=disabled -Dxwayland=enabled -Drenderers=gles2 \
-    -Dbackends=drm,libinput -Dallocators=gbm -Dsession=enabled -Dcolor-management=disabled \
-    -Dlibliftoff=disabled
+    -Dwerror=false -Dexamples=false -Dxcb-errors=disabled -Dxwayland=enabled \
+    -Drenderers=gles2 -Dbackends=drm,libinput -Dallocators=gbm -Dsession=enabled \
+    -Dcolor-management=disabled -Dlibliftoff=disabled
   ''',
   'ninja -C build',
   'DESTDIR="$PKGDIR" ninja -C build install',

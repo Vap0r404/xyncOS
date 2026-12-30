@@ -25,8 +25,8 @@ steps = [
   '''
   meson setup build --prefix=/usr --libdir=lib --sbindir=bin --libexecdir=lib \
     --sysconfdir=/etc --localstatedir=/var --buildtype=plain --wrap-mode=nodownload \
-    -Dtray=disabled -Dgdk-pixbuf=enabled -Dman-pages=disabled -Dzsh-completions=false \
-    -Dbash-completions=false -Dfish-completions=false
+    -Dwerror=false -Dtray=disabled -Dgdk-pixbuf=enabled -Dman-pages=disabled \
+    -Dzsh-completions=false -Dbash-completions=false -Dfish-completions=false
   ''',
   'ninja -C build',
   'DESTDIR="$PKGDIR" ninja -C build install',
