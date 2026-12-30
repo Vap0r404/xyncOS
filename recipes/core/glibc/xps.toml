@@ -1,7 +1,7 @@
 [package]
 name = "glibc"
 version = "2.44"
-release = 1
+release = 2
 description = "GNU C library, dynamic linker and the C.UTF-8 locale"
 license = "LGPL-2.1-or-later"
 source = "https://ftp.gnu.org/gnu/glibc/glibc-2.44.tar.xz"
@@ -23,6 +23,7 @@ steps = [
   ../configure --prefix=/usr --libdir=/usr/lib --libexecdir=/usr/lib --sysconfdir=/etc \
     --localstatedir=/var --enable-kernel=6.6 --enable-stack-protector=strong \
     --enable-bind-now --enable-cet --disable-nscd --disable-profile --disable-werror \
+    --without-selinux \
     libc_cv_slibdir=/usr/lib libc_cv_rtlddir=/usr/lib libc_cv_complocaledir=/usr/lib/locale
   ''',
   'make -j"$(nproc)"',

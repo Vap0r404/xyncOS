@@ -1,0 +1,27 @@
+[package]
+name = "cairomm"
+version = "1.14.6"
+release = 1
+description = "Cairo for C++"
+license = "LGPL-2.0-or-later"
+source = "https://www.cairographics.org/releases/cairomm-1.14.6.tar.xz"
+sha256 = "7e0d5c7f29175d573a03ab5c45aef63f48dd91a5caf335a404cd763e4b7cea4a"
+depends = ["cairo", "gcc-libs", "glibc", "libsigcpp"]
+
+[build]
+depends = ["cairo", "gcc", "libsigcpp", "m4", "meson", "ninja", "pkgconf"]
+cflags = "-O3 -march=x86-64-v3 -flto=auto"
+cxxflags = "-O3 -march=x86-64-v3 -flto=auto"
+steps = [
+  '''
+  meson setup build --prefix=/usr --libdir=lib --sbindir=bin --libexecdir=lib \
+    --sysconfdir=/etc --localstatedir=/var --buildtype=plain --wrap-mode=nodownload \
+    -Dmaintainer-mode=false -Dbuild-documentation=false -Dbuild-examples=false \
+    -Dbuild-tests=false
+  ''',
+  'ninja -C build',
+  'DESTDIR="$PKGDIR" ninja -C build install',
+  'rm -rf "$PKGDIR"/usr/share/{doc,gtk-doc,man,info}',
+  'grep -rlZP "\A\x7fELF" "$PKGDIR/usr" | xargs -0 strip --strip-unneeded',
+  'install -Dm644 COPYING "$PKGDIR/usr/share/licenses/cairomm/COPYING"',
+]

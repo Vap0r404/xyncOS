@@ -1,0 +1,23 @@
+[package]
+name = "xkeyboard-config"
+version = "2.48"
+release = 1
+description = "Keyboard layouts"
+license = "MIT AND X11"
+source = "https://www.x.org/releases/individual/data/xkeyboard-config/xkeyboard-config-2.48.tar.xz"
+sha256 = "9b8c654b6b3308fcbb723cf489a0039df16329f1492dc90fec9887647a771e37"
+
+[build]
+depends = ["gcc", "gettext", "meson", "ninja", "pkgconf"]
+cflags = "-O3 -march=x86-64-v3 -flto=auto"
+cxxflags = "-O3 -march=x86-64-v3 -flto=auto"
+steps = [
+  '''
+  meson setup build --prefix=/usr --libdir=lib --sbindir=bin --libexecdir=lib \
+    --sysconfdir=/etc --localstatedir=/var --buildtype=plain --wrap-mode=nodownload
+  ''',
+  'ninja -C build',
+  'DESTDIR="$PKGDIR" ninja -C build install',
+  'rm -rf "$PKGDIR"/usr/share/{doc,gtk-doc,man,info}',
+  'install -Dm644 COPYING "$PKGDIR/usr/share/licenses/xkeyboard-config/COPYING"',
+]

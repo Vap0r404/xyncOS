@@ -1,0 +1,30 @@
+[package]
+name = "pango"
+version = "1.58.3"
+release = 1
+description = "Library to lay out text"
+license = "LGPL-2.0-or-later"
+source = "https://download.gnome.org/sources/pango/1.58/pango-1.58.3.tar.xz"
+sha256 = "bab2411e28bfa926997be9846761ca67f6eb333f57d3bd6ef27fc576f9a38aac"
+depends = ["cairo", "fontconfig", "freetype", "fribidi", "glib", "glibc", "harfbuzz"]
+
+[build]
+depends = [
+  "cairo", "fontconfig", "freetype", "fribidi", "gcc", "glib", "harfbuzz", "meson", "ninja",
+  "pkgconf",
+]
+cflags = "-O3 -march=x86-64-v3 -flto=auto"
+cxxflags = "-O3 -march=x86-64-v3 -flto=auto"
+steps = [
+  '''
+  meson setup build --prefix=/usr --libdir=lib --sbindir=bin --libexecdir=lib \
+    --sysconfdir=/etc --localstatedir=/var --buildtype=plain --wrap-mode=nodownload \
+    -Dbuild-testsuite=false -Dbuild-examples=false -Dintrospection=disabled \
+    -Dlibthai=disabled -Dxft=disabled -Dfreetype=enabled -Dfontconfig=enabled
+  ''',
+  'ninja -C build',
+  'DESTDIR="$PKGDIR" ninja -C build install',
+  'rm -rf "$PKGDIR"/usr/share/{doc,gtk-doc,man,info}',
+  'grep -rlZP "\A\x7fELF" "$PKGDIR/usr" | xargs -0 strip --strip-unneeded',
+  'install -Dm644 COPYING "$PKGDIR/usr/share/licenses/pango/COPYING"',
+]

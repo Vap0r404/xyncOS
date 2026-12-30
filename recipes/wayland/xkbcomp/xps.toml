@@ -1,0 +1,28 @@
+[package]
+name = "xkbcomp"
+version = "1.5.0"
+release = 1
+description = "Compiler for keyboard layouts, which Xwayland runs"
+license = "MIT"
+source = "https://www.x.org/releases/individual/app/xkbcomp-1.5.0.tar.xz"
+sha256 = "2ac31f26600776db6d9cd79b3fcd272263faebac7eb85fb2f33c7141b8486060"
+depends = ["glibc", "libx11", "libxkbfile", "xkeyboard-config"]
+
+[build]
+depends = [
+  "bison", "gcc", "libx11", "libxkbfile", "meson", "ninja", "pkgconf", "xcb-proto",
+  "xkeyboard-config", "xorgproto",
+]
+cflags = "-O3 -march=x86-64-v3 -flto=auto"
+cxxflags = "-O3 -march=x86-64-v3 -flto=auto"
+steps = [
+  '''
+  meson setup build --prefix=/usr --libdir=lib --sbindir=bin --libexecdir=lib \
+    --sysconfdir=/etc --localstatedir=/var --buildtype=plain --wrap-mode=nodownload
+  ''',
+  'ninja -C build',
+  'DESTDIR="$PKGDIR" ninja -C build install',
+  'rm -rf "$PKGDIR"/usr/share/{doc,gtk-doc,man,info}',
+  'grep -rlZP "\A\x7fELF" "$PKGDIR/usr" | xargs -0 strip --strip-unneeded',
+  'install -Dm644 COPYING "$PKGDIR/usr/share/licenses/xkbcomp/COPYING"',
+]

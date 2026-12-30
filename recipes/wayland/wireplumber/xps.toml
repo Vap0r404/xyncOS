@@ -1,0 +1,28 @@
+[package]
+name = "wireplumber"
+version = "0.5.21"
+release = 1
+description = "Connects programs and sound devices in PipeWire"
+license = "MIT"
+source = "https://gitlab.freedesktop.org/pipewire/wireplumber/-/archive/0.5.21/wireplumber-0.5.21.tar.bz2"
+sha256 = "b5da3bbcd2c4f5cbb2527533718403b4414fd4c3e7a334cc2e4f5f5da3ee97aa"
+depends = ["glib", "glibc", "lua", "pipewire"]
+
+[build]
+depends = ["gcc", "glib", "lua", "meson", "ninja", "pipewire", "pkgconf"]
+cflags = "-O3 -march=x86-64-v3 -flto=auto"
+cxxflags = "-O3 -march=x86-64-v3 -flto=auto"
+steps = [
+  '''
+  meson setup build --prefix=/usr --libdir=lib --sbindir=bin --libexecdir=lib \
+    --sysconfdir=/etc --localstatedir=/var --buildtype=plain --wrap-mode=nodownload \
+    -Dintrospection=disabled -Ddoc=disabled -Dsystem-lua=true -Dsystem-lua-version=5.4 \
+    -Delogind=disabled -Dsystemd=disabled -Dsystemd-user-service=false -Dtests=false
+  ''',
+  'ninja -C build',
+  'DESTDIR="$PKGDIR" ninja -C build install',
+  'rm -rf "$PKGDIR"/usr/share/{doc,gtk-doc,man,info}',
+  'grep -rlZP "\A\x7fELF" "$PKGDIR/usr" | xargs -0 strip --strip-unneeded',
+  'cp -r "$RECIPE_DIR/files/." "$PKGDIR"',
+  'install -Dm644 LICENSE "$PKGDIR/usr/share/licenses/wireplumber/LICENSE"',
+]

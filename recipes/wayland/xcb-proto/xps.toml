@@ -1,0 +1,24 @@
+[package]
+name = "xcb-proto"
+version = "1.17.0"
+release = 1
+description = "Descriptions of the X11 protocol, to generate libxcb"
+license = "MIT"
+source = "https://www.x.org/releases/individual/proto/xcb-proto-1.17.0.tar.xz"
+sha256 = "2c1bacd2110f4799f74de6ebb714b94cf6f80fb112316b1219480fd22562148c"
+
+[build]
+depends = ["gcc", "make", "pkgconf", "python"]
+cflags = "-O3 -march=x86-64-v3 -flto=auto"
+cxxflags = "-O3 -march=x86-64-v3 -flto=auto"
+steps = [
+  '''
+  ./configure --prefix=/usr --libdir=/usr/lib --sbindir=/usr/bin \
+    --sysconfdir=/etc --localstatedir=/var --disable-static
+  ''',
+  'make -j"$(nproc)"',
+  'make DESTDIR="$PKGDIR" install',
+  '''find "$PKGDIR" -name '*.la' -delete''',
+  'rm -rf "$PKGDIR"/usr/share/{doc,gtk-doc,man,info}',
+  'install -Dm644 COPYING "$PKGDIR/usr/share/licenses/xcb-proto/COPYING"',
+]

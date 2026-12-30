@@ -1,0 +1,6 @@
+# What xync-session starts for a user. Own services go to ~/.config/dinit.d/.
+
+type = internal
+waits-for = pipewire
+waits-for = pipewire-pulse
+waits-for = wireplumber

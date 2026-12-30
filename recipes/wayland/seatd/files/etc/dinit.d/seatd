@@ -1,0 +1,12 @@
+# Gives the members of the group seat access to the screen and the input devices, which a
+# compositor needs. To start it at boot: ln -s ../seatd /etc/dinit.d/boot.d/seatd
+
+type = process
+command = /usr/bin/seatd -g seat -n 3
+# seatd writes here once its socket is ready.
+ready-notification = pipefd:3
+restart = true
+depends-on = early-init
+# Without the drivers, a compositor would find no screen.
+waits-for = mdevd
+waits-for = load-drivers

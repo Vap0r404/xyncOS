@@ -1,0 +1,2 @@
+# Load the driver for new hardware. eudev is built without kmod, which has rules for this.
+ACTION=="add", ENV{MODALIAS}=="?*", RUN+="/usr/bin/modprobe -bq $env{MODALIAS}"

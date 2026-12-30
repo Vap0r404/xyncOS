@@ -1,0 +1,29 @@
+[package]
+name = "fcft"
+version = "3.3.3"
+release = 1
+description = "Library to load fonts and draw letters"
+license = "MIT"
+source = "https://codeberg.org/dnkl/fcft/releases/download/3.3.3/fcft-3.3.3.tar.gz"
+sha256 = "253d4b0f3507fe35959192b7d65114499f7e0a197cb3db0a5a215b6d096881b5"
+depends = ["fontconfig", "freetype", "glibc", "harfbuzz", "pixman", "utf8proc"]
+
+[build]
+depends = [
+  "fontconfig", "freetype", "gcc", "harfbuzz", "meson", "ninja", "pixman", "pkgconf",
+  "tllist", "utf8proc",
+]
+cflags = "-O3 -march=x86-64-v3 -flto=auto"
+cxxflags = "-O3 -march=x86-64-v3 -flto=auto"
+steps = [
+  '''
+  meson setup build --prefix=/usr --libdir=lib --sbindir=bin --libexecdir=lib \
+    --sysconfdir=/etc --localstatedir=/var --buildtype=plain --wrap-mode=nodownload \
+    -Ddocs=disabled -Dgrapheme-shaping=enabled -Drun-shaping=enabled -Dsvg-backend=nanosvg
+  ''',
+  'ninja -C build',
+  'DESTDIR="$PKGDIR" ninja -C build install',
+  'rm -rf "$PKGDIR"/usr/share/{doc,gtk-doc,man,info}',
+  'grep -rlZP "\A\x7fELF" "$PKGDIR/usr" | xargs -0 strip --strip-unneeded',
+  'install -Dm644 LICENSE "$PKGDIR/usr/share/licenses/fcft/LICENSE"',
+]

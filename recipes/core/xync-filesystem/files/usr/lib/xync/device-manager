@@ -1,0 +1,9 @@
+#!/bin/sh
+# Run the device manager in the foreground: udevd if eudev is installed, because
+# desktops need its database of input devices, and otherwise mdev from BusyBox.
+set -eu
+
+if [ -x /usr/bin/udevd ]; then
+  exec /usr/bin/udevd
+fi
+exec /usr/bin/mdev -d -f

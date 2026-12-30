@@ -1,6 +1,6 @@
-# Creates device nodes, and loads the drivers of hardware that appears after the boot.
+# The device manager, mdev or udevd. Creates device nodes, and loads the drivers of hardware that appears after the boot.
 
 type = process
-command = /usr/bin/mdev -d -f
+command = /usr/lib/xync/device-manager
 restart = true
 depends-on = early-init

@@ -1,0 +1,42 @@
+#!/bin/sh
+# Start a Wayland compositor together with a session bus and the services of the user,
+# such as sound. Everything stops when the compositor ends.
+#
+# Usage: xync-session COMPOSITOR [ARGUMENT...]
+set -eu
+
+if [ $# -eq 0 ]; then
+  echo "usage: xync-session COMPOSITOR [ARGUMENT...]" >&2
+  exit 2
+fi
+
+if [ -z "${XDG_RUNTIME_DIR:-}" ]; then
+  XDG_RUNTIME_DIR=/run/user/$(id -u)
+  mkdir -m 0700 "$XDG_RUNTIME_DIR" 2> /dev/null || true
+  # Every user can write to /run/user, so somebody else may have made it.
+  if [ -L "$XDG_RUNTIME_DIR" ] ||
+    [ "$(stat -c '%u %a %F' "$XDG_RUNTIME_DIR")" != "$(id -u) 700 directory" ]; then
+    echo "xync-session: $XDG_RUNTIME_DIR is not a private directory of this user" >&2
+    exit 1
+  fi
+  export XDG_RUNTIME_DIR
+fi
+
+# Start again inside a session bus, which ends together with this script.
+if [ -z "${DBUS_SESSION_BUS_ADDRESS:-}" ]; then
+  exec dbus-run-session -- "$0" "$@"
+fi
+
+export XDG_SESSION_TYPE=wayland
+export XDG_CURRENT_DESKTOP="${XDG_CURRENT_DESKTOP:-${1##*/}}"
+
+dinit --user --quiet &
+services=$!
+stop_services() {
+  dinitctl --user --quiet shutdown 2> /dev/null || kill "$services" 2> /dev/null || true
+  wait "$services" 2> /dev/null || true
+}
+trap stop_services EXIT
+trap 'exit 1' HUP INT TERM
+
+"$@"

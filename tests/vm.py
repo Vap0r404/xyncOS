@@ -31,7 +31,7 @@ class Failure(Exception):
 class Machine:
     """A running VM with its serial console. `disk` is an image, or a list of QEMU options."""
 
-    def __init__(self, name, disk, variables, logs, network=False):
+    def __init__(self, name, disk, variables, logs, network=False, memory=2048):
         self.name = name
         self.raw = b""
         self.mark = 0
@@ -44,7 +44,7 @@ class Machine:
         # The same machine as in iso-builder/test-iso.sh, which explains the options.
         self.qemu = subprocess.Popen(
             ["qemu-system-x86_64", "-machine", "q35,smm=on"]
-            + ["-accel", "tcg,thread=multi", "-cpu", "max", "-smp", "2", "-m", "2048"]
+            + ["-accel", "tcg,thread=multi", "-cpu", "max", "-smp", "2", "-m", str(memory)]
             + ["-global", "driver=cfi.pflash01,property=secure,value=on"]
             + ["-drive", f"if=pflash,format=raw,unit=0,readonly=on,file={CODE}"]
             + ["-drive", f"if=pflash,format=raw,unit=1,file={variables}"]

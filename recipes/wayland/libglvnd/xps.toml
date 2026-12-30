@@ -1,0 +1,29 @@
+[package]
+name = "libglvnd"
+version = "1.7.1"
+release = 1
+description = "OpenGL libraries that pass calls on to the driver"
+license = "MIT AND Apache-2.0"
+source = "https://gitlab.freedesktop.org/glvnd/libglvnd/-/archive/v1.7.1/libglvnd-v1.7.1.tar.bz2"
+sha256 = "a5bf26f16ca07af2241a19e4852f073c6fcda182966ed6d18a80f3cc0806faad"
+depends = ["glibc", "libx11", "libxext"]
+
+[build]
+# No LTO: the entry points are written in assembler.
+depends = [
+  "gcc", "libx11", "libxext", "meson", "ninja", "pkgconf", "xcb-proto", "xorgproto",
+]
+cflags = "-O3 -march=x86-64-v3"
+cxxflags = "-O3 -march=x86-64-v3"
+steps = [
+  '''
+  meson setup build --prefix=/usr --libdir=lib --sbindir=bin --libexecdir=lib \
+    --sysconfdir=/etc --localstatedir=/var --buildtype=plain --wrap-mode=nodownload \
+    -Dx11=enabled -Dglx=enabled
+  ''',
+  'ninja -C build',
+  'DESTDIR="$PKGDIR" ninja -C build install',
+  'rm -rf "$PKGDIR"/usr/share/{doc,gtk-doc,man,info}',
+  'grep -rlZP "\A\x7fELF" "$PKGDIR/usr" | xargs -0 strip --strip-unneeded',
+  'install -Dm644 README.md "$PKGDIR/usr/share/licenses/libglvnd/README.md"',
+]

@@ -1,0 +1,26 @@
+[package]
+name = "libpciaccess"
+version = "0.19.1"
+release = 1
+description = "Library to find PCI devices"
+license = "MIT"
+source = "https://www.x.org/releases/individual/lib/libpciaccess-0.19.1.tar.xz"
+sha256 = "4fe577ca49bc019a6a7d2250ce17c1b9be50d8e3035959dd51f8c2cf900ebe49"
+depends = ["glibc", "zlib"]
+
+[build]
+depends = ["gcc", "hwdata", "meson", "ninja", "pkgconf", "zlib"]
+cflags = "-O3 -march=x86-64-v3 -flto=auto"
+cxxflags = "-O3 -march=x86-64-v3 -flto=auto"
+steps = [
+  '''
+  meson setup build --prefix=/usr --libdir=lib --sbindir=bin --libexecdir=lib \
+    --sysconfdir=/etc --localstatedir=/var --buildtype=plain --wrap-mode=nodownload \
+    -Dzlib=enabled
+  ''',
+  'ninja -C build',
+  'DESTDIR="$PKGDIR" ninja -C build install',
+  'rm -rf "$PKGDIR"/usr/share/{doc,gtk-doc,man,info}',
+  'grep -rlZP "\A\x7fELF" "$PKGDIR/usr" | xargs -0 strip --strip-unneeded',
+  'install -Dm644 COPYING "$PKGDIR/usr/share/licenses/libpciaccess/COPYING"',
+]

@@ -1,0 +1,30 @@
+[package]
+name = "libxkbcommon"
+version = "1.13.3"
+release = 1
+description = "Library for keyboard layouts"
+license = "MIT AND X11"
+source = "https://github.com/xkbcommon/libxkbcommon/archive/refs/tags/xkbcommon-1.13.3.tar.gz"
+sha256 = "b50339154ec5351fe985cfa874cd3367e1e656b2688a1f23f3ed856fbb94d6f2"
+depends = ["glibc", "libxcb", "libxml2", "xkeyboard-config"]
+
+[build]
+depends = [
+  "bison", "gcc", "libxcb", "libxml2", "meson", "ninja", "pkgconf", "xcb-proto",
+  "xkeyboard-config", "xorgproto",
+]
+cflags = "-O3 -march=x86-64-v3 -flto=auto"
+cxxflags = "-O3 -march=x86-64-v3 -flto=auto"
+steps = [
+  '''
+  meson setup build --prefix=/usr --libdir=lib --sbindir=bin --libexecdir=lib \
+    --sysconfdir=/etc --localstatedir=/var --buildtype=plain --wrap-mode=nodownload \
+    -Denable-docs=false -Denable-wayland=false -Denable-tools=false \
+    -Denable-bash-completion=false
+  ''',
+  'ninja -C build',
+  'DESTDIR="$PKGDIR" ninja -C build install',
+  'rm -rf "$PKGDIR"/usr/share/{doc,gtk-doc,man,info}',
+  'grep -rlZP "\A\x7fELF" "$PKGDIR/usr" | xargs -0 strip --strip-unneeded',
+  'install -Dm644 LICENSE "$PKGDIR/usr/share/licenses/libxkbcommon/LICENSE"',
+]

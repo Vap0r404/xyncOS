@@ -1,0 +1,30 @@
+[package]
+name = "glib"
+version = "2.90.3"
+release = 1
+description = "Base library of GTK and other desktop programs"
+license = "LGPL-2.1-or-later"
+source = "https://download.gnome.org/sources/glib/2.90/glib-2.90.3.tar.xz"
+sha256 = "03210c169b2e5f122fd7e12070c7423f4fbf9139cecdeb9c6a11ef4d46773574"
+depends = ["glibc", "libffi", "pcre2", "util-linux", "zlib"]
+
+[build]
+depends = [
+  "gcc", "libffi", "meson", "ninja", "pcre2", "pkgconf", "python", "util-linux", "zlib",
+]
+cflags = "-O3 -march=x86-64-v3 -flto=auto"
+cxxflags = "-O3 -march=x86-64-v3 -flto=auto"
+steps = [
+  '''
+  meson setup build --prefix=/usr --libdir=lib --sbindir=bin --libexecdir=lib \
+    --sysconfdir=/etc --localstatedir=/var --buildtype=plain --wrap-mode=nodownload \
+    -Dtests=false -Dintrospection=disabled -Dselinux=disabled -Dman-pages=disabled \
+    -Dlibelf=disabled -Dsysprof=disabled -Ddtrace=disabled -Dsystemtap=disabled \
+    -Dnls=disabled -Dglib_debug=disabled
+  ''',
+  'ninja -C build',
+  'DESTDIR="$PKGDIR" ninja -C build install',
+  'rm -rf "$PKGDIR"/usr/share/{doc,gtk-doc,man,info}',
+  'grep -rlZP "\A\x7fELF" "$PKGDIR/usr" | xargs -0 strip --strip-unneeded',
+  'install -Dm644 COPYING "$PKGDIR/usr/share/licenses/glib/COPYING"',
+]

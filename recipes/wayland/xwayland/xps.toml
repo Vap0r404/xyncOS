@@ -1,0 +1,38 @@
+[package]
+name = "xwayland"
+version = "26.1.0"
+release = 1
+description = "Runs X11 programs on a Wayland desktop"
+license = "MIT"
+source = "https://www.x.org/releases/individual/xserver/xwayland-26.1.0.tar.xz"
+sha256 = "3ae08c201dd7fcdb6bb4f34a9dda502431b3b4159fa5f7ddc5dd78af43445850"
+depends = [
+  "glibc", "libdrm", "libepoxy", "libglvnd", "libx11", "libxau", "libxcvt", "libxdmcp",
+  "libxfont2", "libxshmfence", "mesa", "nettle", "pixman", "wayland", "xkbcomp",
+  "xkeyboard-config",
+]
+
+[build]
+depends = [
+  "gcc", "libdrm", "libepoxy", "libglvnd", "libx11", "libxau", "libxcvt", "libxdmcp",
+  "libxfont2", "libxshmfence", "mesa", "meson", "nettle", "ninja", "pixman", "pkgconf",
+  "wayland", "wayland-protocols", "xcb-proto", "xkbcomp", "xkeyboard-config", "xorgproto",
+  "xtrans",
+]
+cflags = "-O3 -march=x86-64-v3 -flto=auto"
+cxxflags = "-O3 -march=x86-64-v3 -flto=auto"
+steps = [
+  '''
+  meson setup build --prefix=/usr --libdir=lib --sbindir=bin --libexecdir=lib \
+    --sysconfdir=/etc --localstatedir=/var --buildtype=plain --wrap-mode=nodownload \
+    -Dxvfb=false -Dglamor=true -Ddri3=true -Dglx=true -Dsha1=libnettle -Dxselinux=false \
+    -Dsystemd_notify=false -Dlibdecor=false -Dxwayland_ei=false -Ddocs=false \
+    -Ddevel-docs=false -Ddocs-pdf=false -Dxkb_dir=/usr/share/X11/xkb -Dxkb_bin_dir=/usr/bin \
+    -Dxkb_output_dir=/tmp
+  ''',
+  'ninja -C build',
+  'DESTDIR="$PKGDIR" ninja -C build install',
+  'rm -rf "$PKGDIR"/usr/share/{doc,gtk-doc,man,info}',
+  'grep -rlZP "\A\x7fELF" "$PKGDIR/usr" | xargs -0 strip --strip-unneeded',
+  'install -Dm644 COPYING "$PKGDIR/usr/share/licenses/xwayland/COPYING"',
+]

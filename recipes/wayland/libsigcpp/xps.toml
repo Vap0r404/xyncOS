@@ -1,0 +1,27 @@
+[package]
+name = "libsigcpp"
+version = "2.12.1"
+release = 1
+description = "Library for events in C++"
+license = "LGPL-2.1-or-later"
+source = "https://download.gnome.org/sources/libsigc++/2.12/libsigc++-2.12.1.tar.xz"
+sha256 = "a9dbee323351d109b7aee074a9cb89ca3e7bcf8ad8edef1851f4cf359bd50843"
+depends = ["gcc-libs", "glibc"]
+
+[build]
+depends = ["gcc", "m4", "meson", "ninja", "pkgconf"]
+cflags = "-O3 -march=x86-64-v3 -flto=auto"
+cxxflags = "-O3 -march=x86-64-v3 -flto=auto"
+steps = [
+  '''
+  meson setup build --prefix=/usr --libdir=lib --sbindir=bin --libexecdir=lib \
+    --sysconfdir=/etc --localstatedir=/var --buildtype=plain --wrap-mode=nodownload \
+    -Dmaintainer-mode=false -Dbuild-documentation=false -Dbuild-examples=false \
+    -Dbuild-tests=false
+  ''',
+  'ninja -C build',
+  'DESTDIR="$PKGDIR" ninja -C build install',
+  'rm -rf "$PKGDIR"/usr/share/{doc,gtk-doc,man,info}',
+  'grep -rlZP "\A\x7fELF" "$PKGDIR/usr" | xargs -0 strip --strip-unneeded',
+  'install -Dm644 COPYING "$PKGDIR/usr/share/licenses/libsigcpp/COPYING"',
+]

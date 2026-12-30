@@ -1,0 +1,19 @@
+[package]
+name = "xync-wayland-base"
+version = "0.1.0"
+release = 1
+description = "Everything a Wayland desktop needs except for the compositor"
+license = "MPL-2.0"
+depends = [
+  "dbus", "dinit", "foot", "fuzzel", "jetbrains-mono", "libinput", "libxkbcommon",
+  "linux-firmware-graphics", "linux-mainline", "mesa", "noto-fonts", "pipewire", "seatd",
+  "swaybg", "vulkan-loader", "waybar", "wayland", "wireplumber", "xdg-desktop-portal",
+  "xdg-desktop-portal-wlr", "xwayland", "xync-filesystem",
+]
+
+[build]
+steps = [
+  'cp -r "$RECIPE_DIR/files/." "$PKGDIR"',
+  'mkdir -p "$PKGDIR/etc/dinit.d/boot.d"',
+  'ln -s ../seatd "$PKGDIR/etc/dinit.d/boot.d/seatd"',
+]

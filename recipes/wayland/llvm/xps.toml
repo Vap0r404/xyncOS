@@ -1,0 +1,29 @@
+[package]
+name = "llvm"
+version = "23.1.8"
+release = 1
+description = "Compiler library that Mesa uses to run shaders, for x86 and AMD GPUs"
+license = "Apache-2.0 WITH LLVM-exception"
+source = "https://github.com/llvm/llvm-project/releases/download/llvmorg-23.1.8/llvm-project-23.1.8.src.tar.xz"
+sha256 = "3c29e3e3f31b01df916fabbbf3590bb1901e6e88f96daa1891f9722a33916433"
+depends = ["gcc-libs", "glibc", "zlib", "zstd"]
+
+[build]
+depends = ["cmake", "gcc", "ninja", "python", "zlib", "zstd"]
+# No LTO, which would take hours here. The library alone is built, without clang and tools.
+cflags = "-O3 -march=x86-64-v3"
+cxxflags = "-O3 -march=x86-64-v3"
+steps = [
+  '''
+  cmake -S llvm -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_INSTALL_PREFIX=/usr \
+    -DLLVM_TARGETS_TO_BUILD='X86;AMDGPU' -DLLVM_BUILD_LLVM_DYLIB=ON \
+    -DLLVM_LINK_LLVM_DYLIB=ON -DLLVM_ENABLE_RTTI=ON -DLLVM_ENABLE_ZLIB=FORCE_ON \
+    -DLLVM_ENABLE_ZSTD=FORCE_ON -DLLVM_ENABLE_LIBXML2=OFF -DLLVM_ENABLE_LIBEDIT=OFF \
+    -DLLVM_ENABLE_TERMINFO=OFF -DLLVM_ENABLE_BINDINGS=OFF -DLLVM_INCLUDE_TESTS=OFF \
+    -DLLVM_INCLUDE_EXAMPLES=OFF -DLLVM_INCLUDE_BENCHMARKS=OFF -DLLVM_INCLUDE_DOCS=OFF \
+    -DLLVM_PARALLEL_LINK_JOBS=2 -DLLVM_APPEND_VC_REV=OFF \
+    -DLLVM_DISTRIBUTION_COMPONENTS='LLVM;llvm-config;llvm-headers'
+  ''',
+  'DESTDIR="$PKGDIR" ninja -C build install-distribution-stripped',
+  'install -Dm644 llvm/LICENSE.TXT "$PKGDIR/usr/share/licenses/llvm/LICENSE.TXT"',
+]

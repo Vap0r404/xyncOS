@@ -1,0 +1,28 @@
+[package]
+name = "swaybg"
+version = "1.2.2"
+release = 1
+description = "Shows a wallpaper"
+license = "MIT"
+source = "https://github.com/swaywm/swaybg/releases/download/v1.2.2/swaybg-1.2.2.tar.gz"
+sha256 = "a6652a0060a0bea3c3318d9d03b6dddac34f6aeca01b883eef9e58281f5202a1"
+depends = ["cairo", "gdk-pixbuf", "glibc", "wayland"]
+
+[build]
+depends = [
+  "cairo", "gcc", "gdk-pixbuf", "meson", "ninja", "pkgconf", "wayland", "wayland-protocols",
+]
+cflags = "-O3 -march=x86-64-v3 -flto=auto"
+cxxflags = "-O3 -march=x86-64-v3 -flto=auto"
+steps = [
+  '''
+  meson setup build --prefix=/usr --libdir=lib --sbindir=bin --libexecdir=lib \
+    --sysconfdir=/etc --localstatedir=/var --buildtype=plain --wrap-mode=nodownload \
+    -Dgdk-pixbuf=enabled -Dman-pages=disabled
+  ''',
+  'ninja -C build',
+  'DESTDIR="$PKGDIR" ninja -C build install',
+  'rm -rf "$PKGDIR"/usr/share/{doc,gtk-doc,man,info}',
+  'grep -rlZP "\A\x7fELF" "$PKGDIR/usr" | xargs -0 strip --strip-unneeded',
+  'install -Dm644 LICENSE "$PKGDIR/usr/share/licenses/swaybg/LICENSE"',
+]

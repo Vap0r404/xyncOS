@@ -1,0 +1,30 @@
+[package]
+name = "cairo"
+version = "1.18.6"
+release = 1
+description = "Library to draw 2D graphics"
+license = "LGPL-2.1-only OR MPL-1.1"
+source = "https://www.cairographics.org/releases/cairo-1.18.6.tar.xz"
+sha256 = "1c767308174337a74694da0f3ec069c271452163a1ef4540964c50c301f157d4"
+depends = ["fontconfig", "freetype", "glib", "glibc", "libpng", "pixman", "zlib"]
+
+[build]
+depends = [
+  "fontconfig", "freetype", "gcc", "glib", "libpng", "meson", "ninja", "pixman", "pkgconf",
+  "zlib",
+]
+cflags = "-O3 -march=x86-64-v3 -flto=auto"
+cxxflags = "-O3 -march=x86-64-v3 -flto=auto"
+steps = [
+  '''
+  meson setup build --prefix=/usr --libdir=lib --sbindir=bin --libexecdir=lib \
+    --sysconfdir=/etc --localstatedir=/var --buildtype=plain --wrap-mode=nodownload \
+    -Dtests=disabled -Dxlib=disabled -Dxcb=disabled -Dfontconfig=enabled -Dfreetype=enabled \
+    -Dpng=enabled -Dglib=enabled -Dspectre=disabled -Dsymbol-lookup=disabled -Dlzo=disabled
+  ''',
+  'ninja -C build',
+  'DESTDIR="$PKGDIR" ninja -C build install',
+  'rm -rf "$PKGDIR"/usr/share/{doc,gtk-doc,man,info}',
+  'grep -rlZP "\A\x7fELF" "$PKGDIR/usr" | xargs -0 strip --strip-unneeded',
+  'install -Dm644 COPYING "$PKGDIR/usr/share/licenses/cairo/COPYING"',
+]

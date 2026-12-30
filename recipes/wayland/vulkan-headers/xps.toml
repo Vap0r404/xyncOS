@@ -1,0 +1,23 @@
+[package]
+name = "vulkan-headers"
+version = "1.4.372"
+release = 1
+description = "Headers of the Vulkan graphics interface"
+license = "Apache-2.0 OR MIT"
+source = "https://github.com/KhronosGroup/Vulkan-Headers/archive/refs/tags/v1.4.372.tar.gz"
+sha256 = "836b7b577972bbc7b263a0f42471dae3763f73b1c9936c07995abf53daaaa182"
+
+[build]
+depends = ["cmake", "gcc", "ninja"]
+cflags = "-O3 -march=x86-64-v3 -flto=auto"
+cxxflags = "-O3 -march=x86-64-v3 -flto=auto"
+steps = [
+  '''
+  cmake -B build -G Ninja -DCMAKE_INSTALL_PREFIX=/usr -DCMAKE_INSTALL_LIBDIR=lib \
+    -DCMAKE_BUILD_TYPE=None -DVULKAN_HEADERS_ENABLE_MODULE=OFF
+  ''',
+  'ninja -C build',
+  'DESTDIR="$PKGDIR" ninja -C build install',
+  'rm -rf "$PKGDIR"/usr/share/{doc,gtk-doc,man,info}',
+  'install -Dm644 LICENSE.md "$PKGDIR/usr/share/licenses/vulkan-headers/LICENSE.md"',
+]

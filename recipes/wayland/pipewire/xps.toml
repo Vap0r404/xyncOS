@@ -1,0 +1,40 @@
+[package]
+name = "pipewire"
+version = "1.6.12"
+release = 1
+description = "Server for sound and screen sharing"
+license = "MIT"
+source = "https://gitlab.freedesktop.org/pipewire/pipewire/-/archive/1.6.12/pipewire-1.6.12.tar.gz"
+sha256 = "73dd5d5c7e67993d33de0930df5189bd5cb8883d8e3c81ab7866b1370f029eb3"
+depends = ["alsa-lib", "dbus", "eudev", "glib", "glibc", "ncurses", "readline"]
+
+[build]
+depends = [
+  "alsa-lib", "dbus", "eudev", "gcc", "glib", "meson", "ncurses", "ninja", "pkgconf",
+  "python", "readline",
+]
+cflags = "-O3 -march=x86-64-v3 -flto=auto"
+cxxflags = "-O3 -march=x86-64-v3 -flto=auto"
+steps = [
+  '''
+  meson setup build --prefix=/usr --libdir=lib --sbindir=bin --libexecdir=lib \
+    --sysconfdir=/etc --localstatedir=/var --buildtype=plain --wrap-mode=nodownload \
+    -Dtests=disabled -Dexamples=disabled -Dsession-managers=[] \
+    -Dsystemd-user-service=disabled -Dlibsystemd=disabled -Dlogind=disabled \
+    -Dselinux=disabled -Dgstreamer=disabled -Dgstreamer-device-provider=disabled \
+    -Dpipewire-alsa=enabled -Dpipewire-jack=disabled -Dpipewire-v4l2=enabled -Dalsa=enabled \
+    -Dbluez5=disabled -Djack=disabled -Dv4l2=enabled -Dlibcamera=disabled -Dudev=enabled \
+    -Dsdl2=disabled -Dsndfile=disabled -Dlibmysofa=disabled -Dlibpulse=disabled \
+    -Droc=disabled -Davahi=disabled -Decho-cancel-webrtc=disabled -Dlibusb=disabled \
+    -Draop=disabled -Dlv2=disabled -Dx11=disabled -Dx11-xfixes=disabled \
+    -Dlibcanberra=disabled -Dreadline=enabled -Dgsettings=disabled -Dopus=disabled \
+    -Dlibffado=disabled -Dsnap=disabled -Debur128=disabled -Dfftw=disabled \
+    -Donnxruntime=disabled -Drlimits-install=false -Dudevrulesdir=/usr/lib/udev/rules.d
+  ''',
+  'ninja -C build',
+  'DESTDIR="$PKGDIR" ninja -C build install',
+  'rm -rf "$PKGDIR"/usr/share/{doc,gtk-doc,man,info}',
+  'grep -rlZP "\A\x7fELF" "$PKGDIR/usr" | xargs -0 strip --strip-unneeded',
+  'cp -r "$RECIPE_DIR/files/." "$PKGDIR"',
+  'install -Dm644 COPYING "$PKGDIR/usr/share/licenses/pipewire/COPYING"',
+]

@@ -1,0 +1,55 @@
+[package]
+name = "mesa"
+version = "26.3.3"
+release = 1
+description = "OpenGL and Vulkan drivers"
+license = "MIT"
+source = "https://archive.mesa3d.org/mesa-26.3.3.tar.xz"
+sha256 = "36d5dd6f96244ceb3ab27e93cd20da63c8c57800151d032955d4d7adc81df025"
+depends = [
+  "eudev", "expat", "gcc-libs", "glibc", "libdisplay-info", "libdrm", "libglvnd", "libx11",
+  "libxcb", "libxext", "libxfixes", "libxrandr", "libxshmfence", "libxxf86vm", "llvm",
+  "wayland", "zlib", "zstd",
+]
+
+[build]
+# No LTO: upstream does not support it.
+depends = [
+  "bison", "clang", "eudev", "expat", "flex", "gcc", "glslang", "libclc", "libdisplay-info",
+  "libdrm", "libglvnd", "libx11", "libxcb", "libxext", "libxfixes", "libxrandr",
+  "libxshmfence", "libxxf86vm", "llvm", "meson", "ninja", "pkgconf", "python",
+  "python-mako", "python-yaml", "spirv-llvm-translator", "spirv-tools", "wayland",
+  "wayland-protocols", "xcb-proto", "xorgproto", "zlib", "zstd",
+]
+cflags = "-O3 -march=x86-64-v3"
+cxxflags = "-O3 -march=x86-64-v3"
+steps = [
+  '''
+  # A tool that compiles the shaders of the Intel drivers. It runs only here, so it is
+  # built with clang and LLVM of the build host, not with our llvm.
+  env -u PKG_CONFIG_PATH -u CMAKE_PREFIX_PATH -u C_INCLUDE_PATH -u CPLUS_INCLUDE_PATH \\
+    -u LIBRARY_PATH -u LD_LIBRARY_PATH -u CFLAGS -u CXXFLAGS PATH="${PATH#*/sysroot/usr/bin:}" \\
+    meson setup clc --prefix="$PWD/tools" --buildtype=release --wrap-mode=nodownload \\
+    -Dmesa-clc=enabled -Dinstall-mesa-clc=true -Dgallium-drivers= -Dvulkan-drivers= \\
+    -Dplatforms= -Dglx=disabled -Degl=disabled -Dgbm=disabled -Dopengl=false \\
+    -Dgles1=disabled -Dgles2=disabled -Dllvm=enabled -Dbuild-tests=false
+  ''',
+  'env -u LD_LIBRARY_PATH ninja -C clc install',
+  'export PATH="$PWD/tools/bin:$PATH"',
+  '''
+  meson setup build --prefix=/usr --libdir=lib --sbindir=bin --libexecdir=lib \
+    --sysconfdir=/etc --localstatedir=/var --buildtype=plain --wrap-mode=nodownload \
+    -Dmesa-clc=system -Db_ndebug=true -Dplatforms=x11,wayland \
+    -Dgallium-drivers=radeonsi,iris,crocus,llvmpipe,virgl \
+    -Dvulkan-drivers=amd,intel,swrast,virtio -Dllvm=enabled -Dshared-llvm=enabled \
+    -Dglvnd=enabled -Dglx=dri -Degl=enabled -Dgbm=enabled -Dgles1=disabled -Dgles2=enabled \
+    -Dgallium-va=disabled -Dgallium-rusticl=false -Dvideo-codecs= -Dvalgrind=disabled \
+    -Dlibunwind=disabled -Dlmsensors=disabled -Dselinux=false -Ddisplay-info=enabled \
+    -Dzstd=enabled -Dbuild-tests=false
+  ''',
+  'ninja -C build',
+  'DESTDIR="$PKGDIR" ninja -C build install',
+  'rm -rf "$PKGDIR"/usr/share/{doc,gtk-doc,man,info}',
+  'grep -rlZP "\A\x7fELF" "$PKGDIR/usr" | xargs -0 strip --strip-unneeded',
+  'install -Dm644 docs/license.rst "$PKGDIR/usr/share/licenses/mesa/license.rst"',
+]

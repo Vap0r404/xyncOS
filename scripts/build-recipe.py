@@ -1,11 +1,19 @@
 #!/usr/bin/env python3
 """Build an .xps package from a recipe.
 
-Usage: build-recipe.py [--dry-run] [--output DIR] path/to/xps.toml
+Usage: build-recipe.py [--dry-run] [--output DIR] [--packages DIR]
+                       [--sources DIR] path/to/xps.toml
 
 An .xps file is a zstd-compressed tar holding METADATA.toml and FILES/, the tree
 to install at /. Needs only the Python standard library, bash, GNU tar and zstd, and
-bsdtar if the source is an RPM package.
+bsdtar if the source is an RPM package or a zip file.
+
+Libraries come from the build host. With --packages, those in `build.depends` that are
+recipes outside of recipes/core/ come from the .xps files in DIR instead, together with
+what they depend on. They are unpacked into a temporary directory, not installed.
+scripts/build-packages.py builds everything in the right order.
+
+With --sources, a source with the right checksum in DIR is used instead of a download.
 """
 
 import argparse
@@ -14,6 +22,7 @@ import json
 import os
 import re
 import shlex
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -22,6 +31,7 @@ import urllib.request
 from pathlib import Path
 
 ARCHITECTURE = "x86_64_v3"
+RECIPES = Path(__file__).resolve().parent.parent / "recipes"
 
 # Allowed keys and their types. Anything else is an error, so that a misspelled
 # or unsupported field cannot be ignored silently.
@@ -116,9 +126,14 @@ def file_sha256(path):
         return hashlib.file_digest(file, "sha256").hexdigest()
 
 
-def fetch_source(package, directory):
+def fetch_source(package, directory, sources):
     """Download the source tarball into directory and verify its checksum."""
     tarball = directory / package["source"].rsplit("/", 1)[-1]
+    if sources and (local := sources / tarball.name).is_file():
+        shutil.copyfile(local, tarball)
+        if file_sha256(tarball) == package["sha256"]:
+            print(f"    found {local}", flush=True)
+            return tarball
     request = urllib.request.Request(
         package["source"], headers={"User-Agent": "build-recipe/1.0"}
     )
@@ -142,8 +157,8 @@ def extract(tarball, directory):
         tarball.rename(directory / tarball.name)
         os.utime(directory, (0, 0))
         return directory
-    # GNU tar does not read RPM packages.
-    tar = "bsdtar" if tarball.suffix == ".rpm" else "tar"
+    # GNU tar does not read these.
+    tar = "bsdtar" if tarball.suffix in (".rpm", ".zip") else "tar"
     subprocess.run(
         [tar, "-xf", str(tarball), "-C", str(directory), "--no-same-owner"], check=True
     )
@@ -151,6 +166,77 @@ def extract(tarball, directory):
     if len(entries) == 1 and entries[0].is_dir():
         return entries[0]
     return directory
+
+
+def find_recipe(name):
+    """Return the path of a recipe, or None if there is none with this name."""
+    return next(RECIPES.glob(f"*/{name}/xps.toml"), None)
+
+
+def needed_packages(recipe):
+    """Return the recipes that a build needs from --packages: those outside of core."""
+    needed, queue = {}, list(recipe["build"].get("depends", []))
+    while queue:
+        name = queue.pop()
+        path = find_recipe(name)
+        if name in needed or path is None or path.parent.parent.name == "core":
+            continue
+        needed[name] = load_recipe(path)
+        queue += needed[name]["package"].get("depends", [])
+    return dict(sorted(needed.items()))
+
+
+def package_filename(package):
+    return f"{package['name']}-{package['version']}-{package['release']}-{ARCHITECTURE}.xps"
+
+
+def unpack_packages(needed, packages, sysroot):
+    """Unpack the packages into sysroot, and make their files find each other there."""
+    sysroot.mkdir()
+    for name, recipe in needed.items():
+        archive = packages / package_filename(recipe["package"])
+        if not archive.is_file():
+            raise RecipeError(f"the build needs {name}, but there is no {archive}")
+        subprocess.run(
+            ["tar", "--zstd", "-xf", str(archive), "-C", str(sysroot), "--strip-components=1"]
+            + ["--no-same-owner", "FILES"],
+            check=True,
+        )
+    for file in sysroot.glob("usr/*/pkgconfig/*.pc"):
+        text = file.read_text(encoding="utf-8")
+        file.write_text(re.sub(r"(?<![\w}/.])/usr(?![\w-])", f"{sysroot}/usr", text))
+
+
+def sysroot_variables(sysroot):
+    """Return variables that make compilers and build tools look into sysroot first."""
+    usr = sysroot / "usr"
+    paths = {
+        "PATH": [usr / "bin"],
+        "PKG_CONFIG_PATH": [usr / "lib/pkgconfig", usr / "share/pkgconfig"],
+        "CMAKE_PREFIX_PATH": [usr],
+        "ACLOCAL_PATH": [usr / "share/aclocal"],
+        "C_INCLUDE_PATH": [usr / "include"],
+        "CPLUS_INCLUDE_PATH": [usr / "include"],
+        "LIBRARY_PATH": [usr / "lib"],
+        # Also for the linker, which looks here for the libraries of libraries.
+        "LD_LIBRARY_PATH": [usr / "lib"],
+        "XDG_DATA_DIRS": [usr / "share", "/usr/local/share", "/usr/share"],
+    }
+    return {
+        name: os.pathsep.join([*map(str, value), *filter(None, [os.environ.get(name)])])
+        for name, value in paths.items()
+    }
+
+
+def check_paths(files_dir, directory):
+    """Fail if a packaged file refers to the temporary build directory."""
+    for path in sorted(files_dir.rglob("*")):
+        if path.is_symlink():
+            found = str(directory) in os.readlink(path)
+        else:
+            found = path.is_file() and os.fsencode(directory) in path.read_bytes()
+        if found:
+            raise RecipeError(f"{path.relative_to(files_dir)} has a path in the build directory")
 
 
 def toml_value(value):
@@ -224,7 +310,7 @@ def pack(staging, output, mtime):
     partial.replace(output)
 
 
-def build(recipe, recipe_dir, output):
+def build(recipe, recipe_dir, output, packages, sources):
     os.umask(0o022)
     with tempfile.TemporaryDirectory(prefix="xps-build-") as tmp:
         work = Path(tmp)
@@ -234,7 +320,7 @@ def build(recipe, recipe_dir, output):
 
         if "source" in recipe["package"]:
             print(f"==> Fetching {recipe['package']['source']}", flush=True)
-            source = extract(fetch_source(recipe["package"], work), work / "source")
+            source = extract(fetch_source(recipe["package"], work, sources), work / "source")
             # The top directory's timestamp comes from the tarball, so it is stable.
             mtime = int(source.stat().st_mtime)
         else:
@@ -244,6 +330,10 @@ def build(recipe, recipe_dir, output):
 
         print("==> Building", flush=True)
         variables = build_variables(recipe, recipe_dir, files_dir)
+        if packages:
+            sysroot = work / "sysroot"
+            unpack_packages(needed_packages(recipe), packages, sysroot)
+            variables |= sysroot_variables(sysroot)
         subprocess.run(
             ["bash", "-x", "-c", build_script(recipe)],
             cwd=source,
@@ -252,6 +342,8 @@ def build(recipe, recipe_dir, output):
             check=True,
         )
 
+        if packages:
+            check_paths(files_dir, sysroot)
         print("==> Packing", flush=True)
         (staging / "METADATA.toml").write_text(
             make_metadata(recipe, files_dir), encoding="utf-8"
@@ -266,6 +358,10 @@ def main():
     parser.add_argument("recipe", type=Path, help="path to an xps.toml")
     parser.add_argument("--output", type=Path, default=Path("dist"), metavar="DIR",
                         help="where to put the package (default: dist)")
+    parser.add_argument("--packages", type=Path, metavar="DIR",
+                        help="build against the packages in this directory")
+    parser.add_argument("--sources", type=Path, metavar="DIR",
+                        help="look for downloaded sources here first")
     parser.add_argument("--dry-run", action="store_true",
                         help="validate the recipe and print the build without running it")
     args = parser.parse_args()
@@ -273,9 +369,11 @@ def main():
     try:
         recipe = load_recipe(args.recipe)
         package = recipe["package"]
-        output = args.output.resolve() / (
-            f"{package['name']}-{package['version']}-{package['release']}-{ARCHITECTURE}.xps"
-        )
+        output = args.output.resolve() / package_filename(package)
+        packages = args.packages and args.packages.resolve()
+        needed = list(needed_packages(recipe))
+        if needed and not packages and not args.dry_run:
+            raise RecipeError(f"needs --packages with: {', '.join(needed)}")
         recipe_dir = args.recipe.resolve().parent
         if args.dry_run:
             script = build_script(recipe)
@@ -283,9 +381,10 @@ def main():
             print(f"# source: {package.get('source')}\n# sha256: {package.get('sha256')}")
             for key, value in build_variables(recipe, recipe_dir, "/tmp/PKGDIR").items():
                 print(f"export {key}={shlex.quote(value)}")
+            print(f"# packages: {' '.join(needed)}")
             print(f"{script}# output: {output}")
         else:
-            build(recipe, recipe_dir, output)
+            build(recipe, recipe_dir, output, packages, args.sources)
     except (RecipeError, tomllib.TOMLDecodeError, OSError) as error:
         sys.exit(f"error: {args.recipe}: {error}")
     except subprocess.CalledProcessError as error:

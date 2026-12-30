@@ -1,0 +1,28 @@
+[package]
+name = "libinput"
+version = "1.33.1"
+release = 1
+description = "Library that turns input devices into pointer, touch and key events"
+license = "MIT"
+source = "https://gitlab.freedesktop.org/libinput/libinput/-/archive/1.33.1/libinput-1.33.1.tar.bz2"
+sha256 = "3e76b6840a74ad2392cf03bfa16ca21209ed555e1c50c7bc193821c9c209053b"
+depends = ["eudev", "glibc", "libevdev", "mtdev"]
+
+[build]
+depends = ["eudev", "gcc", "libevdev", "meson", "mtdev", "ninja", "pkgconf"]
+cflags = "-O3 -march=x86-64-v3 -flto=auto"
+cxxflags = "-O3 -march=x86-64-v3 -flto=auto"
+steps = [
+  '''
+  meson setup build --prefix=/usr --libdir=lib --sbindir=bin --libexecdir=lib \
+    --sysconfdir=/etc --localstatedir=/var --buildtype=plain --wrap-mode=nodownload \
+    -Dudev-dir=/usr/lib/udev -Dlibwacom=false -Ddebug-gui=false -Dtests=false \
+    -Dlua-plugins=disabled
+  ''',
+  'ninja -C build',
+  'DESTDIR="$PKGDIR" ninja -C build install',
+  'rm -rf "$PKGDIR/usr/share/zsh"',
+  'rm -rf "$PKGDIR"/usr/share/{doc,gtk-doc,man,info}',
+  'grep -rlZP "\A\x7fELF" "$PKGDIR/usr" | xargs -0 strip --strip-unneeded',
+  'install -Dm644 COPYING "$PKGDIR/usr/share/licenses/libinput/COPYING"',
+]

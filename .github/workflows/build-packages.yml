@@ -5,18 +5,39 @@ on:
     branches: [main]
     paths:
       - "recipes/**/xps.toml"
+      - scripts/build-packages.py
       - scripts/build-recipe.py
   pull_request:
     paths:
       - "recipes/**"
+      - scripts/build-packages.py
+      - scripts/build-recipe.py
+      - scripts/check-packages.py
+      - "tests/graphics/**"
+      - tests/get-packages.py
+      - tests/secure-boot/build-disk.sh
+      - tests/vm.py
+      - .github/workflows/build-packages.yml
   workflow_dispatch:
     inputs:
       recipe:
-        description: Path of the recipe to build and publish
+        description: >-
+          Path of the recipe to build, or "changed" for all that differ from main. Packages
+          are published only if this runs on main.
         required: true
         default: recipes/core/dinit/xps.toml
 
 permissions: {}
+
+env:
+  RELEASE: https://github.com/${{ github.repository }}/releases/download/x86_64_v3-rolling
+  BUILD_DEPENDENCIES: >-
+    bison bc build-essential clang-18 cmake dwarves flex gawk gcc-mingw-w64-x86-64 gettext
+    glslang-tools gperf kmod libarchive-tools libblkid-dev libcap-dev libclang-18-dev
+    libclc-18 libclc-18-dev libcrypt-dev libelf-dev libexpat1-dev libgmp-dev
+    libllvmspirvlib-18-dev liblzo2-dev libmount-dev libmpc-dev libmpfr-dev libncurses-dev
+    libdbus-1-dev libreadline-dev libssl-dev libzstd-dev llvm-18-dev llvm-spirv-18 m4 meson
+    nasm ninja-build pkg-config spirv-tools texinfo uuid-dev zlib1g-dev zstd
 
 jobs:
   select:
@@ -26,7 +47,10 @@ jobs:
     permissions:
       contents: read
     outputs:
+      # Recipes in recipes/core/ by path, which build alone, and the names of the others.
       recipes: ${{ steps.select.outputs.recipes }}
+      desktop: ${{ steps.select.outputs.desktop }}
+      test: ${{ steps.select.outputs.test }}
     steps:
       - name: Check out repository
         uses: actions/checkout@v7
@@ -41,7 +65,11 @@ jobs:
           BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
         run: |
           recipes=()
-          if [ -n "$REQUESTED" ]; then
+          changed=
+          if [ "$REQUESTED" = changed ]; then
+            BASE=origin/main
+          fi
+          if [ -n "$REQUESTED" ] && [ "$REQUESTED" != changed ]; then
             if ! [[ "$REQUESTED" =~ ^recipes/[a-z0-9._/-]+/xps\.toml$ && -f "$REQUESTED" ]]; then
               echo "::error::No such recipe: $REQUESTED"
               exit 1
@@ -49,10 +77,10 @@ jobs:
             recipes=("$REQUESTED")
           else
             # Map each changed file to the recipe directory that holds it.
-            changed="$(git diff --name-only "$BASE...HEAD" -- recipes scripts/build-recipe.py)"
+            changed="$(git diff --name-only "$BASE...HEAD")"
             mapfile -t candidates < <(
               while IFS= read -r dir; do
-                while [[ "$dir" == */* ]]; do
+                while [[ "$dir" == recipes/*/* ]]; do
                   dir="${dir%/*}"
                   if [ -f "$dir/xps.toml" ]; then
                     echo "$dir/xps.toml"
@@ -73,9 +101,27 @@ jobs:
               recipes=(recipes/core/dinit/xps.toml)
             fi
           fi
-          json="$(jq -cn '$ARGS.positional' --args "${recipes[@]}")"
-          echo "Selected: $json"
-          echo "recipes=$json" >> "$GITHUB_OUTPUT"
+          core=()
+          desktop=()
+          for recipe in "${recipes[@]}"; do
+            if [[ "$recipe" == recipes/core/* ]]; then
+              core+=("$recipe")
+            else
+              desktop+=("$(basename "$(dirname "$recipe")")")
+            fi
+          done
+          json="$(jq -cn '$ARGS.positional' --args "${core[@]}")"
+          test=false
+          if [ "${#desktop[@]}" -gt 0 ] || grep -qE \
+            '^(tests/(graphics/|get-packages|vm|secure-boot/build-disk)|scripts/build-packages|recipes/core/(linux-mainline|xync-filesystem|dinit|glibc|dbus)/)' \
+            <<< "$changed"; then
+            test=true
+          fi
+          {
+            echo "recipes=$json"
+            echo "desktop=${desktop[*]}"
+            echo "test=$test"
+          } | tee -a "$GITHUB_OUTPUT"
 
   build:
     name: Build ${{ matrix.recipe }}
@@ -99,12 +145,8 @@ jobs:
       - name: Install build dependencies
         run: |
           sudo apt-get update
-          sudo apt-get install -y --no-install-recommends \
-            build-essential meson ninja-build zstd bc bison flex libssl-dev \
-            libelf-dev dwarves kmod libcap-dev libcrypt-dev m4 nasm gawk texinfo pkg-config \
-            gcc-mingw-w64-x86-64 libarchive-tools libblkid-dev libexpat1-dev \
-            libgmp-dev liblzo2-dev libmpc-dev libmpfr-dev libncurses-dev \
-            libreadline-dev libzstd-dev uuid-dev zlib1g-dev
+          # shellcheck disable=SC2086 # A list of package names.
+          sudo apt-get install -y --no-install-recommends $BUILD_DEPENDENCIES
 
       - name: Build package
         env:
@@ -119,10 +161,169 @@ jobs:
           if-no-files-found: error
           compression-level: 0
 
+  # LLVM alone takes about as long as everything else together.
+  llvm:
+    name: Build or get LLVM
+    needs: select
+    if: needs.select.outputs.test == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 180
+    permissions:
+      contents: read
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - name: Install build dependencies
+        run: |
+          sudo apt-get update
+          # shellcheck disable=SC2086 # A list of package names.
+          sudo apt-get install -y --no-install-recommends $BUILD_DEPENDENCIES
+          # Mesa and others need a newer Meson, with these modules in its Python.
+          python3 -m venv "$HOME/meson"
+          "$HOME/meson/bin/pip" install meson==1.13.1 Mako==1.4.3 PyYAML==6.0.5 packaging==26.4
+          echo "$HOME/meson/bin" >> "$GITHUB_PATH"
+
+      - name: Look for the same build
+        uses: actions/cache@v6
+        with:
+          path: packages
+          key: llvm-${{ hashFiles('recipes/wayland/llvm/**', 'scripts/build-recipe.py') }}
+
+      - name: Build package
+        run: python3 scripts/build-packages.py --release "$RELEASE" --output packages llvm
+
+      - name: Upload package
+        uses: actions/upload-artifact@v7
+        with:
+          name: desktop-llvm
+          path: packages/llvm-*.xps
+          if-no-files-found: error
+          compression-level: 0
+
+  desktop:
+    name: Build desktop packages
+    needs: [select, llvm]
+    runs-on: ubuntu-latest
+    timeout-minutes: 180
+    permissions:
+      contents: read
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - name: Install build dependencies
+        run: |
+          sudo apt-get update
+          # shellcheck disable=SC2086 # A list of package names.
+          sudo apt-get install -y --no-install-recommends $BUILD_DEPENDENCIES
+          # Mesa and others need a newer Meson, with these modules in its Python.
+          python3 -m venv "$HOME/meson"
+          "$HOME/meson/bin/pip" install meson==1.13.1 Mako==1.4.3 PyYAML==6.0.5 packaging==26.4
+          echo "$HOME/meson/bin" >> "$GITHUB_PATH"
+
+      - name: Get LLVM
+        uses: actions/download-artifact@v8
+        with:
+          name: desktop-llvm
+          path: packages
+
+      - name: Build packages
+        env:
+          NAMES: ${{ needs.select.outputs.desktop }}
+        run: |
+          # shellcheck disable=SC2086 # A list of names.
+          python3 scripts/build-packages.py --release "$RELEASE" --output packages \
+            $NAMES sway vulkan-tools xync-wayland-base
+          # Only what changed is published.
+          mkdir dist
+          for name in $NAMES; do
+            mv packages/"$name"-[0-9]*.xps dist/
+          done
+
+      - name: Upload changed packages
+        if: needs.select.outputs.desktop != ''
+        uses: actions/upload-artifact@v7
+        with:
+          name: package-desktop
+          path: dist/*.xps
+          if-no-files-found: error
+          compression-level: 0
+
+      - name: Upload other packages for the test
+        uses: actions/upload-artifact@v7
+        with:
+          name: desktop-other
+          path: packages/*.xps
+          if-no-files-found: ignore
+          compression-level: 0
+
+  test-graphics:
+    name: Test the graphics
+    needs: [select, build, desktop]
+    # `build` is skipped if nothing in recipes/core/ changed.
+    if: >-
+      !cancelled() && needs.desktop.result == 'success' &&
+      contains(fromJSON('["success", "skipped"]'), needs.build.result)
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    permissions:
+      contents: read
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - name: Install tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            binutils dosfstools e2fsprogs fakeroot fdisk mtools ovmf python3-virt-firmware \
+            qemu-system-x86 zstd
+
+      - name: Get the packages
+        uses: actions/download-artifact@v8
+        with:
+          pattern: "{package,desktop}-*"
+          path: repository
+          merge-multiple: true
+
+      - name: Get the packages that did not change
+        run: |
+          tests/get-packages.py --release "$RELEASE" --output repository --with-depends \
+            busybox btrfs-progs ca-certificates dhcpcd linux-mainline sway vulkan-tools \
+            xync-boot xync-filesystem xync-wayland-base
+
+      - name: Check the libraries that the packages need
+        run: scripts/check-packages.py repository
+
+      - name: Build the disk image
+        run: tests/secure-boot/build-disk.sh --graphics --repository repository --output disk
+
+      - name: Test the desktop packages
+        run: tests/graphics/run.py --logs graphics-logs disk
+
+      - name: Upload logs and screenshots
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: graphics-logs
+          path: graphics-logs
+          if-no-files-found: ignore
+
   publish:
     name: Publish to rolling release
-    needs: build
-    if: github.event_name != 'pull_request'
+    needs: [select, build, desktop, test-graphics]
+    # Publish nothing if a job failed. Jobs without work are skipped.
+    if: >-
+      !cancelled() && !failure() && github.event_name != 'pull_request' &&
+      github.ref == 'refs/heads/main' &&
+      (needs.build.result == 'success' || needs.select.outputs.desktop != '')
     runs-on: ubuntu-latest
     timeout-minutes: 30
     # One at a time, because each run rewrites repo.toml. GitHub keeps only the
