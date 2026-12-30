@@ -1,0 +1,27 @@
+[package]
+name = "libxcrypt"
+version = "4.5.2"
+release = 1
+description = "Password hashing library, which provides libcrypt.so.1"
+license = "LGPL-2.1-or-later"
+source = "https://github.com/besser82/libxcrypt/releases/download/v4.5.2/libxcrypt-4.5.2.tar.xz"
+sha256 = "71513a31c01a428bccd5367a32fd95f115d6dac50fb5b60c779d5c7942aec071"
+depends = ["glibc", "xync-filesystem"]
+
+[build]
+depends = ["gcc", "make", "perl", "pkgconf"]
+# No LTO: the library uses symbol versions, which are set in assembly.
+cflags = "-O3 -march=x86-64-v3"
+steps = [
+  # The same soname as on the build host, for programs that are linked there.
+  '''
+  ./configure --prefix=/usr --libdir=/usr/lib --disable-static --enable-hashes=strong,glibc \
+    --enable-obsolete-api=glibc --disable-werror
+  ''',
+  'make -j"$(nproc)"',
+  'make check -j"$(nproc)"',
+  'make install DESTDIR="$PKGDIR"',
+  'rm -rf "$PKGDIR/usr/share/man" "$PKGDIR"/usr/lib/*.la',
+  'grep -rlZP "\A\x7fELF" "$PKGDIR/usr" | xargs -0 strip --strip-unneeded',
+  'install -Dm644 -t "$PKGDIR/usr/share/licenses/libxcrypt" COPYING.LIB LICENSING',
+]

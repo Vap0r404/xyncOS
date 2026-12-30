@@ -10,14 +10,16 @@ The repository is mostly a skeleton. Look at the tree before relying on a tool.
 | Path | Purpose | Status |
 | --- | --- | --- |
 | `xps/` | the `xps` package manager, in Rust | working |
+| `xcellent/` | `xcellent`, the installer, in Rust | working |
 | `recipes/<category>/<name>/xps.toml` | package recipes (`core`, `desktop`, `wayland`) | `core` has the base system, the others are empty |
 | `scripts/build-recipe.py` | builds an `.xps` package from a recipe | working |
 | `scripts/update-repo-index.py` | adds packages to the `repo.toml` index | working |
 | `scripts/publish-packages.sh` | uploads packages and the index to the release | CI only |
 | `tests/secure-boot/` | tests Secure Boot and kernel updates on an installed system | working |
 | `tests/btrfs-network/` | tests the network, snapshots and rollback on Btrfs | working |
+| `tests/installer/` | installs from the live ISO, alone and next to Windows | working |
 | `tests/xync-stub/` | runs the EFI stub on the build host with broken images | working |
-| `iso-builder/` | builds the signed live ISO and boots it in QEMU | working, no installer yet |
+| `iso-builder/` | builds the signed live ISO and boots it in QEMU | working |
 
 - The recipe format is what `scripts/build-recipe.py` accepts, and it rejects
   unknown fields. The xps commands are what `xps --help` lists. Never invent a
@@ -28,12 +30,28 @@ The repository is mostly a skeleton. Look at the tree before relying on a tool.
 - Boot services are in `recipes/core/xync-filesystem/files/etc/dinit.d/`. A
   package's own services go to `/etc/dinit.d/` from its recipe. Users enable a
   service with a link in `/etc/dinit.d/boot.d/`.
-- The official OS installer is called `xcellent`. It does not exist yet and is the next
-  step after the base libraries and networking. Use that name for it everywhere.
-- The live ISO has only static programs. Packages that need glibc, such as `btrfs-progs`
-  and the network ones, are not on it yet.
+- The official OS installer is called `xcellent`. Use that name for it everywhere.
+- The live ISO has glibc, the network and `xcellent`, but none of the hooks and boot tools
+  of an installed system: `xcellent` runs those inside the new system.
 - When you add a real build or validation command, update this file in the same
   change.
+
+## Future direction
+
+Software is planned to come in four layers. This is a direction only: do not package,
+install or configure any of these tools until a task asks for it.
+
+1. **Native packages with `xps`:** a lean repository of about 400 to 800 core and desktop
+   packages, built with `-O3 -march=x86-64-v3 -flto=auto` where upstream supports it, and
+   protected by Btrfs snapshots and rollback.
+2. **Flatpak with Flathub:** graphical desktop applications.
+3. **Single-user Nix, Homebrew or `mise`:** the large number of command line and developer
+   tools. They need our `glibc`.
+4. **Distrobox with Podman:** containers for packages of the Arch AUR, Fedora and Debian.
+
+A GitHub release holds at most 2,000 files. Once there are more than about 500 native
+packages, split the repository into one release per category: `core-rolling`,
+`wayland-rolling` and `extra-rolling`.
 
 ## Before you finish
 
@@ -44,6 +62,11 @@ A task is not done until, for everything you changed:
 3. Your summary lists each command you ran and its result. If a check could not
    run (missing tool, blocked host, no dry-run mode yet), say which and why.
    Never describe a skipped check as passed.
+
+When a numbered step of the project is merged, published and checked, give the user a
+report of it in the chat, as plain text in one code block. Cover what was asked for and
+its result, extras, what went wrong, changes from the request, known limits, published
+packages and the status. Do not add suggestions or next steps.
 
 Do not silence a check to make it pass. A `# shellcheck disable=SCxxxx` needs a
 comment giving the reason.
@@ -122,6 +145,46 @@ RUSTFLAGS="-C target-cpu=x86-64-v3" cargo build --release --target x86_64-unknow
   to act on in `XPS_ROOT`. Hooks run on the live root only.
 - `.github/workflows/build-xps.yml` checks PRs, and on `main` publishes `xps` and
   `xps.xps` to the rolling release.
+
+## xcellent installer
+
+Run in `xcellent/`:
+
+```bash
+cargo fmt --check
+cargo clippy --all-targets -- -D warnings
+cargo test
+RUSTFLAGS="-C target-cpu=x86-64-v3" cargo build --release --target x86_64-unknown-linux-musl
+target/x86_64-unknown-linux-musl/release/xcellent --dry-run --disks tests/disks.json \
+  --config install.example.toml
+```
+
+- **Never run `xcellent` without `--dry-run` on the build host.** It erases disks.
+- `install.example.toml` shows all fields of the config file. `xcellent` rejects others.
+- Send every change through `System`, so that `--dry-run` stays complete. Check everything
+  that can fail before the first change to the disk, including the package repository.
+- Never format a Windows partition that has data, even with `overwrite`. An empty one is
+  fine: Windows gives the partitions that users make for xyncOS the same type.
+- Never format an existing EFI system partition, and change nothing on it outside
+  `EFI/xyncOS`. `sign-efi` fills `EFI/BOOT` only if no other system uses it.
+- Mount Btrfs subvolumes with `subvol=`, never `subvolid=`: `xps rollback` needs the names.
+- It edits files that `xync-filesystem` ships. Its tests read those files, so run them after
+  a change there.
+- Set the same version in `Cargo.toml` and `xcellent/xps.toml`, and increase it for every
+  change.
+- After a change to `xcellent`, the live ISO or a package it installs, run this as a normal
+  user. It needs internet access:
+
+```bash
+python3 -m py_compile tests/vm.py tests/get-packages.py tests/installer/run.py
+tests/get-packages.py --release URL --output DIR NAME...
+iso-builder/build-iso.sh --repository file://DIR --xps DIR/xps
+tests/installer/run.py --repository DIR dist/xyncos-rolling-x86_64_v3.iso
+```
+
+- The package names and the URL are in `.github/workflows/installer-test.yml`, which does the
+  same on PRs and after new packages are published. `.github/workflows/build-xcellent.yml`
+  checks PRs, and on `main` publishes `xcellent.xps` to the rolling release.
 
 ## dinit services
 
@@ -264,7 +327,8 @@ tests/secure-boot/run.py DISK
 - xps needs `btrfs-progs` for snapshots: without it, xps fails on a Btrfs root.
 - xps trusts the certificates in `ca-certificates` and a list that is built into it. The
   built-in list keeps it working on a root without `ca-certificates`.
-- `dhcpcd` and `iwd` are not started by default: link them into `/etc/dinit.d/boot.d/`.
+- `dhcpcd` and `iwd` are not started by default. The live ISO and `xcellent` link them
+  into `/etc/dinit.d/boot.d/`.
 - Network drivers that load firmware must be modules. Their firmware is in
   `linux-firmware-network`: a new driver needs its files added there.
 - To update `ca-certificates`, use the `certdata.txt` of a Firefox release by commit ID,

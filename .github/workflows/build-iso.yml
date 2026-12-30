@@ -3,7 +3,7 @@ name: Build ISO
 on:
   workflow_dispatch:
   workflow_run:
-    workflows: [Build Packages]
+    workflows: [Build Packages, Build xcellent]
     types: [completed]
     branches: [main]
 

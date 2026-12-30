@@ -1,0 +1,334 @@
+{
+ "blockdevices": [
+  {
+   "name": "nvme0n1",
+   "path": "/dev/nvme0n1",
+   "type": "disk",
+   "size": 549755813888,
+   "ro": false,
+   "fstype": null,
+   "label": null,
+   "uuid": null,
+   "pttype": "gpt",
+   "parttype": null,
+   "partuuid": null,
+   "partn": null,
+   "start": null,
+   "mountpoints": [
+    null
+   ],
+   "model": "Example NVMe",
+   "log-sec": 512,
+   "children": [
+    {
+     "name": "nvme0n1p1",
+     "path": "/dev/nvme0n1p1",
+     "type": "part",
+     "size": 104857600,
+     "ro": false,
+     "fstype": "vfat",
+     "label": "SYSTEM",
+     "uuid": "1234-ABCD",
+     "pttype": "gpt",
+     "parttype": "c12a7328-f81f-11d2-ba4b-00a0c93ec93b",
+     "partuuid": "00000000-0000-4000-8000-000000000001",
+     "partn": 1,
+     "start": 2048,
+     "mountpoints": [
+      null
+     ],
+     "model": null,
+     "log-sec": 512
+    },
+    {
+     "name": "nvme0n1p2",
+     "path": "/dev/nvme0n1p2",
+     "type": "part",
+     "size": 16777216,
+     "ro": false,
+     "fstype": null,
+     "label": null,
+     "uuid": null,
+     "pttype": "gpt",
+     "parttype": "e3c9e316-0b5c-4db8-817d-f92df00215ae",
+     "partuuid": "00000000-0000-4000-8000-000000000002",
+     "partn": 2,
+     "start": 4096,
+     "mountpoints": [
+      null
+     ],
+     "model": null,
+     "log-sec": 512
+    },
+    {
+     "name": "nvme0n1p3",
+     "path": "/dev/nvme0n1p3",
+     "type": "part",
+     "size": 429496729600,
+     "ro": false,
+     "fstype": "ntfs",
+     "label": "Win\u001b[2Jdows",
+     "uuid": null,
+     "pttype": "gpt",
+     "parttype": "ebd0a0a2-b9e5-4433-87c0-68b6b72699c7",
+     "partuuid": "00000000-0000-4000-8000-000000000003",
+     "partn": 3,
+     "start": 6144,
+     "mountpoints": [
+      null
+     ],
+     "model": null,
+     "log-sec": 512
+    },
+    {
+     "name": "nvme0n1p4",
+     "path": "/dev/nvme0n1p4",
+     "type": "part",
+     "size": 1073741824,
+     "ro": false,
+     "fstype": "ntfs",
+     "label": null,
+     "uuid": null,
+     "pttype": "gpt",
+     "parttype": "de94bba4-06d1-4d40-a16a-bfd50179d6ac",
+     "partuuid": "00000000-0000-4000-8000-000000000004",
+     "partn": 4,
+     "start": 8192,
+     "mountpoints": [
+      null
+     ],
+     "model": null,
+     "log-sec": 512
+    },
+    {
+     "name": "nvme0n1p5",
+     "path": "/dev/nvme0n1p5",
+     "type": "part",
+     "size": 107374182400,
+     "ro": false,
+     "fstype": null,
+     "label": null,
+     "uuid": null,
+     "pttype": "gpt",
+     "parttype": "ebd0a0a2-b9e5-4433-87c0-68b6b72699c7",
+     "partuuid": "00000000-0000-4000-8000-000000000005",
+     "partn": 5,
+     "start": 10240,
+     "mountpoints": [
+      null
+     ],
+     "model": null,
+     "log-sec": 512
+    }
+   ]
+  },
+  {
+   "name": "sda",
+   "path": "/dev/sda",
+   "type": "disk",
+   "size": 68719476736,
+   "ro": false,
+   "fstype": null,
+   "label": null,
+   "uuid": null,
+   "pttype": null,
+   "parttype": null,
+   "partuuid": null,
+   "partn": null,
+   "start": null,
+   "mountpoints": [
+    null
+   ],
+   "model": "Example SSD",
+   "log-sec": 512
+  },
+  {
+   "name": "sdb",
+   "path": "/dev/sdb",
+   "type": "disk",
+   "size": 17179869184,
+   "ro": false,
+   "fstype": "iso9660",
+   "label": "XYNCOS",
+   "uuid": null,
+   "pttype": null,
+   "parttype": null,
+   "partuuid": null,
+   "partn": null,
+   "start": null,
+   "mountpoints": [
+    null
+   ],
+   "model": "USB Stick",
+   "log-sec": 512,
+   "children": [
+    {
+     "name": "sdb1",
+     "path": "/dev/sdb1",
+     "type": "part",
+     "size": 1048576,
+     "ro": false,
+     "fstype": "iso9660",
+     "label": "XYNCOS",
+     "uuid": null,
+     "pttype": "gpt",
+     "parttype": "ebd0a0a2-b9e5-4433-87c0-68b6b72699c7",
+     "partuuid": "00000000-0000-4000-8000-000000000001",
+     "partn": 1,
+     "start": 2048,
+     "mountpoints": [
+      null
+     ],
+     "model": null,
+     "log-sec": 512
+    }
+   ]
+  },
+  {
+   "name": "sdc",
+   "path": "/dev/sdc",
+   "type": "disk",
+   "size": 4294967296,
+   "ro": false,
+   "fstype": null,
+   "label": null,
+   "uuid": null,
+   "pttype": null,
+   "parttype": null,
+   "partuuid": null,
+   "partn": null,
+   "start": null,
+   "mountpoints": [
+    null
+   ],
+   "model": null,
+   "log-sec": 512
+  },
+  {
+   "name": "sdd",
+   "path": "/dev/sdd",
+   "type": "disk",
+   "size": 68719476736,
+   "ro": false,
+   "fstype": null,
+   "label": null,
+   "uuid": null,
+   "pttype": null,
+   "parttype": null,
+   "partuuid": null,
+   "partn": null,
+   "start": null,
+   "mountpoints": [
+    null
+   ],
+   "model": null,
+   "log-sec": 512,
+   "children": [
+    {
+     "name": "sdd1",
+     "path": "/dev/sdd1",
+     "type": "part",
+     "size": 64424509440,
+     "ro": false,
+     "fstype": "ext4",
+     "label": null,
+     "uuid": null,
+     "pttype": "gpt",
+     "parttype": "0fc63daf-8483-4772-8e79-3d69d8477de4",
+     "partuuid": "00000000-0000-4000-8000-000000000001",
+     "partn": 1,
+     "start": 2048,
+     "mountpoints": [
+      "/data"
+     ],
+     "model": null,
+     "log-sec": 512
+    }
+   ]
+  },
+  {
+   "name": "sde",
+   "path": "/dev/sde",
+   "type": "disk",
+   "size": 68719476736,
+   "ro": false,
+   "fstype": null,
+   "label": null,
+   "uuid": null,
+   "pttype": null,
+   "parttype": null,
+   "partuuid": null,
+   "partn": null,
+   "start": null,
+   "mountpoints": [
+    null
+   ],
+   "model": null,
+   "log-sec": 512,
+   "children": [
+    {
+     "name": "sde1",
+     "path": "/dev/sde1",
+     "type": "part",
+     "size": 64424509440,
+     "ro": false,
+     "fstype": "LVM2_member",
+     "label": null,
+     "uuid": null,
+     "pttype": "gpt",
+     "parttype": "0fc63daf-8483-4772-8e79-3d69d8477de4",
+     "partuuid": "00000000-0000-4000-8000-000000000001",
+     "partn": 1,
+     "start": 2048,
+     "mountpoints": [
+      null
+     ],
+     "model": null,
+     "log-sec": 512,
+     "children": [
+      {
+       "name": "mapper/vg-lv",
+       "path": "/dev/mapper/vg-lv",
+       "type": "lvm",
+       "size": 53687091200,
+       "ro": false,
+       "fstype": null,
+       "label": null,
+       "uuid": null,
+       "pttype": null,
+       "parttype": null,
+       "partuuid": null,
+       "partn": null,
+       "start": null,
+       "mountpoints": [
+        null
+       ],
+       "model": null,
+       "log-sec": 512
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "name": "sr0",
+   "path": "/dev/sr0",
+   "type": "rom",
+   "size": 62914560,
+   "ro": false,
+   "fstype": "iso9660",
+   "label": "XYNCOS",
+   "uuid": null,
+   "pttype": null,
+   "parttype": null,
+   "partuuid": null,
+   "partn": null,
+   "start": null,
+   "mountpoints": [
+    null
+   ],
+   "model": null,
+   "log-sec": 512
+  }
+ ]
+}
