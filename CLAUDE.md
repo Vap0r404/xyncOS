@@ -94,6 +94,9 @@ shellcheck -x path/to/script.sh  # add -s bash if the file has no shebang
   `SKIP`, a placeholder checksum, or a moving target such as `latest` or a branch.
 - Compute the checksum from the file you downloaded, and verify upstream's
   signature or published checksum when there is one.
+- Do not pin an archive that a GitLab server makes on demand (`/-/archive/`): its checksum
+  changes. Use an uploaded release, or the Git repository with `commit` in the recipe. The
+  SHA-256 is then the one of the `git archive` tar, as described in `build-recipe.py`.
 - Steps run in order in one `bash` shell, from the unpacked source tree, with
   `CFLAGS`, `CXXFLAGS`, `LDFLAGS`, `PKGDIR`, `RECIPE_DIR` and `VERSION` set.
 - Install into `$PKGDIR` only, never the build host's `/`.

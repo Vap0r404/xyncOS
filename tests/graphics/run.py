@@ -142,7 +142,7 @@ def windows(node):
 
 def test_session(vm, logs):
     text = CONFIG.read_text(encoding="utf-8")
-    vm.run(f"cat > /tmp/sway.conf << 'END'\n{text}END")
+    vm.run(f"cat > /tmp/sway.conf << 'END'\n{text}END\ntrue")
     vm.run("chown tester /tmp/sway.conf; mkdir -p /home/tester; chown 1000:1000 /home/tester")
     vm.run(
         "su tester -c 'cd; xync-session sway -d -c /tmp/sway.conf > /tmp/sway.log 2>&1' &"

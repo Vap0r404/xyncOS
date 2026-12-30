@@ -4,8 +4,9 @@ version = "1.33.1"
 release = 1
 description = "Library that turns input devices into pointer, touch and key events"
 license = "MIT"
-source = "https://gitlab.freedesktop.org/libinput/libinput/-/archive/1.33.1/libinput-1.33.1.tar.bz2"
-sha256 = "3e76b6840a74ad2392cf03bfa16ca21209ed555e1c50c7bc193821c9c209053b"
+source = "https://gitlab.freedesktop.org/libinput/libinput.git"
+commit = "74f1325624e7437df548821a3754b58c5e9d243d"
+sha256 = "d66c3acdc16a88dc81d230562195eddcc4c8bf9f9b08f05ddc54598d66da40e0"
 depends = ["eudev", "glibc", "libevdev", "mtdev"]
 
 [build]

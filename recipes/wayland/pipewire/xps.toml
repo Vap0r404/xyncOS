@@ -4,7 +4,7 @@ version = "1.6.12"
 release = 1
 description = "Server for sound and screen sharing"
 license = "MIT"
-source = "https://gitlab.freedesktop.org/pipewire/pipewire/-/archive/1.6.12/pipewire-1.6.12.tar.gz"
+source = "https://github.com/PipeWire/pipewire/archive/refs/tags/1.6.12.tar.gz"
 sha256 = "73dd5d5c7e67993d33de0930df5189bd5cb8883d8e3c81ab7866b1370f029eb3"
 depends = ["alsa-lib", "dbus", "eudev", "glib", "glibc", "ncurses", "readline"]
 

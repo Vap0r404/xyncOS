@@ -4,8 +4,9 @@ version = "1.7.1"
 release = 1
 description = "OpenGL libraries that pass calls on to the driver"
 license = "MIT AND Apache-2.0"
-source = "https://gitlab.freedesktop.org/glvnd/libglvnd/-/archive/v1.7.1/libglvnd-v1.7.1.tar.bz2"
-sha256 = "a5bf26f16ca07af2241a19e4852f073c6fcda182966ed6d18a80f3cc0806faad"
+source = "https://gitlab.freedesktop.org/glvnd/libglvnd.git"
+commit = "cb80b23fd3d85c25c3d9c026b9828093d8e7fb27"
+sha256 = "978de71929cfa9d03051ac28d8a2c07d420fc154aa68ee14ea36336e0d4f00e5"
 depends = ["glibc", "libx11", "libxext"]
 
 [build]

@@ -4,8 +4,9 @@ version = "2.19.0"
 release = 1
 description = "Library to find fonts"
 license = "HPND-sell-variant"
-source = "https://gitlab.freedesktop.org/fontconfig/fontconfig/-/archive/2.19.0/fontconfig-2.19.0.tar.bz2"
-sha256 = "43e992d973ba35fe36f6499b0de8d65b9778e22ffa6cd7fc48af4a4ef871a48b"
+source = "https://gitlab.freedesktop.org/fontconfig/fontconfig.git"
+commit = "bf88a6f08347bb60d08c13d4d445d5191f8b87fb"
+sha256 = "e93b42f7ee5d43b6001946fbecb2a5749170de6644c4336690e20404be95d685"
 depends = ["expat", "freetype", "glibc"]
 
 [build]

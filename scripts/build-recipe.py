@@ -13,6 +13,10 @@ recipes outside of recipes/core/ come from the .xps files in DIR instead, togeth
 what they depend on. They are unpacked into a temporary directory, not installed.
 scripts/build-packages.py builds everything in the right order.
 
+A source can be a file, or a Git repository (https://….git) with a full `commit`. The
+latter is for projects that only publish archives which their server makes on demand, and
+whose checksum changes. Its sha256 is the one of the tar that `git archive` makes.
+
 With --sources, a source with the right checksum in DIR is used instead of a download.
 """
 
@@ -44,7 +48,7 @@ PACKAGE_REQUIRED = {
 }
 # Recipes without a source package files that are already in the repository or
 # were built from it. Their steps start in an empty directory.
-PACKAGE_OPTIONAL = {"depends": list, "source": str, "sha256": str}
+PACKAGE_OPTIONAL = {"depends": list, "source": str, "sha256": str, "commit": str}
 BUILD_REQUIRED = {"steps": list}
 BUILD_OPTIONAL = {"depends": list, "cflags": str, "cxxflags": str, "ldflags": str}
 
@@ -99,6 +103,10 @@ def load_recipe(path):
             raise RecipeError("package.source must be an https:// URL")
         if not re.fullmatch(r"[0-9a-f]{64}", package["sha256"]):
             raise RecipeError(f"package.sha256 is not a SHA-256: {package['sha256']!r}")
+    if package.get("source", "").endswith(".git") != ("commit" in package):
+        raise RecipeError("package.commit and a package.source ending in .git need each other")
+    if "commit" in package and not re.fullmatch(r"[0-9a-f]{40}", package["commit"]):
+        raise RecipeError(f"package.commit is not a full commit ID: {package['commit']!r}")
     if not recipe["build"]["steps"]:
         raise RecipeError("build.steps is empty")
     return recipe
@@ -126,20 +134,43 @@ def file_sha256(path):
         return hashlib.file_digest(file, "sha256").hexdigest()
 
 
-def fetch_source(package, directory, sources):
-    """Download the source tarball into directory and verify its checksum."""
-    tarball = directory / package["source"].rsplit("/", 1)[-1]
-    if sources and (local := sources / tarball.name).is_file():
-        shutil.copyfile(local, tarball)
-        if file_sha256(tarball) == package["sha256"]:
-            print(f"    found {local}", flush=True)
-            return tarball
+def download(package, tarball):
+    """Download the source to the path tarball."""
+    if "commit" in package:
+        repository = tarball.parent / "repository.git"
+        # The settings of the user could change the files.
+        environment = os.environ | dict.fromkeys(
+            ("GIT_CONFIG_GLOBAL", "GIT_CONFIG_SYSTEM"), "/dev/null"
+        )
+        git = ["git", "-C", str(repository)]
+        prefix = f"--prefix={tarball.stem}/"
+        for command in (
+            ["git", "init", "--quiet", "--bare", str(repository)],
+            [*git, "fetch", "--quiet", "--depth=1", package["source"], package["commit"]],
+            [*git, "archive", "--format=tar", prefix, f"--output={tarball}", package["commit"]],
+        ):
+            subprocess.run(command, check=True, env=environment)
+        return
     request = urllib.request.Request(
         package["source"], headers={"User-Agent": "build-recipe/1.0"}
     )
     with urllib.request.urlopen(request, timeout=60) as response, open(tarball, "wb") as out:
         while chunk := response.read(1 << 20):
             out.write(chunk)
+
+
+def fetch_source(package, directory, sources):
+    """Download the source tarball into directory and verify its checksum."""
+    name = package["source"].rsplit("/", 1)[-1]
+    if "commit" in package:
+        name = f"{package['name']}-{package['version']}.tar"
+    tarball = directory / name
+    if sources and (local := sources / tarball.name).is_file():
+        shutil.copyfile(local, tarball)
+        if file_sha256(tarball) == package["sha256"]:
+            print(f"    found {local}", flush=True)
+            return tarball
+    download(package, tarball)
     actual = file_sha256(tarball)
     if actual != package["sha256"]:
         raise RecipeError(
@@ -381,7 +412,8 @@ def main():
         if args.dry_run:
             script = build_script(recipe)
             subprocess.run(["bash", "-n", "-c", script], check=True)
-            print(f"# source: {package.get('source')}\n# sha256: {package.get('sha256')}")
+            print(f"# source: {package.get('source')} {package.get('commit', '')}")
+            print(f"# sha256: {package.get('sha256')}")
             for key, value in build_variables(recipe, recipe_dir, "/tmp/PKGDIR").items():
                 print(f"export {key}={shlex.quote(value)}")
             print(f"# packages: {' '.join(needed)}")
