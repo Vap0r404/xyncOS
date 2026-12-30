@@ -17,10 +17,16 @@ cflags = "-O3 -march=x86-64-v3 -flto=auto"
 cxxflags = "-O3 -march=x86-64-v3 -flto=auto"
 steps = [
   '''
+  # There is no option for this path. Always use the one below /usr.
+  sed -i "s/^if XKB_LEGACY_ROOT == ''/if true/" meson.build
+  ''',
+  '''
   meson setup build --prefix=/usr --libdir=lib --sbindir=bin --libexecdir=lib \
     --sysconfdir=/etc --localstatedir=/var --buildtype=plain --wrap-mode=nodownload \
     -Denable-docs=false -Denable-wayland=false -Denable-tools=false \
-    -Denable-bash-completion=false
+    -Denable-bash-completion=false -Dxkb-config-root=/usr/share/xkeyboard-config-2 \
+    -Dxkb-config-versioned-extensions-path=/usr/share/xkeyboard-config-2.d \
+    -Dxkb-config-unversioned-extensions-path=/usr/share/xkeyboard-config.d
   ''',
   'ninja -C build',
   'DESTDIR="$PKGDIR" ninja -C build install',

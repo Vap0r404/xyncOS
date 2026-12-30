@@ -5,7 +5,7 @@ release = 1
 description = "Program launcher for Wayland"
 license = "MIT"
 source = "https://codeberg.org/dnkl/fuzzel/releases/download/1.15.1/fuzzel-1.15.1.tar.gz"
-sha256 = "363345bfb30d703e11adf0ca9fef268f1bc94cfbc4d84b0dad3de35b5efcfde7"
+sha256 = "4e2099d53c9944f0eb2565d61caee028fac4e2e79c049a822d4e2cd67998e912"
 depends = [
   "cairo", "fcft", "fontconfig", "glibc", "libpng", "libxkbcommon", "pixman", "wayland",
 ]

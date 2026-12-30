@@ -21,7 +21,7 @@ steps = [
   'ninja -C build',
   'DESTDIR="$PKGDIR" ninja -C build install',
   '"$PKGDIR/usr/bin/update-mime-database" "$PKGDIR/usr/share/mime"',
+  'strip --strip-unneeded "$PKGDIR/usr/bin/update-mime-database"',
   'rm -rf "$PKGDIR"/usr/share/{doc,gtk-doc,man,info}',
-  'grep -rlZP "\A\x7fELF" "$PKGDIR/usr" | xargs -0 strip --strip-unneeded',
   'install -Dm644 COPYING "$PKGDIR/usr/share/licenses/shared-mime-info/COPYING"',
 ]

@@ -23,7 +23,12 @@ steps = [
   ''',
   'make -j"$(nproc)"',
   'make DESTDIR="$PKGDIR" install',
-  './src/udev/udevadm hwdb --update --root "$PKGDIR"',
+  './src/udev/udevadm hwdb --update --usr --root "$PKGDIR"',
+  '''
+  # Installing a desktop must not rename the network cards.
+  rm "$PKGDIR"/usr/lib/udev/rules.d/80-net-{altnames,name-slot}.rules
+  ''',
+  'rm -rf "$PKGDIR/usr/share/zsh" "$PKGDIR/usr/share/bash-completion"',
   '''find "$PKGDIR" -name '*.la' -delete''',
   'rm -rf "$PKGDIR"/usr/share/{doc,gtk-doc,man,info}',
   'grep -rlZP "\A\x7fELF" "$PKGDIR/usr" | xargs -0 strip --strip-unneeded',

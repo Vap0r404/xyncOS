@@ -190,7 +190,7 @@ jobs:
         uses: actions/cache@v6
         with:
           path: packages
-          key: llvm-${{ hashFiles('recipes/wayland/llvm/**', 'scripts/build-recipe.py') }}
+          key: llvm-${{ hashFiles('recipes/wayland/llvm/**') }}
 
       - name: Build package
         run: python3 scripts/build-packages.py --release "$RELEASE" --output packages llvm

@@ -6,10 +6,10 @@ description = "Runs a program in a sandbox, for xdg-desktop-portal"
 license = "LGPL-2.0-or-later"
 source = "https://github.com/containers/bubblewrap/releases/download/v0.13.1/bubblewrap-0.13.1.tar.xz"
 sha256 = "0e85c8702248b8dd64144f594147553650cdd0e4c951690345faace79c217c4d"
-depends = ["glibc"]
+depends = ["glibc", "libcap"]
 
 [build]
-depends = ["gcc", "meson", "ninja", "pkgconf"]
+depends = ["gcc", "libcap", "meson", "ninja", "pkgconf"]
 cflags = "-O3 -march=x86-64-v3 -flto=auto"
 cxxflags = "-O3 -march=x86-64-v3 -flto=auto"
 steps = [

@@ -5,7 +5,7 @@ release = 1
 description = "Keyboard layouts"
 license = "MIT AND X11"
 source = "https://www.x.org/releases/individual/data/xkeyboard-config/xkeyboard-config-2.48.tar.xz"
-sha256 = "9b8c654b6b3308fcbb723cf489a0039df16329f1492dc90fec9887647a771e37"
+sha256 = "b77041324f0109f77161ee43743fe04baa485866af8460d31e476ad3f7648fd5"
 
 [build]
 depends = ["gcc", "gettext", "meson", "ninja", "pkgconf"]

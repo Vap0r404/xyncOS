@@ -334,6 +334,9 @@ def build(recipe, recipe_dir, output, packages, sources):
             sysroot = work / "sysroot"
             unpack_packages(needed_packages(recipe), packages, sysroot)
             variables |= sysroot_variables(sysroot)
+            # Headers can put their own path into a program, for messages.
+            for name in ("CFLAGS", "CXXFLAGS"):
+                variables[name] += f" -ffile-prefix-map={sysroot}="
         subprocess.run(
             ["bash", "-x", "-c", build_script(recipe)],
             cwd=source,

@@ -5,7 +5,7 @@ release = 1
 description = "Terminal for Wayland"
 license = "MIT"
 source = "https://codeberg.org/dnkl/foot/releases/download/1.29.0/foot-1.29.0.tar.gz"
-sha256 = "e3aceeb99b909e6921cd87b18044cb7735a122e408250128b96fb1195c47e819"
+sha256 = "492c4017de59ccd6a49601e4b706274d24359a8e7b9afe3d70a0ec089f9b2fa0"
 depends = [
   "fcft", "fontconfig", "glibc", "libxkbcommon", "ncurses", "pixman", "utf8proc", "wayland",
 ]

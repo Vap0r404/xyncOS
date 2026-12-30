@@ -19,6 +19,16 @@ cflags = "-O3 -march=x86-64-v3 -flto=auto"
 cxxflags = "-O3 -march=x86-64-v3 -flto=auto"
 steps = [
   '''
+  # The program that checks sounds of notifications needs GStreamer. Without it, the portal
+  # refuses such sounds.
+  sed -i '/^gst_pbutils_dep = /d' meson.build
+  sed -i '/^validate_sound_c_args = /,/^)/d' src/meson.build
+  ''',
+  '''
+  # Not the path in the build directory.
+  sed -i "s/bwrap.full_path()/'\/usr\/bin\/bwrap'/" src/meson.build
+  ''',
+  '''
   meson setup build --prefix=/usr --libdir=lib --sbindir=bin --libexecdir=lib \
     --sysconfdir=/etc --localstatedir=/var --buildtype=plain --wrap-mode=nodownload \
     -Dsystemd=disabled -Dgeoclue=disabled -Dgudev=disabled -Dflatpak-interfaces=disabled \

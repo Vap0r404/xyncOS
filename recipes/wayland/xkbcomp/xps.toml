@@ -18,7 +18,8 @@ cxxflags = "-O3 -march=x86-64-v3 -flto=auto"
 steps = [
   '''
   meson setup build --prefix=/usr --libdir=lib --sbindir=bin --libexecdir=lib \
-    --sysconfdir=/etc --localstatedir=/var --buildtype=plain --wrap-mode=nodownload
+    --sysconfdir=/etc --localstatedir=/var --buildtype=plain --wrap-mode=nodownload \
+    -Dxkb-config-root=/usr/share/X11/xkb
   ''',
   'ninja -C build',
   'DESTDIR="$PKGDIR" ninja -C build install',

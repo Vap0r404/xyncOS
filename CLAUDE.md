@@ -11,12 +11,15 @@ The repository is mostly a skeleton. Look at the tree before relying on a tool.
 | --- | --- | --- |
 | `xps/` | the `xps` package manager, in Rust | working |
 | `xcellent/` | `xcellent`, the installer, in Rust | working |
-| `recipes/<category>/<name>/xps.toml` | package recipes (`core`, `desktop`, `wayland`) | `core` has the base system, the others are empty |
+| `recipes/<category>/<name>/xps.toml` | package recipes (`core`, `desktop`, `wayland`) | `core` has the base system, `wayland` the graphics, sound and desktop base, `desktop` is empty |
 | `scripts/build-recipe.py` | builds an `.xps` package from a recipe | working |
+| `scripts/build-packages.py` | builds packages that depend on each other, in order | working |
+| `scripts/check-packages.py` | checks that packages declare the libraries they need | working |
 | `scripts/update-repo-index.py` | adds packages to the `repo.toml` index | working |
 | `scripts/publish-packages.sh` | uploads packages and the index to the release | CI only |
 | `tests/secure-boot/` | tests Secure Boot and kernel updates on an installed system | working |
 | `tests/btrfs-network/` | tests the network, snapshots and rollback on Btrfs | working |
+| `tests/graphics/` | starts a Wayland desktop from the packages in QEMU | working |
 | `tests/installer/` | installs from the live ISO, alone and next to Windows | working |
 | `tests/xync-stub/` | runs the EFI stub on the build host with broken images | working |
 | `iso-builder/` | builds the signed live ISO and boots it in QEMU | working |
@@ -101,6 +104,11 @@ shellcheck -x path/to/script.sh  # add -s bash if the file has no shebang
   `/sbin` or `/lib*`: these are links, which must exist first.
 - Packages are linked to the build host's libraries. Its glibc must not be newer than the
   one in `recipes/core/glibc`, and each library must have the same soname in both.
+- Recipes outside of `recipes/core/` build against our own packages, not the build host's:
+  `--packages DIR` unpacks what `build.depends` names into a temporary directory. List all
+  needed recipes there. glibc and everything else in `recipes/core/` is the build host's.
+- A package must not contain the path of that directory. The build fails if one does: set
+  the path with an option of the package, as `libxkbcommon` does.
 - glibc does not support `-O3` or LTO. Do not use them for it or for `gcc-libs`.
 - BusyBox and `util-linux` must not install programs with the same name. Turn the one in
   BusyBox off in `recipes/core/busybox/config` if the full version is needed.
@@ -117,9 +125,19 @@ python3 scripts/build-recipe.py --dry-run recipes/core/dinit/xps.toml
 python3 scripts/build-recipe.py recipes/core/dinit/xps.toml
 ```
 
+- For recipes outside of `recipes/core/`, use `build-packages.py`. DIR gets the packages, and
+  keeps those that have the version and release of their recipe:
+
+```bash
+python3 scripts/build-packages.py --dry-run --output DIR NAME...
+python3 scripts/build-packages.py --release URL --output DIR NAME...
+scripts/check-packages.py DIR
+```
+
 - `.github/workflows/build-packages.yml` builds changed recipes on PRs, and on
   `main` publishes them to the `x86_64_v3-rolling` release. New build
-  dependencies must be added to its `apt-get install` list.
+  dependencies must be added to `BUILD_DEPENDENCIES` there. To run it on a branch, start it
+  with the recipe `changed`: only runs on `main` publish.
 
 ## xps package manager
 
@@ -348,6 +366,33 @@ tests/btrfs-network/run.py DISK
 
 - The package names and the URL are in `.github/workflows/btrfs-network-test.yml`, which
   does the same on PRs and after new packages are published.
+
+## Graphics, sound and Wayland
+
+- `xync-wayland-base` pulls in everything except for a compositor. `sway` is packaged for
+  the tests. `xync-session COMPOSITOR` starts one with a session bus and the user's services,
+  which are in `/usr/lib/dinit.d/user/`.
+- `eudev` replaces mdev as soon as it is installed: the service `mdevd` starts either one.
+  Rules for devices go to `/usr/lib/udev/rules.d/`, and to `/etc/mdev.conf` if the base system
+  needs them too. New groups go to `/etc/group` in `xync-filesystem`.
+- Drivers of graphics cards must be modules. Their firmware is in `linux-firmware-graphics`.
+- Mesa's shader compiler for Intel is built with clang and LLVM of the build host. The drivers
+  use our `llvm`, which has no clang.
+- GTK 3 is built for Wayland only.
+- After a change to a recipe in `recipes/wayland/`, the kernel options for graphics or sound,
+  or the boot services, run this as a normal user:
+
+```bash
+shellcheck -x tests/secure-boot/build-disk.sh
+python3 -m py_compile tests/vm.py tests/get-packages.py tests/graphics/run.py
+tests/get-packages.py --with-depends --release URL --output DIR NAME...
+scripts/check-packages.py DIR
+tests/secure-boot/build-disk.sh --graphics --repository DIR --output DISK
+tests/graphics/run.py DISK
+```
+
+- The package names are in `.github/workflows/build-packages.yml`, which does the same before
+  it publishes anything.
 
 ## Safety
 
