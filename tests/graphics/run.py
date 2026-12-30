@@ -92,11 +92,13 @@ def share(pixels, color):
 
 
 def test_libraries(vm):
-    # The loader reports each library that it does not find.
+    # The loader reports each library that it does not find. It cannot load static programs,
+    # which do not contain its name.
     output = vm.run(
         "for f in $(find /usr/bin /usr/lib -type f \\( -perm -100 -o -name '*.so*' \\)"
         " ! -path '/usr/lib/modules/*' ! -path '/usr/lib/firmware/*'); do"
         " [ \"$(head -c 4 $f | tail -c 3)\" = ELF ] || continue;"
+        " case $f in *.so*) ;; *) grep -q /ld-linux-x86-64.so.2 $f || continue ;; esac;"
         " /usr/lib/ld-linux-x86-64.so.2 --list $f 2>&1 | grep 'not found' | sed \"s#^#$f:#\";"
         " echo checked; done | sort | uniq -c",
         900,
@@ -110,7 +112,7 @@ def test_devices(vm):
     vm.run("dinitctl status seatd | grep -q STARTED && ls -l /run/seatd.sock | grep -q ' seat '")
     passed("dinit started seatd")
     vm.run("pidof udevd && ! pidof mdev")
-    properties = vm.run("for f in /dev/input/event*; do udevadm info $f; done")
+    properties = vm.run("for f in /dev/input/event*; do udevadm info $f; done | cat")
     check("ID_INPUT_KEYBOARD=1" in properties, f"no keyboard in udev:\n{properties}")
     passed("udevd recognizes the keyboard")
     vm.run("ls -l /dev/dri/card0 | grep -q ' video '")

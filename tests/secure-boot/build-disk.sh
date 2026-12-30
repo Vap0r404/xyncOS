@@ -188,6 +188,8 @@ truncate -s "${root_mib}M" "$work/root.img"
 if $btrfs; then
   mkdir "$work/top"
   mv "$rootfs" "$work/top/@"
+  # A helper of D-Bus is not readable, not even for a normal user who owns the file.
+  run chmod -R u+r "$work/top/@"
   # Use the packaged mkfs.btrfs with the packaged libraries. Older versions do not have
   # --subvol. The variables are for the shell that fakeroot starts, which sets
   # LD_LIBRARY_PATH for its own library.
