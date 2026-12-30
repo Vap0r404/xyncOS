@@ -64,7 +64,7 @@ pub fn install(system: &System, config: &Config, disks: &Disks) -> Result<()> {
     ensure!(!mounts.lines().any(mounted), "something is mounted at {ROOT}, unmount it first");
 
     step("Checking the package repository");
-    check_repository(system, config)?;
+    check_repository(system, config.repository.as_deref())?;
 
     // From here on, the target is changed.
     let (esp, root) = match &selected {
@@ -97,13 +97,13 @@ pub fn install(system: &System, config: &Config, disks: &Disks) -> Result<()> {
 }
 
 /// Download the index and look for the packages, before the disk is changed.
-fn check_repository(system: &System, config: &Config) -> Result<()> {
+pub fn check_repository(system: &System, repository: Option<&str>) -> Result<()> {
     system.remove(Path::new(TRIAL))?;
     system.create_dir(&PathBuf::from(TRIAL).join("etc/xps"), 0o755, 0)?;
-    use_repository(system, config, Path::new(TRIAL))?;
+    use_repository(system, repository, Path::new(TRIAL))?;
     system.run("xps", &["--root", TRIAL, "sync"]).context(
-        "cannot reach the package repository, and nothing was changed. Check the network cable, \
-         or connect to Wi-Fi with `iwctl`",
+        "cannot reach the package repository, and nothing was changed. Check the network cable \
+         or the VM's network adapter, or connect to Wi-Fi with `iwctl`",
     )?;
     for package in PACKAGES {
         if !system.dry_run {
@@ -114,8 +114,8 @@ fn check_repository(system: &System, config: &Config) -> Result<()> {
     system.remove(Path::new(TRIAL))
 }
 
-fn use_repository(system: &System, config: &Config, root: &Path) -> Result<()> {
-    let Some(repository) = &config.repository else { return Ok(()) };
+fn use_repository(system: &System, repository: Option<&str>, root: &Path) -> Result<()> {
+    let Some(repository) = repository else { return Ok(()) };
     let text = format!("repository = \"{repository}\"\n");
     system.write(&root.join("etc/xps/xps.conf"), &text, 0o644)
 }
@@ -217,7 +217,7 @@ fn fill(
 
     step("Installing the packages");
     system.create_dir(&target("/etc/xps"), 0o755, 0)?;
-    use_repository(system, config, Path::new(ROOT))?;
+    use_repository(system, config.repository.as_deref(), Path::new(ROOT))?;
     system.run("xps", &["--root", ROOT, "sync"])?;
     let mut arguments = vec!["--root", ROOT, "install"];
     arguments.extend(PACKAGES);

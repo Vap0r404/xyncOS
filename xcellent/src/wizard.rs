@@ -133,8 +133,7 @@ pub fn ask(
     wizard.say(
         "Welcome to xcellent, the xyncOS installer.\n\n\
          Nothing is changed until you confirm at the end. Press Ctrl+C to stop.\n\
-         xyncOS is downloaded, so it needs the internet. For Wi-Fi, stop here and\n\
-         connect with `iwctl` first.\n\n\
+         xyncOS is downloaded while it is installed.\n\n\
          Where should xyncOS go?",
     )?;
     let mut modes = Vec::new();

@@ -1,0 +1,7 @@
+# Settings of interactive shells. Packages add theirs in /etc/profile.d.
+
+for file in /etc/profile.d/*.sh; do
+  # shellcheck source=/dev/null  # These files belong to other packages.
+  [ ! -r "$file" ] || . "$file"
+done
+unset file

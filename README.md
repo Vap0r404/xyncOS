@@ -1,2 +1,146 @@
-# xyncOS
- An independent, bleeding-edge x86 rolling Linux distribution built from scratch around glibc + dinit, finalized mainline Linux kernels, UEFI-only Secure Boot, build performance optimizations, and built-in rollback resilience.
+<p align="center">
+  <img src=".github/assets/banner.svg" alt="xyncOS: an independent Linux distribution, built from scratch" width="100%">
+</p>
+
+<p align="center">
+  <a href="https://github.com/Vap0r404/xyncOS/actions/workflows/build-iso.yml"><img src="https://github.com/Vap0r404/xyncOS/actions/workflows/build-iso.yml/badge.svg?branch=main" alt="Build ISO"></a>
+  <a href="https://github.com/Vap0r404/xyncOS/actions/workflows/installer-test.yml"><img src="https://github.com/Vap0r404/xyncOS/actions/workflows/installer-test.yml/badge.svg?branch=main" alt="Installer Test"></a>
+  <a href="https://github.com/Vap0r404/xyncOS/actions/workflows/secure-boot-test.yml"><img src="https://github.com/Vap0r404/xyncOS/actions/workflows/secure-boot-test.yml/badge.svg?branch=main" alt="Secure Boot Test"></a>
+  <a href="https://github.com/Vap0r404/xyncOS/actions/workflows/btrfs-network-test.yml"><img src="https://github.com/Vap0r404/xyncOS/actions/workflows/btrfs-network-test.yml/badge.svg?branch=main" alt="Btrfs and Network Test"></a>
+</p>
+
+<p align="center">
+  <a href="https://github.com/Vap0r404/xyncOS/releases/download/x86_64_v3-rolling/xyncos-rolling-x86_64_v3.iso"><b>Download the ISO</b></a>
+  · <a href="#try-it">Try it</a>
+  · <a href="#how-it-boots">How it boots</a>
+  · <a href="#build-it-yourself">Build it yourself</a>
+</p>
+
+xyncOS is a rolling x86 Linux distribution that is not based on another one. It has its own
+package manager, its own installer, and a boot chain that works with Secure Boot turned on.
+
+> [!WARNING]
+> xyncOS is young. It is tested in virtual machines, not yet on physical PCs, and there is no
+> desktop. The installer erases disks, so start in a VM and back up what matters to you.
+
+## What makes it different
+
+- **Undo for updates.** Every install, upgrade and removal takes a Btrfs snapshot first.
+  `xps rollback` brings the old system back.
+- **Secure Boot without the pain.** Each computer makes its own signing key. You approve it
+  once, and every kernel update after that is signed for you.
+- **Final mainline kernels.** New Linux releases are picked up automatically, never release
+  candidates. The previous kernel stays in the boot menu.
+- **A small core.** dinit instead of systemd, and packages built for `x86-64-v3`
+  processors.
+- **Friendly to Windows.** Dual-boot formats one partition that you choose. Windows
+  partitions with data on them are always refused.
+
+## xcellent, the installer
+
+<p align="center">
+  <img src=".github/assets/xcellent.png" alt="The xcellent installer asking for a disk, a computer name, a user and Secure Boot, then for confirmation" width="640">
+</p>
+
+A few questions, and nothing is changed until you confirm at the end. It can use a whole disk
+or one partition next to another system. For unattended installs, it takes a
+[config file](xcellent/install.example.toml).
+
+## Try it
+
+You need a PC or VM with **UEFI**, an **x86-64-v3** processor (most since about 2015), an
+internet connection, and at least 10 GiB of disk space.
+
+1. Download the [ISO](https://github.com/Vap0r404/xyncOS/releases/download/x86_64_v3-rolling/xyncos-rolling-x86_64_v3.iso).
+2. Turn Secure Boot off in the VM or firmware settings, and start the ISO.
+3. Log in as `root`. There is no password.
+4. Run `xcellent`. A network cable works by itself; for Wi-Fi, connect with `iwctl` first.
+
+If you choose Secure Boot in the installer, it shows a code at the end. Restart, and type the
+code on the blue screen to approve your computer's key. Then turn Secure Boot back on.
+
+<details>
+<summary><b>Start the ISO with Secure Boot already on</b></summary>
+
+The ISO starts with a loader that Microsoft signed, so most firmware accepts it. You approve
+the ISO's own key once. Each new ISO has a new key.
+
+1. In Hyper-V, choose the **Microsoft UEFI Certificate Authority** template first.
+2. Start the ISO. At "Verification failed", press Enter, then any key within 10 seconds.
+3. Choose **Enroll key from disk**, **XYNCOS_ESP**, **xyncos-mok.cer**, **Continue**, **Yes**
+   and **Reboot**.
+
+</details>
+
+<details>
+<summary><b>Install next to Windows</b></summary>
+
+`xcellent` does not shrink Windows, so make room first:
+
+1. In Windows, open Disk Management, shrink a drive, and create a new partition in the free
+   space. Choose **Do not format this volume**.
+2. If you use BitLocker, have your recovery key ready.
+3. Start the ISO, run `xcellent`, and choose to use one partition.
+
+Windows stays in the boot menu.
+
+</details>
+
+## xps, the package manager
+
+```bash
+xps sync                # get the list of packages
+xps search wi-fi        # find one
+xps install iwd         # take a snapshot, then install
+xps upgrade             # take a snapshot, then update everything
+xps rollback            # list the snapshots, or go back to one
+```
+
+Every download is checked against its SHA-256 checksum. To run commands as root, use `doas`.
+
+## How it boots
+
+```mermaid
+flowchart LR
+    A[UEFI firmware] -->|trusts Microsoft| B[shim]
+    B -->|trusts your key| C[Limine]
+    C --> D[Signed kernel image]
+    D --> E[dinit]
+```
+
+`shim` is the loader from Fedora, unchanged. Limine and the kernel image are signed with the
+key that was made on your computer. The key never leaves it.
+
+## What is in this repository
+
+| Path | What it is |
+| --- | --- |
+| [`xps/`](xps) | the package manager, in Rust |
+| [`xcellent/`](xcellent) | the installer, in Rust |
+| [`recipes/`](recipes) | how each package is built |
+| [`iso-builder/`](iso-builder) | builds the live ISO |
+| [`tests/`](tests) | installs, updates, breaks and restores the system in QEMU |
+| [`CLAUDE.md`](CLAUDE.md) | the rules and checks for working on xyncOS |
+
+## Build it yourself
+
+To build one package into `dist/`:
+
+```bash
+python3 scripts/build-recipe.py recipes/core/dinit/xps.toml
+```
+
+To build the live ISO from the published packages:
+
+```bash
+iso-builder/build-iso.sh
+```
+
+Both have a `--dry-run`. The tools they need are listed in the
+[package](.github/workflows/build-packages.yml) and [ISO](.github/workflows/build-iso.yml)
+workflows.
+
+## License
+
+xyncOS's own code is under the [Eclipse Public License 2.0](LICENSE). Each package keeps the
+license of its upstream project.

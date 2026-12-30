@@ -65,7 +65,11 @@ pub fn finished(code: Option<&str>, secure_boot_is_on: bool) -> String {
                      /root/secure-boot.txt on the new system.\n";
         }
     }
-    text += &format!("\nRemove the installation medium, and type `reboot`.\n{LINE}\n");
+    // The live system runs from the medium, and cannot restart without it.
+    text += &format!(
+        "\nYour user runs commands as root with `doas`, for example `doas xps upgrade`.\n\n\
+         Type `reboot`, and remove the installation medium when the screen goes dark.\n{LINE}\n"
+    );
     text
 }
 
@@ -80,6 +84,8 @@ mod tests {
         assert!(finished(Some("12345678"), false).contains("Secure Boot is off"));
         assert!(finished(None, true).contains("until you turn it off"));
         assert!(!finished(None, false).contains("Enroll MOK"));
+        let position = |part| text.find(part).unwrap();
+        assert!(position("Type `reboot`") < position("remove the installation medium"));
         // It has to fit on a text console.
         for text in [text, by_hand("XYNC-ESP"), finished(None, true)] {
             assert!(text.lines().all(|line| line.chars().count() <= 80));

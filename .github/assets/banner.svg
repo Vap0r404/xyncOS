@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 320" role="img" aria-labelledby="t">
+  <title id="t">xyncOS: an independent Linux distribution, built from scratch</title>
+  <rect width="1200" height="320" rx="20" fill="#0d1420"/>
+  <g fill="none" stroke-width="30" stroke-linecap="round">
+    <path d="M118 96 L246 224" stroke="#f2f5f9"/>
+    <path d="M246 96 L206 136 M158 184 L118 224" stroke="#3ecf9a"/>
+  </g>
+  <text x="324" y="180" font-family="ui-monospace, 'SF Mono', 'Cascadia Code', Menlo, Consolas, 'DejaVu Sans Mono', monospace" font-size="104" font-weight="700" fill="#f2f5f9">xync<tspan fill="#3ecf9a">OS</tspan></text>
+  <text x="328" y="232" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, 'DejaVu Sans', sans-serif" font-size="28" fill="#a3b1c4">An independent Linux distribution, built from scratch</text>
+</svg>

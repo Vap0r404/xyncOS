@@ -60,6 +60,17 @@ fn dual_boot_changes_one_partition() {
 }
 
 #[test]
+fn checks_the_connection_before_the_questions() {
+    let output = Command::new(env!("CARGO_BIN_EXE_xcellent"))
+        .args(["--dry-run", "--disks", "tests/disks.json"])
+        .stdin(std::process::Stdio::null())
+        .output()
+        .unwrap();
+    let text = String::from_utf8(output.stdout).unwrap();
+    assert!(text.find("+ xps --root /run/xcellent sync").unwrap() < text.find("Welcome").unwrap());
+}
+
+#[test]
 fn refuses_an_unsafe_target() {
     let output = dry_run("mode = \"erase-disk\"\ndisk = \"/dev/sdd\"");
     assert!(!output.status.success() && output.stdout.is_empty());

@@ -1,3 +1,5 @@
 export PATH=/usr/bin
 export PS1='\u@\h:\w\$ '
 umask 022
+# Read by every interactive shell, also by those that are not login shells.
+export ENV=/etc/shrc
