@@ -138,9 +138,11 @@ class Test:
         ):
             vm.expect(question, never="hidden words|error:")
             vm.send(answer)
-        vm.expect("mkfs.btrfs.* /dev/vda4", never="hidden words|error:")
-        vm.expect("type this code:   [0-9]{8}")
-        vm.expect("# ")
+        # One pattern for output that arrives together: a match skips all that is there.
+        vm.expect(
+            "(?s)mkfs.btrfs[^\n]* /dev/vda4.*type this code:   [0-9]{8}.*dry run.*# ",
+            never="hidden words|error:",
+        )
         self.passed("the wizard asks for everything, and hides the passwords")
 
     def add_windows_entry(self, vm):
@@ -163,8 +165,10 @@ class Test:
 
     def approve(self, vm):
         """Follow the steps that xcellent shows."""
-        vm.expect(r'starting Boot\w+ "xyncOS"', never="Windows Boot Manager")
-        vm.expect("Press any key to perform MOK management")
+        vm.expect(
+            r'(?s)starting Boot\w+ "xyncOS".*Press any key to perform MOK management',
+            never="Windows Boot Manager",
+        )
         vm.key("ret")
         for menu, keys in (
             ("Continue boot.*Enroll MOK", ["down", "ret"]),
@@ -184,8 +188,7 @@ class Test:
         vm.send("doas id -u")
         vm.expect("password: ")
         vm.send(USER_PASSWORD)
-        vm.expect(r"\n0\r?\n")
-        vm.expect(r"\$ ")
+        vm.expect(r"\n0\r?\n.*\$ ")
         vm.send("exit")
         vm.login("box", "root", ROOT_PASSWORD)
         self.passed("the accounts work, and the user can become root")
@@ -219,8 +222,7 @@ class Test:
 
     def windows_starts(self, vm):
         vm.send("reboot")
-        vm.expect(r'starting Boot\w+ "xyncOS"')
-        vm.expect("Windows")
+        vm.expect(r'(?s)starting Boot\w+ "xyncOS".*Windows')
         # The menu starts at its first line, and Windows is the last one.
         vm.key("up", "ret")
         vm.expect(r'starting Boot\w+ "Windows Boot Manager"')

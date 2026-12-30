@@ -90,6 +90,9 @@ pub fn install(system: &System, config: &Config, disks: &Disks) -> Result<()> {
     unmounted?;
 
     print!("{}", guide::finished(code.as_deref(), efi::secure_boot_is_on()));
+    if system.dry_run {
+        println!("This was a dry run, so nothing was changed.");
+    }
     Ok(())
 }
 
