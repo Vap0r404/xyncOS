@@ -1,0 +1,3 @@
+# Users of seatd control the screen anyway. Mesa also opens the graphics card by itself if
+# the card has no 3D, like in many virtual machines, and then draws on the CPU.
+SUBSYSTEM=="drm", KERNEL=="card[0-9]*", GROUP="seat"
