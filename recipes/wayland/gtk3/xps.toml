@@ -16,7 +16,7 @@ depends = [
 depends = [
   "at-spi2-core", "cairo", "fontconfig", "fribidi", "gcc", "gdk-pixbuf", "glib", "harfbuzz",
   "libepoxy", "libxkbcommon", "meson", "ninja", "pango", "pkgconf", "wayland",
-  "wayland-protocols",
+  "wayland-protocols", "xorgproto",
 ]
 cflags = "-O3 -march=x86-64-v3 -flto=auto"
 cxxflags = "-O3 -march=x86-64-v3 -flto=auto"

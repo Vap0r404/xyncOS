@@ -9,7 +9,9 @@ sha256 = "88c3a3e0a5300532f3d368d5df64838a87f1fb85273f22d41df0a6b8d0ec59c6"
 depends = ["glibc", "gtk3", "wayland"]
 
 [build]
-depends = ["gcc", "gtk3", "meson", "ninja", "pkgconf", "wayland", "wayland-protocols"]
+depends = [
+  "gcc", "gtk3", "meson", "ninja", "pkgconf", "wayland", "wayland-protocols", "xorgproto",
+]
 cflags = "-O3 -march=x86-64-v3 -flto=auto"
 cxxflags = "-O3 -march=x86-64-v3 -flto=auto"
 steps = [

@@ -11,7 +11,7 @@ depends = ["atkmm", "cairomm", "gcc-libs", "glibc", "glibmm", "gtk3", "pangomm"]
 [build]
 depends = [
   "atkmm", "cairomm", "gcc", "glibmm", "gtk3", "m4", "meson", "ninja", "pangomm", "perl",
-  "pkgconf",
+  "pkgconf", "xorgproto",
 ]
 cflags = "-O3 -march=x86-64-v3 -flto=auto"
 cxxflags = "-O3 -march=x86-64-v3 -flto=auto"

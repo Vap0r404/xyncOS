@@ -13,7 +13,7 @@ depends = [
 [build]
 depends = [
   "basu", "gcc", "inih", "libdrm", "mesa", "meson", "ninja", "pipewire", "pkgconf",
-  "wayland", "wayland-protocols", "xdg-desktop-portal",
+  "wayland", "wayland-protocols", "xdg-desktop-portal", "xorgproto",
 ]
 cflags = "-O3 -march=x86-64-v3 -flto=auto"
 cxxflags = "-O3 -march=x86-64-v3 -flto=auto"
