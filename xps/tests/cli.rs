@@ -209,6 +209,18 @@ fn upgrade_replaces_files_and_keeps_changed_configuration() {
     assert_eq!(fixture.read("etc/changed.xpsnew"), "2");
     assert!(!exists(&fixture.root("usr/old")));
 
+    // Every system has its own accounts, so new ones are added to them.
+    fixture.publish("base", &Spec { files: &[("etc/group", "a:x:1:\n")], ..Default::default() });
+    fixture.xps(&["install", "base"]);
+    fs::write(fixture.root("etc/group"), "a:x:1:me\nme:x:1000:\n").unwrap();
+    let new = [("etc/group", "a:x:1:\nb:x:2:\n")];
+    fixture.publish("base", &Spec { version: "2", files: &new, ..Default::default() });
+    // Version 0.1.0 saved new accounts here.
+    fs::write(fixture.root("etc/group.xpsnew"), "a:x:1:\nc:x:3:\n").unwrap();
+    fixture.xps(&["upgrade"]);
+    assert_eq!(fixture.read("etc/group"), "a:x:1:me\nme:x:1000:\nc:x:3:\nb:x:2:\n");
+    assert!(!exists(&fixture.root("etc/group.xpsnew")));
+
     // An older version in the repository is not a downgrade.
     fixture.publish("app", &Spec { version: "1.9", files: &old, ..Default::default() });
     assert!(fixture.xps(&["upgrade"]).contains("Nothing to do"));

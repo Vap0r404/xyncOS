@@ -133,6 +133,7 @@ class Test:
             ("Your user name:", "ada"),
             ("Password for ada:", "hidden words"),
             ("again:", "hidden words"),
+            (r"Should ada be a superuser\?", "y"),
             ("Password for root", "hidden words"),
             ("again:", "hidden words"),
             (r"it is on\.(?s:.*)use Secure Boot\?", "y"),

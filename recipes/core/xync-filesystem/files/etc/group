@@ -12,4 +12,6 @@ kvm:x:78:
 render:x:79:
 messagebus:x:81:
 dhcpcd:x:82:
+seat:x:84:
+power:x:85:
 nobody:x:65534:

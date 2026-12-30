@@ -2,8 +2,8 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::fs::{self, File, Permissions};
-use std::io::{self, BufReader, Read};
-use std::os::unix::fs::{PermissionsExt, chown, symlink};
+use std::io::{self, BufReader, Read, Write};
+use std::os::unix::fs::{MetadataExt, OpenOptionsExt, PermissionsExt, chown, symlink};
 use std::path::{Component, Path, PathBuf};
 use std::time::{Duration, SystemTime};
 
@@ -15,6 +15,8 @@ use tar::{Archive, Entry, EntryType};
 use crate::root::{Root, is_superuser};
 
 const ARCHITECTURE: &str = "x86_64_v3";
+/// Files with one account in each line.
+const ACCOUNT_FILES: [&str; 3] = ["etc/group", "etc/passwd", "etc/shadow"];
 const MAX_METADATA_SIZE: u64 = 64 << 20;
 
 /// METADATA.toml, as written by scripts/build-recipe.py.
@@ -185,6 +187,71 @@ impl Package {
     }
 }
 
+/// Add the accounts that a changed account file does not have yet. Every installed system
+/// changes these files, and services do not start without their user or group.
+fn add_accounts(host: &Path, new: &str) -> Result<()> {
+    let old = fs::read_to_string(host)?;
+    let (text, conflicts) = merge_accounts(&old, new);
+    for conflict in conflicts {
+        eprintln!("warning: {}: {conflict}", host.display());
+    }
+    if text == old {
+        return Ok(());
+    }
+    let metadata = host.metadata()?;
+    let partial = host.with_file_name(".xps-partial");
+    if partial.symlink_metadata().is_ok() {
+        fs::remove_file(&partial)?;
+    }
+    // Not readable for others at any time, because it can be /etc/shadow.
+    let mut file = File::options().write(true).create_new(true).mode(0o600).open(&partial)?;
+    file.write_all(text.as_bytes())?;
+    if is_superuser() {
+        chown(&partial, Some(metadata.uid()), Some(metadata.gid()))?;
+    }
+    file.set_permissions(metadata.permissions())?;
+    fs::rename(&partial, host)?;
+    Ok(())
+}
+
+/// Add what version 0.1.0 saved in .xpsnew files, because it did not merge accounts.
+pub fn add_saved_accounts(root: &Root) -> Result<()> {
+    for path in ACCOUNT_FILES {
+        let (host, saved) = (root.resolve(path)?, root.resolve(format!("{path}.xpsnew"))?);
+        if host.is_file() && saved.is_file() {
+            add_accounts(&host, &fs::read_to_string(&saved)?)?;
+            fs::remove_file(&saved)?;
+        }
+    }
+    Ok(())
+}
+
+/// Return the merged text, and the accounts that do not fit.
+fn merge_accounts(old: &str, new: &str) -> (String, Vec<String>) {
+    // The third field is the ID in passwd and group. In shadow it is a date.
+    let field = |line: &str, index| line.split(':').nth(index).unwrap_or_default().to_owned();
+    let is_shadow = new.lines().all(|line| line.split(':').count() == 9);
+    let (mut text, mut conflicts) = (old.to_owned(), Vec::new());
+    for line in new.lines() {
+        let name = field(line, 0);
+        if name.is_empty() || old.lines().any(|other| field(other, 0) == name) {
+            continue;
+        }
+        let same_id = |other: &&str| !is_shadow && field(other, 2) == field(line, 2);
+        if let Some(other) = old.lines().find(same_id) {
+            let (id, other) = (field(line, 2), field(other, 0));
+            conflicts.push(format!("cannot add {name}, because {other} has its ID {id}"));
+            continue;
+        }
+        if !text.is_empty() && !text.ends_with('\n') {
+            text.push('\n');
+        }
+        text += line;
+        text.push('\n');
+    }
+    (text, conflicts)
+}
+
 fn extract_entry(
     root: &Root,
     entry: &mut Entry<Reader>,
@@ -209,7 +276,13 @@ fn extract_entry(
     }
 
     let mut host = root.resolve(path)?;
-    if kind != EntryType::Symlink && keep(path)? {
+    let keep = kind != EntryType::Symlink && keep(path)?;
+    if keep && kind == EntryType::Regular && ACCOUNT_FILES.contains(&path) {
+        let mut new = String::new();
+        entry.read_to_string(&mut new)?;
+        return add_accounts(&host, &new);
+    }
+    if keep {
         host = host.with_added_extension("xpsnew");
         eprintln!(
             "warning: /{path} was changed locally, saving the new version as {}",
@@ -248,6 +321,20 @@ fn extract_entry(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn merges_accounts() {
+        let old = "root:x:0:\nwheel:x:10:ada\nada:x:1000:";
+        let new = "root:x:0:\nwheel:x:10:\nseat:x:84:\n";
+        let merged = "root:x:0:\nwheel:x:10:ada\nada:x:1000:\nseat:x:84:\n";
+        assert_eq!(merge_accounts(old, new).0, merged);
+        assert_eq!(merge_accounts(merged, new).0, merged);
+        let (text, conflicts) = merge_accounts("bob:x:84:\n", new);
+        assert!(!text.contains("seat") && conflicts.len() == 1);
+        // The dates in shadow can be the same, and passwords stay.
+        let shadow = merge_accounts("root:hash:0::::::\n", "root:!:0::::::\nx:!:0::::::\n");
+        assert_eq!(shadow.0, "root:hash:0::::::\nx:!:0::::::\n");
+    }
 
     #[test]
     fn checks_names() {

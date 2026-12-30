@@ -8,7 +8,7 @@ use std::time::Duration;
 use anyhow::{Context, Result, ensure};
 use sha_crypt::{Sha512Params, sha512_crypt_b64};
 
-use crate::config::Config;
+use crate::config::{Config, User};
 use crate::disks::{Disks, ESP_SIZE, ESP_TYPE, LINUX_TYPE, Target, partition};
 use crate::efi;
 use crate::guide;
@@ -89,7 +89,7 @@ pub fn install(system: &System, config: &Config, disks: &Disks) -> Result<()> {
     let code = result?;
     unmounted?;
 
-    print!("{}", guide::finished(code.as_deref(), efi::secure_boot_is_on()));
+    print!("{}", guide::finished(code.as_deref(), efi::secure_boot_is_on(), config.user.superuser));
     if system.dry_run {
         println!("This was a dry run, so nothing was changed.");
     }
@@ -323,7 +323,7 @@ fn configure(system: &System, config: &Config, uuid: &str, esp_uuid: &str) -> Re
     system.edit(&target("/etc/passwd"), |text| {
         Ok(format!("{text}{user}:x:1000:1000:{user}:/home/{user}:/usr/bin/sh\n"))
     })?;
-    system.edit(&target("/etc/group"), |text| add_to_groups(text, user))?;
+    system.edit(&target("/etc/group"), |text| add_to_groups(text, &config.user))?;
     system.edit(&target("/etc/shadow"), |text| {
         ensure!(text.contains("root:!:"), "/etc/shadow has no locked root account");
         let text = text.replacen("root:!:", &format!("root:{root_hash}:"), 1);
@@ -358,11 +358,22 @@ fn hash(password: &str) -> Result<String> {
     Ok(format!("$6$rounds={rounds}${salt}${hash}"))
 }
 
-/// Give the user a group, and the right to become root with doas.
-fn add_to_groups(text: &str, user: &str) -> Result<String> {
-    ensure!(text.contains("\nwheel:x:10:\n"), "/etc/group has no empty group wheel");
-    let text = text.replacen("\nwheel:x:10:\n", &format!("\nwheel:x:10:{user}\n"), 1);
-    Ok(format!("{text}{user}:x:1000:\n"))
+/// Give the user a group of their own, and the rights of these groups:
+/// audio for sound, power for restarting, seat for the screen, keyboard and mouse, and wheel
+/// for becoming root with doas.
+fn add_to_groups(text: &str, user: &User) -> Result<String> {
+    let mut text = text.to_owned();
+    let name = &user.name;
+    for group in ["audio", "power", "seat", "wheel"] {
+        if group == "wheel" && !user.superuser {
+            continue;
+        }
+        let line = text.lines().find(|line| line.starts_with(&format!("{group}:x:")));
+        let line = line.with_context(|| format!("/etc/group has no group {group}"))?.to_owned();
+        ensure!(line.ends_with(':'), "the group {group} already has members");
+        text = text.replacen(&format!("\n{line}\n"), &format!("\n{line}{name}\n"), 1);
+    }
+    Ok(format!("{text}{name}:x:1000:\n"))
 }
 
 fn fstab(uuid: &str, esp_uuid: &str) -> String {
@@ -424,9 +435,15 @@ mod tests {
     #[test]
     fn edits_the_shipped_account_files() {
         let group = include_str!("../../recipes/core/xync-filesystem/files/etc/group");
-        let changed = add_to_groups(group, "ada").unwrap();
-        assert!(changed.contains("\nwheel:x:10:ada\n") && changed.ends_with("\nada:x:1000:\n"));
-        assert!(add_to_groups("wheel:x:10:bob\n", "ada").is_err());
+        let mut user = User { name: "ada".into(), password: "x".into(), superuser: true };
+        let changed = add_to_groups(group, &user).unwrap();
+        for line in ["audio:x:29:ada", "power:x:85:ada", "seat:x:84:ada", "wheel:x:10:ada"] {
+            assert!(changed.contains(&format!("\n{line}\n")), "{line}");
+        }
+        assert!(changed.ends_with("\nada:x:1000:\n"));
+        assert!(add_to_groups(&changed, &user).is_err());
+        user.superuser = false;
+        assert!(add_to_groups(group, &user).unwrap().contains("\nwheel:x:10:\n"));
         let shadow = include_str!("../../recipes/core/xync-filesystem/files/etc/shadow");
         assert!(shadow.contains("root:!:"));
         let hosts = include_str!("../../recipes/core/xync-filesystem/files/etc/hosts");

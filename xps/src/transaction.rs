@@ -143,6 +143,7 @@ fn apply(
     let owners = check_conflicts(root, &installed, &packages, options.overwrite)?;
 
     btrfs::snapshot(root)?;
+    package::add_saved_accounts(root)?;
 
     for (package, _) in &packages {
         let info = &package.metadata.package;

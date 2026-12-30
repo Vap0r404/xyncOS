@@ -44,7 +44,7 @@ or off, so have that key ready first.
 }
 
 /// The screen after the installation. `code` is None without Secure Boot.
-pub fn finished(code: Option<&str>, secure_boot_is_on: bool) -> String {
+pub fn finished(code: Option<&str>, secure_boot_is_on: bool, superuser: bool) -> String {
     let mut text = format!("\n{LINE}\nxyncOS is installed.\n\n");
     match code {
         Some(code) => {
@@ -65,10 +65,12 @@ pub fn finished(code: Option<&str>, secure_boot_is_on: bool) -> String {
                      /root/secure-boot.txt on the new system.\n";
         }
     }
+    if superuser {
+        text += "\nTo run a command as root, put `doas` before it: `doas xps upgrade`.\n";
+    }
     // The live system runs from the medium, and cannot restart without it.
     text += &format!(
-        "\nYour user runs commands as root with `doas`, for example `doas xps upgrade`.\n\n\
-         Type `reboot`, and remove the installation medium when the screen goes dark.\n{LINE}\n"
+        "\nType `reboot`, and remove the installation medium when the screen goes dark.\n{LINE}\n"
     );
     text
 }
@@ -79,15 +81,16 @@ mod tests {
 
     #[test]
     fn explains_what_applies() {
-        let text = finished(Some("12345678"), true);
+        let text = finished(Some("12345678"), true, true);
         assert!(text.contains("type this code:   12345678") && !text.contains("is off"));
-        assert!(finished(Some("12345678"), false).contains("Secure Boot is off"));
-        assert!(finished(None, true).contains("until you turn it off"));
-        assert!(!finished(None, false).contains("Enroll MOK"));
+        assert!(finished(Some("12345678"), false, true).contains("Secure Boot is off"));
+        assert!(finished(None, true, true).contains("until you turn it off"));
+        assert!(!finished(None, false, false).contains("Enroll MOK"));
         let position = |part| text.find(part).unwrap();
         assert!(position("Type `reboot`") < position("remove the installation medium"));
+        assert!(text.contains("doas") && !finished(None, true, false).contains("doas"));
         // It has to fit on a text console.
-        for text in [text, by_hand("XYNC-ESP"), finished(None, true)] {
+        for text in [text, by_hand("XYNC-ESP"), finished(None, true, true)] {
             assert!(text.lines().all(|line| line.chars().count() <= 80));
         }
     }

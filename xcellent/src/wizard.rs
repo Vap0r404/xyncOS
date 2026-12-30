@@ -164,6 +164,11 @@ pub fn ask(
         wizard.ask_valid("\nName of this computer [xyncos]:", "xyncos", config::check_hostname)?;
     let name = wizard.ask_valid("Your user name:", "", config::check_user_name)?;
     let password = wizard.password(&format!("Password for {name}:"))?;
+    wizard.say(
+        "\nA superuser can run commands as root with `doas`, for example to install\n\
+         software. Otherwise, only root can. Every user can restart the computer.",
+    )?;
+    let superuser = wizard.yes(&format!("Should {name} be a superuser?"))?;
     let root_password = wizard.password("Password for root, the administrator:")?;
 
     wizard.say(&format!(
@@ -184,7 +189,7 @@ pub fn ask(
         overwrite: mode == Mode::DualBoot,
         hostname,
         root_password,
-        user: User { name, password },
+        user: User { name, password, superuser },
         secure_boot,
         secure_boot_code: None,
         kernel_options: String::new(),
@@ -219,7 +224,7 @@ mod tests {
     fn offers_only_usable_disks() {
         // The first and the third answer are wrong and asked again.
         let (config, output) =
-            answer("x\n1\n9\n2\n\nroot\nada\npw\nother\npw\npw\nrootpw\nrootpw\ny\nERASE\n");
+            answer("x\n1\n9\n2\n\nroot\nada\npw\nother\npw\npw\ny\nrootpw\nrootpw\ny\nERASE\n");
         let config = config.unwrap().unwrap();
         assert_eq!((config.mode, config.disk.as_deref()), (Mode::EraseDisk, Some("/dev/sda")));
         assert_eq!((config.hostname.as_str(), config.user.name.as_str()), ("xyncos", "ada"));
@@ -227,7 +232,7 @@ mod tests {
             (config.user.password.as_str(), config.root_password.as_str()),
             ("pw", "rootpw")
         );
-        assert!(config.secure_boot);
+        assert!(config.secure_boot && config.user.superuser);
         for unusable in ["/dev/sdb", "/dev/sdc", "/dev/sdd", "/dev/sde", "/dev/sr0"] {
             assert!(!output.contains(unusable), "{unusable}");
         }
@@ -235,12 +240,12 @@ mod tests {
 
     #[test]
     fn sets_up_dual_boot() {
-        let (config, output) = answer("2\n1\n1\nbox\nada\npw\npw\npw\npw\nn\nERASE\n");
+        let (config, output) = answer("2\n1\n1\nbox\nada\npw\npw\nn\npw\npw\nn\nERASE\n");
         let config = config.unwrap().unwrap();
         assert_eq!(config.mode, Mode::DualBoot);
         assert_eq!(config.esp.as_deref(), Some("/dev/nvme0n1p1"));
         assert_eq!(config.root.as_deref(), Some("/dev/nvme0n1p5"));
-        assert!(!config.secure_boot);
+        assert!(!config.secure_boot && !config.user.superuser);
         assert!(
             !output.contains("/dev/nvme0n1p2")
                 && !output.contains("/dev/nvme0n1p3")
@@ -250,7 +255,7 @@ mod tests {
 
     #[test]
     fn stops_without_confirmation() {
-        let answers = "1\n2\n\nada\npw\npw\npw\npw\ny\n";
+        let answers = "1\n2\n\nada\npw\npw\ny\npw\npw\ny\n";
         assert!(answer(&format!("{answers}erase\n")).0.unwrap().is_none());
         assert!(answer(answers).0.is_err());
     }
