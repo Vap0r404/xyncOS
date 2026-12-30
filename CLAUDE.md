@@ -163,6 +163,8 @@ target/x86_64-unknown-linux-musl/release/xcellent --dry-run --disks tests/disks.
 - `install.example.toml` shows all fields of the config file. `xcellent` rejects others.
 - Send every change through `System`, so that `--dry-run` stays complete. Check everything
   that can fail before the first change to the disk, including the package repository.
+- Never format a Windows partition that has data, even with `overwrite`. An empty one is
+  fine: Windows gives the partitions that users make for xyncOS the same type.
 - Never format an existing EFI system partition, and change nothing on it outside
   `EFI/xyncOS`. `sign-efi` fills `EFI/BOOT` only if no other system uses it.
 - Mount Btrfs subvolumes with `subvol=`, never `subvolid=`: `xps rollback` needs the names.

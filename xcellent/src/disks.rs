@@ -8,12 +8,13 @@ use crate::system;
 
 pub const ESP_TYPE: &str = "c12a7328-f81f-11d2-ba4b-00a0c93ec93b";
 pub const LINUX_TYPE: &str = "0fc63daf-8483-4772-8e79-3d69d8477de4";
+/// The type of Windows' drives, and of every partition that is made in Windows.
+const BASIC_DATA_TYPE: &str = "ebd0a0a2-b9e5-4433-87c0-68b6b72699c7";
 /// Partitions that Windows needs, even though they can look empty.
-const RESERVED_TYPES: [&str; 6] = [
+const RESERVED_TYPES: [&str; 5] = [
     ESP_TYPE,
     "e3c9e316-0b5c-4db8-817d-f92df00215ae", // Microsoft reserved
     "de94bba4-06d1-4d40-a16a-bfd50179d6ac", // Windows recovery
-    "ebd0a0a2-b9e5-4433-87c0-68b6b72699c7", // Microsoft basic data
     "5808c8aa-7e8f-42e0-85d2-e1e90434cfb3", // logical disk manager metadata
     "af9b60a0-1431-4f62-bc68-3311714a69ad", // logical disk manager data
 ];
@@ -115,6 +116,13 @@ impl Device {
             size(MIN_ROOT_SIZE)
         );
         self.check_unused()?;
+        if let Some(found) = &self.fstype {
+            ensure!(
+                self.parttype.as_deref() != Some(BASIC_DATA_TYPE),
+                "{path} is a Windows partition with {found} on it. To use it, delete it and make \
+                 a new, empty one"
+            );
+        }
         if let Some(found) = &self.fstype
             && !overwrite
         {
@@ -258,7 +266,13 @@ mod tests {
                 root_number: 5,
             }
         );
-        for reserved in [esp, "/dev/nvme0n1p2", "/dev/nvme0n1p3", "/dev/nvme0n1p4"] {
+        // Windows itself, BitLocker or not, is safe even with `overwrite`.
+        for overwrite in [false, true] {
+            assert!(
+                error(dual(esp, "/dev/nvme0n1p3", overwrite)).contains("is a Windows partition")
+            );
+        }
+        for reserved in [esp, "/dev/nvme0n1p2", "/dev/nvme0n1p4"] {
             assert!(
                 error(dual(esp, reserved, true)).contains("another system needs"),
                 "{reserved}"

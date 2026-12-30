@@ -5,12 +5,12 @@
 mode = "erase-disk"
 disk = "/dev/nvme0n1"
 
-# "dual-boot" formats only the partition `root`. `esp` is the EFI system partition that the
-# other system uses. It is not formatted.
+# "dual-boot" formats only the partition `root`, for example an empty one made in Windows.
+# `esp` is the EFI system partition that the other system uses. It is not formatted.
 # mode = "dual-boot"
 # esp = "/dev/nvme0n1p1"
 # root = "/dev/nvme0n1p5"
-# overwrite = true          # allow a `root` partition that has a file system on it
+# overwrite = true          # allow a `root` partition that has a Linux file system on it
 
 hostname = "xyncos"
 root-password = "change this"
