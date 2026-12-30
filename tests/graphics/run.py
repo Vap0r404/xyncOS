@@ -118,7 +118,7 @@ def test_devices(vm):
     check("HDA" in cards and "irtIO" in cards, f"missing sound cards:\n{cards}")
     passed("the graphics and sound drivers are loaded")
     for driver in ("amdgpu", "i915", "xe", "snd-usb-audio"):
-        vm.run(f"modprobe -n {driver} || find /usr/lib/modules -name {driver}.ko | grep .")
+        vm.run(f"modprobe -D {driver} | grep -q {driver}.ko")
     vm.run("ls /usr/lib/firmware/amdgpu/*.zst /usr/lib/firmware/i915/*.zst > /dev/null")
     passed("the drivers and the firmware of AMD and Intel cards are installed")
 
