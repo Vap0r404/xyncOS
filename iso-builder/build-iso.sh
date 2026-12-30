@@ -25,7 +25,10 @@ output=dist
 keys=
 dry_run=false
 
-packages=(xync-filesystem busybox dinit linux-mainline limine sbctl shim xps)
+# xcellent and what it runs, and the network. xps adds what these depend on.
+packages=(xync-filesystem busybox dinit linux-mainline limine sbctl shim xps
+  glibc gcc-libs btrfs-progs util-linux ca-certificates dhcpcd iwd linux-firmware-network
+  wireless-regdb xcellent)
 stub=/usr/lib/systemd/boot/efi/linuxx64.efi.stub
 # The last console is the main one. The serial console is for the boot test.
 cmdline="console=ttyS0,115200 console=tty0 lockdown=integrity"
@@ -113,7 +116,10 @@ run rm "$rootfs/etc/xps/xps.conf"
 
 # Live image only: root logs in without a password, also on the serial console.
 run sed -i 's/^root:!:/root::/' "$rootfs/etc/shadow"
-run ln -s ../getty-ttyS0 "$rootfs/etc/dinit.d/boot.d/getty-ttyS0"
+for service in getty-ttyS0 dhcpcd iwd; do
+  run ln -s "../$service" "$rootfs/etc/dinit.d/boot.d/$service"
+done
+run install -m644 "$here/motd" "$rootfs/etc/motd"
 
 if $dry_run; then
   kernel="$rootfs/usr/lib/modules/VERSION/vmlinuz"
