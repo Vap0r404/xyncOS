@@ -144,8 +144,9 @@ def test_session(vm, logs):
     text = CONFIG.read_text(encoding="utf-8")
     vm.run(f"cat > /tmp/sway.conf << 'END'\n{text}END\ntrue")
     vm.run("chown tester /tmp/sway.conf; mkdir -p /home/tester; chown 1000:1000 /home/tester")
-    # With vectors of 256 bits, Mesa draws wrong pictures on the CPU that QEMU 8.2 emulates.
-    # The same calls give the right picture on a real CPU.
+    # Mesa draws wrong pictures on the CPU that QEMU 8.2 emulates, mostly with vectors of 256
+    # bits. With 128 bits, small patches can still be missing, so the checks below allow for
+    # that. The same packages draw everything right on a real CPU.
     vm.run(
         "su tester -c 'cd; export LP_NATIVE_VECTOR_WIDTH=128; xync-session sway -d -c /tmp/sway.conf > /tmp/sway.log 2>&1' &"
         " echo started"
