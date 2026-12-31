@@ -1,7 +1,7 @@
 [package]
 name = "scenefx"
 version = "0.5"
-release = 1
+release = 2
 description = "Library for blur, shadows and rounded corners in wlroots compositors"
 license = "MIT"
 source = "https://github.com/wlrfx/scenefx/archive/refs/tags/0.5.tar.gz"
@@ -16,6 +16,14 @@ depends = [
 cflags = "-O3 -march=x86-64-v3 -flto=auto"
 cxxflags = "-O3 -march=x86-64-v3 -flto=auto"
 steps = [
+  '''
+  # The CPU still draws when glFlush returns, and nothing else waits for it. Parts of the picture
+  # would be missing on the screen.
+  grep -qP '^\t\tglFlush\(\);$' render/fx_renderer/fx_pass.c
+  sed -i 's/^\t\tglFlush();$/\t\tif (strstr((const char *)glGetString(GL_RENDERER), "llvmpipe") != NULL) {\n\t\t\tglFinish();\n\t\t} else {\n\t\t\tglFlush();\n\t\t}/' \
+    render/fx_renderer/fx_pass.c
+  sed -i '1i #include <string.h>' render/fx_renderer/fx_pass.c
+  ''',
   '''
   meson setup build --prefix=/usr --libdir=lib --sbindir=bin --libexecdir=lib \
     --sysconfdir=/etc --localstatedir=/var --buildtype=plain --wrap-mode=nodownload \

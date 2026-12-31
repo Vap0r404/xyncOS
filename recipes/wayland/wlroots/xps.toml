@@ -1,7 +1,7 @@
 [package]
 name = "wlroots"
 version = "0.20.3"
-release = 1
+release = 2
 description = "Library to write Wayland compositors"
 license = "MIT"
 source = "https://gitlab.freedesktop.org/wlroots/wlroots/-/releases/0.20.3/downloads/wlroots-0.20.3.tar.gz"
@@ -23,6 +23,14 @@ steps = [
   '''
   # Not the path in the build directory.
   sed -i "s/xwayland.get_variable('xwayland')/'\/usr\/bin\/Xwayland'/" xwayland/meson.build
+  ''',
+  '''
+  # The CPU still draws when glFlush returns, and nothing else waits for it. Parts of the picture
+  # would be missing on the screen.
+  grep -qP '^\t\tglFlush\(\);$' render/gles2/pass.c
+  sed -i 's/^\t\tglFlush();$/\t\tif (strstr((const char *)glGetString(GL_RENDERER), "llvmpipe") != NULL) {\n\t\t\tglFinish();\n\t\t} else {\n\t\t\tglFlush();\n\t\t}/' \
+    render/gles2/pass.c
+  sed -i '1i #include <string.h>' render/gles2/pass.c
   ''',
   '''
   meson setup build --prefix=/usr --libdir=lib --sbindir=bin --libexecdir=lib \
