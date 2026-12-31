@@ -25,6 +25,8 @@ steps = [
   ''',
   'make -j"$(nproc)"',
   'make install DESTDIR="$PKGDIR"',
+  # Some programs ignore --sbindir.
+  'mv "$PKGDIR"/usr/sbin/* "$PKGDIR/usr/bin/" && rmdir "$PKGDIR/usr/sbin"',
   'rm -f "$PKGDIR"/usr/lib/*.la',
   'rm -rf "$PKGDIR/usr/share/doc"',
   # Systems that had BusyBox's getty start it under this name until their next restart.

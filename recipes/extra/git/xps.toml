@@ -9,7 +9,7 @@ sha256 = "e47d8a27b093a7f1c3bb7dd0b11af9a9f187b14b62349033f45e7e3c7ad15725"
 depends = ["curl", "expat", "glibc", "less", "openssh", "openssl", "pcre2", "zlib"]
 
 [build]
-depends = ["curl", "expat", "gcc", "make", "openssl", "pcre2", "zlib"]
+depends = ["asciidoctor", "curl", "expat", "gcc", "make", "openssl", "pcre2", "zlib"]
 cflags = "-O3 -march=x86-64-v3 -flto=auto"
 steps = [
   # Without Perl and Python, which are not packaged. `git add -p` does not need them anymore.
@@ -22,6 +22,9 @@ steps = [
   'make -j"$(nproc)"',
   'make install DESTDIR="$PKGDIR"',
   'install -Dm644 contrib/completion/git-completion.bash "$PKGDIR/usr/share/bash-completion/completions/git"',
+  'make -j"$(nproc)" install-man DESTDIR="$PKGDIR" USE_ASCIIDOCTOR=1 USE_ASCIIDOCTOR_MANPAGE=1',
+  # Perl is not packaged.
+  'rm "$PKGDIR/usr/bin/git-cvsserver"',
   'rm -rf "$PKGDIR"/usr/share/{doc,info}',
   'grep -rlZP "\A\x7fELF" "$PKGDIR/usr" | xargs -0 strip --strip-unneeded',
   'install -Dm644 COPYING "$PKGDIR/usr/share/licenses/git/COPYING"',

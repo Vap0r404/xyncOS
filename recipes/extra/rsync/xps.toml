@@ -15,7 +15,7 @@ steps = [
   '''
   ./configure --prefix=/usr --libdir=/usr/lib --bindir=/usr/bin --sbindir=/usr/bin \
     --sysconfdir=/etc --with-included-popt=no --with-included-zlib=no --disable-xxhash \
-    --disable-lz4 --disable-acl-support --disable-xattr-support --disable-md2man
+    --disable-lz4 --disable-idn --disable-acl-support --disable-xattr-support --disable-md2man
   ''',
   'make -j"$(nproc)"',
   'make install DESTDIR="$PKGDIR"',

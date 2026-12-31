@@ -207,7 +207,6 @@ rdate
 rdev
 readahead
 readlink
-readprofile
 realpath
 reformime
 remove-shell
@@ -219,7 +218,6 @@ rmmod
 route
 rpm
 rpm2cpio
-rtcwake
 run-init
 run-parts
 runlevel
