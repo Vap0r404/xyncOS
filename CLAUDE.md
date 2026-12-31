@@ -10,7 +10,8 @@ Look at the tree before relying on a tool.
 | --- | --- | --- |
 | `xps/` | the `xps` package manager, in Rust | working |
 | `xcellent/` | `xcellent`, the installer, in Rust | working |
-| `recipes/<category>/<name>/xps.toml` | package recipes (`core`, `desktop`, `wayland`) | `core` has the base system, `wayland` the graphics, sound and desktops, `desktop` is empty |
+| `recipes/<category>/<name>/xps.toml` | package recipes (`core`, `desktop`, `extra`, `wayland`) | `core` has the base system, `extra` the everyday tools, the firewall and encryption, `wayland` the graphics, sound and desktops, `desktop` is empty |
+| `scripts/build-dependencies.txt` | the Ubuntu packages that building all recipes needs | working |
 | `scripts/build-recipe.py` | builds an `.xps` package from a recipe | working |
 | `scripts/build-packages.py` | builds packages that depend on each other, in order | working |
 | `scripts/check-packages.py` | checks that packages declare the libraries they need | working |
@@ -28,8 +29,8 @@ Look at the tree before relying on a tool.
   unknown fields. The xps commands are what `xps --help` lists. Never invent a
   command, flag or recipe field, or report one as run. If a task depends on an
   undefined part, ask, or propose a definition in the PR description.
-- `recipes/core/xync-boot` has the `rebuild-uki` and `sign-efi` hooks. xps skips
-  other hooks with a warning.
+- `recipes/core/xync-boot` has the `rebuild-uki` and `sign-efi` hooks, and `glibc` the hook
+  `locale-gen`. xps skips other hooks with a warning.
 - Boot services are in `recipes/core/xync-filesystem/files/etc/dinit.d/`. A
   package's own services go to `/etc/dinit.d/` from its recipe. Users enable a
   service with a link in `/etc/dinit.d/boot.d/`.
@@ -46,8 +47,8 @@ for it. The order of the steps:
 
 | Step | What |
 | --- | --- |
-| 10 | signed package index, and automatic deletion of old snapshots |
-| 11 | terminal system: the full GNU tools, manual pages, time zones, keyboard layouts, and the tools to build software, like `base-devel` of Arch |
+| 10 | done: signed package index, and automatic deletion of old snapshots |
+| 11 | terminal system. Part A, done: the full GNU tools, manual pages, everyday tools, time zones, languages, keyboard layouts, firewall and encryption. Part B: the tools to build software, like `base-devel` of Arch |
 | 12 | one `xps` for every source of software |
 | 13 and later | our own graphical environment, everywhere |
 
@@ -84,10 +85,6 @@ Software is planned to come in four layers:
 3. **Single-user Nix, Homebrew or `mise`:** the large number of command line and developer
    tools. They need our `glibc`.
 4. **Distrobox with Podman:** containers for packages of the Arch AUR, Fedora and Debian.
-
-BusyBox stays on the live ISO. Installed systems will move to the full GNU tools
-(`coreutils`, `bash`, `grep`, `sed` and so on) in the step for the terminal system. Until a
-task asks for it, keep BusyBox on both.
 
 A GitHub release holds at most 2,000 files. Once there are more than about 500 native
 packages, split the repository into one release per category: `core-rolling`,
@@ -155,8 +152,15 @@ shellcheck -x path/to/script.sh  # add -s bash if the file has no shebang
 - A package must not contain the path of that directory. The build fails if one does: set
   the path with an option of the package, as `libxkbcommon` does.
 - glibc does not support `-O3` or LTO. Do not use them for it or for `gcc-libs`.
-- BusyBox and `util-linux` must not install programs with the same name. Turn the one in
-  BusyBox off in `recipes/core/busybox/config` if the full version is needed.
+- `busybox` installs only `/usr/bin/busybox`, for rescue. Installed systems get the full tools
+  through `xync-base`, on which `xync-boot` depends. The live ISO has `busybox-applets`: links to
+  BusyBox for everything in its file `applets`. That and `xync-base` cannot be installed
+  together. Take a name out of `applets` if `util-linux`, `kbd` or `ncurses` installs it.
+- Scripts of the packages in `recipes/core/` run with both sets of tools. Use only options that
+  BusyBox and GNU have, or call `busybox NAME`.
+- `xync-cli-tools` has the everyday tools. `xcellent` installs it by default.
+- Keep manual pages: `build-recipe.py` compresses those in `/usr/share/man`.
+- Only `passwd` of `shadow` is set-user-ID. `doas` replaces `su` and `sudo` for users.
 - Settings of interactive shells go to `/etc/profile.d/NAME.sh`, which `/etc/shrc` and
   `/etc/zsh/zshrc` read. Write them for `sh`.
 - zsh is the shell of every user, with its settings in `recipes/core/zsh/files/etc/zsh/`. The
@@ -185,7 +189,7 @@ scripts/check-packages.py DIR
 
 - `.github/workflows/build-packages.yml` builds changed recipes on PRs, and on
   `main` publishes them to the `x86_64_v3-rolling` release. New build
-  dependencies must be added to `BUILD_DEPENDENCIES` there. To run it on a branch, start it
+  dependencies must be added to `scripts/build-dependencies.txt`. To run it on a branch, start it
   with the recipe `changed`: only runs on `main` publish.
 
 ## xps package manager
@@ -247,6 +251,10 @@ target/x86_64-unknown-linux-musl/release/xcellent --dry-run --disks tests/disks.
 - Never format an existing EFI system partition, and change nothing on it outside
   `EFI/xyncOS`. `sign-efi` fills `EFI/BOOT` only if no other system uses it.
 - Mount Btrfs subvolumes with `subvol=`, never `subvolid=`: `xps rollback` needs the names.
+- With `encryption-passphrase`, the root partition is LUKS2 and opened as `/dev/mapper/xyncos`.
+  `rebuild-uki` copies `cryptsetup`, its libraries, the line of `/etc/crypttab` and the keyboard
+  layout into the initramfs. Never put a passphrase or a key there: the boot files are readable.
+- New fields of the config file need a default, so that older files keep working.
 - `desktop` in the config file is `hyprland`, `niri`, `swayfx` or `none`. It installs the package
   `xync-desktop-NAME` and copies `/etc/skel/.config` to the user's home directory.
 - It edits files that `xync-filesystem` ships. Its tests read those files, so run them after
@@ -412,7 +420,11 @@ tests/secure-boot/run.py DISK
 - xps trusts the certificates in `ca-certificates` and a list that is built into it. The
   built-in list keeps it working on a root without `ca-certificates`.
 - `dhcpcd` and `iwd` are not started by default. The live ISO and `xcellent` link them
-  into `/etc/dinit.d/boot.d/`.
+  into `/etc/dinit.d/boot.d/`. `xcellent` does the same with `chronyd`, `metalog`, `nftables` and
+  `zram-swap`, but nothing enables `sshd`.
+- `/etc/nftables.conf` refuses all incoming connections. Exceptions are files in
+  `/etc/nftables.d/`, which packages must not install. Ready ones go to
+  `/etc/nftables.available/`, for the user to link.
 - Network drivers that load firmware must be modules. Their firmware is in
   `linux-firmware-network`: a new driver needs its files added there.
 - To update `ca-certificates`, use the `certdata.txt` of a Firefox release by commit ID,
