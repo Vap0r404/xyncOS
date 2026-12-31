@@ -1,7 +1,7 @@
 [package]
 name = "hyprland"
 version = "0.57.2"
-release = 1
+release = 2
 description = "Tiling Wayland compositor with animations"
 license = "BSD-3-Clause"
 source = "https://github.com/hyprwm/Hyprland/releases/download/v0.57.2/source-v0.57.2.tar.gz"
@@ -35,6 +35,11 @@ steps = [
   # Nor std::string::subview.
   grep -q 'request\.subview(i, 2)' src/ipc/s1/S1.cpp
   sed -i 's/request\.subview(i, 2)/std::string_view{request}.substr(i, 2)/' src/ipc/s1/S1.cpp
+  # Many VMs do not tell the size of their screen. Do not double the scale then.
+  grep -q '^    if (!m_output)$' src/output/Monitor.cpp
+  sed -i '/^float CMonitor::getDefaultScale() {$/,/^}$/s/^    if (!m_output)$/    if (!m_output || m_output->physicalSize.x <= 0 || m_output->physicalSize.y <= 0)/' \
+    src/output/Monitor.cpp
+  grep -q 'physicalSize.x <= 0' src/output/Monitor.cpp
   ''',
   '''
   cmake -B build -G Ninja -DCMAKE_INSTALL_PREFIX=/usr -DCMAKE_INSTALL_LIBDIR=lib \

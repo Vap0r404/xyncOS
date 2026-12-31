@@ -10,17 +10,23 @@ from vm import Failure, check_libraries  # noqa: E402
 
 RUNTIME = "/run/user/1000"
 # A graphics card without 3D, so Mesa draws on the CPU, and a sound card.
-DEVICES = ["-vga", "none", "-device", "virtio-gpu-pci", "-device", "virtio-keyboard-pci"]
-DEVICES += ["-audiodev", "none,id=audio", "-device", "virtio-sound-pci,audiodev=audio"]
+OTHERS = ["-device", "virtio-keyboard-pci"]
+OTHERS += ["-audiodev", "none,id=audio", "-device", "virtio-sound-pci,audiodev=audio"]
+# Like in many VMs, the screen does not tell its size.
+DEVICES = ["-vga", "none", "-device", "virtio-gpu-pci,edid=off", *OTHERS]
+# A graphics card that can only show pictures, like the one of Hyper-V.
+SIMPLE_DEVICES = ["-vga", "std", *OTHERS]
 # The argument of xync-session, what it starts, and a command that checks the settings.
 DESKTOPS = {
     "hyprland": (
+        "hyprland",
         "Hyprland",
-        "Hyprland",
-        "hyprctl -i 0 version | grep -q ^Hyprland && ! hyprctl -i 0 configerrors | grep .",
+        "hyprctl -i 0 version | grep -q ^Hyprland && ! hyprctl -i 0 configerrors | grep ."
+        " && hyprctl -i 0 monitors | grep -q \"scale: 1$\"",
     ),
     "niri": ("niri", "niri", "niri validate"),
-    "swayfx": ("sway", "sway", "sway --validate"),
+    # It checks its renderer too, and does not have the environment of xync-session here.
+    "swayfx": ("sway", "sway", "WLR_RENDERER_ALLOW_SOFTWARE=1 sway --validate"),
 }
 
 
@@ -100,6 +106,8 @@ def icons(test, vm):
 
 def session(test, vm, name, logs):
     argument, program, validate = DESKTOPS[name]
+    logs.mkdir(exist_ok=True)
+    vm.run(f"rm -f /tmp/{name}")
     # See tests/graphics/run.py for the variable.
     vm.run(
         "su - ada -c 'export LP_NATIVE_VECTOR_WIDTH=128;"
