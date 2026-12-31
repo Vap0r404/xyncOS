@@ -85,10 +85,10 @@ class Test:
     def passed(self, message):
         print(f"PASS: {self.name}: {message}", flush=True)
 
-    def machine(self, part, drives):
+    def machine(self, part, drives, devices=desktop.DEVICES):
         memory = 2048
         if self.name == "desktop":
-            drives, memory = [*drives, *desktop.DEVICES], 4096
+            drives, memory = [*drives, *devices], 4096
         return Machine(
             f"{self.name}-{part}", drives, self.variables, self.logs, network=True, memory=memory
         )
@@ -329,11 +329,19 @@ class Test:
             self.passed("the key was approved with the code")
             if self.name == "desktop":
                 self.desktops(vm)
-                return
-            self.installed(vm)
-            self.rollback(vm)
-            if dual:
-                self.windows_starts(vm)
+                vm.send("poweroff")
+                vm.qemu.wait(120)
+            else:
+                self.installed(vm)
+                self.rollback(vm)
+                if dual:
+                    self.windows_starts(vm)
+        if self.name == "desktop":
+            with self.machine("simple", options, desktop.SIMPLE_DEVICES) as vm:
+                vm.login("box", "root", ROOT_PASSWORD)
+                # Sway needs to be told to draw on the CPU here.
+                desktop.session(self, vm, "swayfx", self.logs / "simple")
+                self.passed("SwayFX works on a graphics card that can only show pictures too")
 
 
 def prepare(repository, iso, work):

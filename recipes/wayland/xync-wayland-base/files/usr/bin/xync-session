@@ -10,6 +10,16 @@ if [ $# -eq 0 ]; then
   exit 2
 fi
 
+# Take these names in any case, and SwayFX under its own name.
+case $(printf %s "$1" | tr '[:upper:]' '[:lower:]') in
+  hyprland) compositor=Hyprland ;;
+  niri) compositor=niri ;;
+  sway | swayfx) compositor=sway ;;
+  *) compositor=$1 ;;
+esac
+shift
+set -- "$compositor" "$@"
+
 if [ -z "${XDG_RUNTIME_DIR:-}" ]; then
   XDG_RUNTIME_DIR=/run/user/$(id -u)
   mkdir -m 0700 "$XDG_RUNTIME_DIR" 2> /dev/null || true
@@ -31,6 +41,8 @@ export XDG_SESSION_TYPE=wayland
 # Terminals need UTF-8. This is the only locale that glibc brings along.
 export LANG="${LANG:-C.UTF-8}"
 export XDG_CURRENT_DESKTOP="${XDG_CURRENT_DESKTOP:-${1##*/}}"
+# Sway refuses to draw on the CPU otherwise, which is the only way in many VMs.
+export WLR_RENDERER_ALLOW_SOFTWARE="${WLR_RENDERER_ALLOW_SOFTWARE:-1}"
 
 # Give users who had an account before the desktop was installed its settings too. Files that
 # they already have stay as they are.
