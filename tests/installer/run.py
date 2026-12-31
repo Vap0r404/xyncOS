@@ -322,7 +322,8 @@ class Test:
         homes = vm.run("userdel -r eve && ls /home").splitlines()
         check(homes[-1] == "ada", f"userdel does not work: {homes}")
         for page in ("ls", "bash", "dinit", "git", "5 passwd", "2 open"):
-            text = vm.run(f"MANPAGER=cat MANWIDTH=80 LC_ALL=C man {page} | col -bx | head -n 12")
+            # Bold text as overstriking, which `col` removes, instead of escape codes.
+            text = vm.run(f"GROFF_NO_SGR=1 MANWIDTH=80 LC_ALL=C man {page} | col -bx | head -n 12")
             check(re.search("(?m)^NAME", text), f"no manual for {page}: {text}")
         vm.run("mandb --quiet && whatis ls | grep -q 'list directory contents'", 180)
         # Not while an account uses it.
