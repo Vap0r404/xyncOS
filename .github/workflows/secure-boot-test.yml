@@ -5,6 +5,7 @@ on:
     paths:
       - "recipes/core/**"
       - scripts/build-recipe.py
+      - scripts/published_index.py
       - "tests/**"
       - .github/workflows/secure-boot-test.yml
   workflow_dispatch:
@@ -42,10 +43,17 @@ jobs:
           sudo apt-get install -y --no-install-recommends \
             bc bison build-essential dosfstools dwarves e2fsprogs fakeroot fdisk \
             flex gcc-mingw-w64-x86-64 kmod libarchive-tools libcap-dev libelf-dev \
-            libssl-dev m4 mtools nasm openssl ovmf qemu-system-x86 sbsigntool zstd
+            libssl-dev m4 mtools musl-tools nasm openssl ovmf qemu-system-x86 sbsigntool zstd
+          rustup target add x86_64-unknown-linux-musl
 
       - name: Test the EFI stub with broken images
         run: tests/xync-stub/run.sh
+
+      - name: Compile xps
+        working-directory: xps
+        env:
+          RUSTFLAGS: -C target-cpu=x86-64-v3
+        run: cargo build --release --locked --target x86_64-unknown-linux-musl
 
       - name: Get or build the packages
         env:

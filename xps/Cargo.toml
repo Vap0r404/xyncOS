@@ -1,6 +1,6 @@
 [package]
 name = "xps"
-version = "0.2.0"
+version = "0.3.0"
 edition = "2024"
 rust-version = "1.91"
 description = "The xync packaging system"
@@ -11,6 +11,8 @@ publish = false
 [dependencies]
 anyhow = "1"
 clap = { version = "4", features = ["derive"] }
+ed25519-dalek = { version = "3.0.0", default-features = false, features = ["zeroize"] }
+getrandom = "0.4.4"
 # Trust the bundled roots as well as the system store, so that xps works on a
 # root without CA certificates and behind a proxy with its own CA.
 reqwest = { version = "0.12", default-features = false, features = [

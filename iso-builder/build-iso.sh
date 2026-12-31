@@ -3,7 +3,8 @@
 #
 # Usage: build-iso.sh [options]
 #   --repository URL  package repository (default: the rolling release)
-#   --xps FILE        xps binary to install with (default: from the repository)
+#   --xps FILE        xps binary to install with (default: the one compiled in xps/)
+#   --trust FILE      public key that also may sign the repository, only for the build
 #   --rootfs DIR      staging directory, must not exist (default: /tmp/xync-rootfs)
 #   --output DIR      where to put the ISO (default: dist)
 #   --keys DIR        sign with PK, KEK and db from here (.key and .crt, PEM)
@@ -19,7 +20,8 @@ set -euo pipefail
 
 here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 repository=https://github.com/Vap0r404/xyncOS/releases/download/x86_64_v3-rolling
-xps=
+xps="$here/../xps/target/x86_64-unknown-linux-musl/release/xps"
+trust=
 rootfs=/tmp/xync-rootfs
 output=dist
 keys=
@@ -28,7 +30,7 @@ dry_run=false
 # xcellent and what it runs, and the network. xps adds what these depend on.
 packages=(xync-filesystem busybox dinit linux-mainline limine sbctl shim xps
   glibc gcc-libs btrfs-progs util-linux ca-certificates dhcpcd iwd linux-firmware-network
-  wireless-regdb xcellent)
+  wireless-regdb xcellent zsh)
 stub=/usr/lib/systemd/boot/efi/linuxx64.efi.stub
 # The last console is the main one. The serial console is for the boot test.
 cmdline="console=ttyS0,115200 console=tty0 lockdown=integrity"
@@ -41,7 +43,7 @@ die() {
 while [ $# -gt 0 ]; do
   case $1 in
     --dry-run) dry_run=true ;;
-    --repository | --xps | --rootfs | --output | --keys)
+    --repository | --xps | --trust | --rootfs | --output | --keys)
       [ $# -ge 2 ] || die "$1 needs a value"
       declare "${1#--}=$2"
       shift
@@ -67,14 +69,15 @@ step() {
 # --- Check the inputs -------------------------------------------------------
 
 missing=()
-for tool in b2sum cpio curl mcopy mformat mksquashfs mmd openssl sbsiglist sbsign \
+for tool in b2sum cpio mcopy mformat mksquashfs mmd openssl sbsiglist sbsign \
   sbvarsign sbverify sha256sum ukify xorriso zstd; do
   command -v "$tool" > /dev/null || missing+=("$tool")
 done
 [ "${#missing[@]}" -eq 0 ] || die "missing tools: ${missing[*]}"
 [ -f "$stub" ] || die "missing the UKI stub $stub"
 [[ $repository =~ ^(https|file)://[^\"\\]+$ ]] || die "not an https:// or file:// URL: $repository"
-[ -z "$xps" ] || [ -x "$xps" ] || die "not executable: $xps"
+$dry_run || [ -x "$xps" ] || die "not executable, compile it first: $xps"
+[ -z "$trust" ] || [ -r "$trust" ] || die "cannot read $trust"
 if [ -n "$keys" ]; then
   for name in PK KEK db; do
     for file in "$keys/$name.key" "$keys/$name.crt"; do
@@ -98,11 +101,6 @@ trap cleanup EXIT
 # --- Root filesystem --------------------------------------------------------
 
 step "Installing packages into $rootfs"
-if [ -z "$xps" ]; then
-  xps="$work/xps"
-  run curl -fsSL -o "$xps" "$repository/xps"
-  run chmod +x "$xps"
-fi
 # Not `mkdir -p`: never take over a directory that someone else made.
 run mkdir -m 0755 "$rootfs"
 if ! $dry_run; then made_rootfs=true; fi
@@ -110,12 +108,14 @@ if ! $dry_run; then made_rootfs=true; fi
 # Point xps at the repository through the image's configuration, for the build only.
 printf 'repository = "%s"\n' "$repository" > "$work/xps.conf"
 run install -Dm644 "$work/xps.conf" "$rootfs/etc/xps/xps.conf"
+[ -z "$trust" ] || run install -Dm644 "$trust" "$rootfs/etc/xps/keys/build.pub"
 run "$xps" --root "$rootfs" sync
 run "$xps" --root "$rootfs" install "${packages[@]}"
-run rm "$rootfs/etc/xps/xps.conf"
+run rm -f "$rootfs/etc/xps/xps.conf" "$rootfs/etc/xps/keys/build.pub"
 
 # Live image only: root logs in without a password, also on the serial console.
 run sed -i 's/^root:!:/root::/' "$rootfs/etc/shadow"
+run sed -i '/^root:/s|:/usr/bin/sh$|:/usr/bin/zsh|' "$rootfs/etc/passwd"
 for service in getty-ttyS0 dhcpcd iwd; do
   run ln -s "../$service" "$rootfs/etc/dinit.d/boot.d/$service"
 done

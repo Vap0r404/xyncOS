@@ -108,9 +108,17 @@ xps search wi-fi        # find one
 xps install iwd         # take a snapshot, then install
 xps upgrade             # take a snapshot, then update everything
 xps rollback            # list the snapshots, or go back to one
+xps prune --dry-run     # see which old snapshots would be deleted
 ```
 
-Every download is checked against its SHA-256 checksum. To run commands as root, use `doas`.
+The list of packages is signed, and `xps` refuses one that somebody else changed. Every
+download is checked against the SHA-256 checksum in that list. `xps` keeps the newest 10
+snapshots, which you can change in `/etc/xps/xps.conf`: `/usr/share/xps/xps.conf` shows all
+settings.
+
+The shell is `zsh`, with suggestions, colours and completion. Your own settings go to `~/.zshrc`.
+
+To run commands as root, use `doas`.
 It remembers your password for 5 minutes in the same shell, until you log out or run `doas -L`.
 
 ## How it boots

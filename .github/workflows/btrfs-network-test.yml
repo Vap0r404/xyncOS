@@ -5,7 +5,9 @@ on:
     paths:
       - "recipes/core/**"
       - scripts/build-recipe.py
+      - scripts/published_index.py
       - "tests/**"
+      - "xps/**"
       - .github/workflows/btrfs-network-test.yml
   workflow_dispatch:
   workflow_run:
@@ -44,8 +46,15 @@ jobs:
             libelf-dev dwarves kmod libcap-dev m4 nasm gawk texinfo pkg-config \
             gcc-mingw-w64-x86-64 libarchive-tools libblkid-dev libexpat1-dev \
             liblzo2-dev libncurses-dev libreadline-dev libzstd-dev uuid-dev \
-            zlib1g-dev dosfstools e2fsprogs fakeroot fdisk mtools ovmf \
-            qemu-system-x86
+            zlib1g-dev dosfstools e2fsprogs fakeroot fdisk mtools musl-tools \
+            ovmf qemu-system-x86
+          rustup target add x86_64-unknown-linux-musl
+
+      - name: Compile xps
+        working-directory: xps
+        env:
+          RUSTFLAGS: -C target-cpu=x86-64-v3
+        run: cargo build --release --locked --target x86_64-unknown-linux-musl
 
       - name: Get or build the packages
         env:

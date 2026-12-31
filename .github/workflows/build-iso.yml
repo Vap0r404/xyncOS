@@ -35,7 +35,14 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends \
             cpio mtools openssl ovmf python3-virt-firmware qemu-system-x86 \
-            sbsigntool squashfs-tools systemd-boot-efi systemd-ukify xorriso zstd
+            musl-tools sbsigntool squashfs-tools systemd-boot-efi systemd-ukify xorriso zstd
+          rustup target add x86_64-unknown-linux-musl
+
+      - name: Compile xps
+        working-directory: xps
+        env:
+          RUSTFLAGS: -C target-cpu=x86-64-v3
+        run: cargo build --release --locked --target x86_64-unknown-linux-musl
 
       - name: Build ISO
         run: iso-builder/build-iso.sh

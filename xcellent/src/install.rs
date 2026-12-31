@@ -1,5 +1,6 @@
 //! The installation itself. Everything that can fail without changes is checked first.
 
+use std::ffi::OsString;
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::thread::sleep;
@@ -17,6 +18,11 @@ use crate::system::{System, output};
 
 const ROOT: &str = "/mnt";
 const TRIAL: &str = "/run/xcellent";
+/// Public keys that may sign the package repository.
+const KEYS: &str = "/etc/xps/keys";
+/// The key in the package of xps. All others are for the installation only.
+const OWN_KEY: &str = "xyncos-rolling.pub";
+const SHELL: &str = "/usr/bin/zsh";
 const ESP_LABEL: &str = "XYNC-ESP";
 /// Room for three kernel images, during an update, and the boot loader.
 const MIN_ESP_FREE: u64 = 64 << 20;
@@ -26,7 +32,7 @@ const SUBVOLUMES: [(&str, &str); 3] =
     [("@", ""), ("@home", "/home"), ("@snapshots", "/.snapshots")];
 const SERVICES: [&str; 2] = ["dhcpcd", "iwd"];
 /// xps adds what these depend on.
-const PACKAGES: [&str; 20] = [
+const PACKAGES: [&str; 21] = [
     "xync-filesystem",
     "glibc",
     "gcc-libs",
@@ -47,6 +53,7 @@ const PACKAGES: [&str; 20] = [
     "linux-firmware-network",
     "wireless-regdb",
     "opendoas",
+    "zsh",
 ];
 
 /// Everything to install.
@@ -124,7 +131,41 @@ pub fn check_repository(system: &System, repository: Option<&str>, desktop: Desk
 fn use_repository(system: &System, repository: Option<&str>, root: &Path) -> Result<()> {
     let Some(repository) = repository else { return Ok(()) };
     let text = format!("repository = \"{repository}\"\n");
-    system.write(&root.join("etc/xps/xps.conf"), &text, 0o644)
+    system.write(&root.join("etc/xps/xps.conf"), &text, 0o644)?;
+    // Trust the same keys as the live system.
+    let directory = root.join(KEYS.trim_start_matches('/'));
+    system.create_dir(&directory, 0o755, 0)?;
+    for name in extra_keys(system)? {
+        let source = Path::new(KEYS).join(&name);
+        let text = fs::read_to_string(&source)
+            .with_context(|| format!("cannot read {}", source.display()))?;
+        system.write(&directory.join(name), &text, 0o644)?;
+    }
+    Ok(())
+}
+
+/// Undo `use_repository` once the packages are installed.
+fn forget_repository(system: &System, root: &Path) -> Result<()> {
+    system.remove(&root.join("etc/xps/xps.conf"))?;
+    for name in extra_keys(system)? {
+        system.remove(&root.join(KEYS.trim_start_matches('/')).join(name))?;
+    }
+    Ok(())
+}
+
+/// The names of the keys that somebody added to the live system, for another repository.
+fn extra_keys(system: &System) -> Result<Vec<OsString>> {
+    if system.dry_run || !Path::new(KEYS).is_dir() {
+        return Ok(Vec::new());
+    }
+    let mut names = Vec::new();
+    for entry in fs::read_dir(KEYS).with_context(|| format!("cannot read {KEYS}"))? {
+        let name = entry?.file_name();
+        if name != OWN_KEY && Path::new(&name).extension().is_some_and(|e| e == "pub") {
+            names.push(name);
+        }
+    }
+    Ok(names)
 }
 
 /// Create a partition table with an EFI system partition and a root partition.
@@ -230,7 +271,7 @@ fn fill(
     arguments.extend(packages(config.desktop));
     system.run("xps", &arguments)?;
     if config.repository.is_some() {
-        system.remove(&target("/etc/xps/xps.conf"))?;
+        forget_repository(system, Path::new(ROOT))?;
     }
 
     step("Configuring the system");
@@ -313,6 +354,14 @@ fn check_esp_space(system: &System, config: &Config) -> Result<()> {
     Ok(())
 }
 
+/// Add the user, and give root the same shell.
+fn accounts(passwd: &str, user: &str) -> Result<String> {
+    let root = "root:x:0:0:root:/root:";
+    ensure!(passwd.contains(&format!("{root}/usr/bin/sh\n")), "/etc/passwd has no root account");
+    let passwd = passwd.replacen(&format!("{root}/usr/bin/sh"), &format!("{root}{SHELL}"), 1);
+    Ok(format!("{passwd}{user}:x:1000:1000:{user}:/home/{user}:{SHELL}\n"))
+}
+
 fn configure(system: &System, config: &Config, uuid: &str, esp_uuid: &str) -> Result<()> {
     system.edit(&target("/etc/fstab"), |text| Ok(format!("{text}{}", fstab(uuid, esp_uuid))))?;
     system.create_dir(&target("/etc/kernel"), 0o755, 0)?;
@@ -327,9 +376,7 @@ fn configure(system: &System, config: &Config, uuid: &str, esp_uuid: &str) -> Re
     let user = &config.user.name;
     let root_hash = hash(&config.root_password)?;
     let user_hash = hash(&config.user.password)?;
-    system.edit(&target("/etc/passwd"), |text| {
-        Ok(format!("{text}{user}:x:1000:1000:{user}:/home/{user}:/usr/bin/sh\n"))
-    })?;
+    system.edit(&target("/etc/passwd"), |text| accounts(text, user))?;
     system.edit(&target("/etc/group"), |text| add_to_groups(text, &config.user))?;
     system.edit(&target("/etc/shadow"), |text| {
         ensure!(text.contains("root:!:"), "/etc/shadow has no locked root account");
@@ -435,6 +482,24 @@ mod tests {
         assert!(fstab.ends_with("UUID=1234-ABCD  /boot  vfat  umask=0077  0  2\n"));
         // `xps rollback` refuses this.
         assert!(!fstab.contains("subvolid"));
+    }
+
+    #[test]
+    fn gives_everyone_the_default_shell() {
+        let files =
+            concat!(env!("CARGO_MANIFEST_DIR"), "/../recipes/core/xync-filesystem/files/etc");
+        let passwd = fs::read_to_string(format!("{files}/passwd")).unwrap();
+        let changed = accounts(&passwd, "ada").unwrap();
+        assert!(changed.starts_with("root:x:0:0:root:/root:/usr/bin/zsh\n"));
+        assert!(changed.ends_with("\nada:x:1000:1000:ada:/home/ada:/usr/bin/zsh\n"));
+        // Service users still cannot log in.
+        assert_eq!(
+            changed.matches("/usr/bin/false\n").count(),
+            passwd.matches("/usr/bin/false\n").count()
+        );
+        assert!(accounts("root:x:0:0:root:/root:/bin/x\n", "ada").is_err());
+        let shells = fs::read_to_string(format!("{files}/shells")).unwrap();
+        assert!(shells.lines().any(|line| line == SHELL));
     }
 
     #[test]

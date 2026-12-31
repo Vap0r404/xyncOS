@@ -4,7 +4,8 @@
 #
 # Usage: build-disk.sh [--dry-run] --repository DIR
 #          (--old-kernel FILE | --btrfs | --graphics) --output DIR
-#   --repository  directory with the xps binary, repo.toml and all packages
+#   --repository  directory from get-packages.py, with xps, all packages, and the key that
+#                 their index is signed with
 #   --old-kernel  another kernel, older than linux-mainline. It is installed first,
 #                 and the image has linux-mainline in a repository to upgrade to.
 #                 Needs built-in ext4, VFAT and virtio-blk.
@@ -70,7 +71,9 @@ fi
 repository="$(realpath "$repository")"
 [[ $repository != *[\"\\]* ]] || die "unsupported character in $repository"
 [ -x "$repository/xps" ] || die "no xps binary in $repository"
-[ -f "$repository/repo.toml" ] || die "no repo.toml in $repository"
+for file in repo.toml repo.toml.sig test.key test.pub; do
+  [ -f "$repository/$file" ] || die "no $file in $repository"
+done
 new_kernels=("$repository"/linux-mainline-*.xps)
 if [ "${#new_kernels[@]}" -ne 1 ] || [ ! -f "${new_kernels[0]}" ]; then
   die "expected one linux-mainline package in $repository"
@@ -83,7 +86,7 @@ rootfs="$work/rootfs"
 esp="$work/esp"
 
 mkdir "$work/packages"
-cp "$repository/repo.toml" "$work/packages/repo.toml"
+cp "$repository"/repo.toml{,.sig} "$work/packages/"
 for package in "$repository"/*.xps; do
   ln -s "$package" "$work/packages/"
 done
@@ -130,11 +133,13 @@ END
   run python3 "$scripts/build-recipe.py" --output "$work/packages" "$work/recipe/xps.toml"
   run python3 "$scripts/update-repo-index.py" "$work/packages/repo.toml" \
     "$work/packages/linux-mainline-0.0.1-1-x86_64_v3.xps"
+  run "$repository/xps" sign "$work/packages/repo.toml" --key-file "$repository/test.key"
 fi
 
 echo "==> Installing the system"
 mkdir -p "$rootfs/etc/xps"
 printf 'repository = "file://%s"\n' "$work/packages" > "$rootfs/etc/xps/xps.conf"
+install -Dm644 "$repository/test.pub" "$rootfs/etc/xps/keys/test.pub"
 run "$repository/xps" --root "$rootfs" sync
 run "$repository/xps" --root "$rootfs" install "${packages[@]}"
 
@@ -158,7 +163,7 @@ if ! $dry_run; then
   printf '%s\n' "LABEL=xyncos-root / $type $mount_options 0 1" \
     "LABEL=XYNC-ESP /boot vfat umask=0077,iocharset=default 0 2" >> "$rootfs/etc/fstab"
   echo 'repository = "file:///root/repository"' > "$rootfs/etc/xps/xps.conf"
-  cp "$repository/repo.toml" "${repository_files[@]}" "$rootfs/root/repository/"
+  cp "$repository"/repo.toml{,.sig} "${repository_files[@]}" "$rootfs/root/repository/"
 fi
 
 echo "==> Making the boot files with the hooks"

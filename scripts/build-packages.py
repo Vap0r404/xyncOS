@@ -16,20 +16,14 @@ import os
 import subprocess
 import sys
 import time
-import tomllib
-import urllib.request
 from pathlib import Path
+
+import published_index
 
 SCRIPT = Path(__file__).resolve().parent / "build-recipe.py"
 specification = importlib.util.spec_from_file_location("build_recipe", SCRIPT)
 recipes = importlib.util.module_from_spec(specification)
 specification.loader.exec_module(recipes)
-
-
-def download(url):
-    request = urllib.request.Request(url, headers={"User-Agent": "build-packages/1.0"})
-    with urllib.request.urlopen(request, timeout=60) as response:
-        return response.read()
 
 
 def build_order(names):
@@ -71,7 +65,7 @@ def main():
         sys.exit(f"error: {error}")
     published = {}
     if args.release:
-        published = tomllib.loads(download(f"{args.release}/repo.toml").decode())["packages"]
+        published = published_index.load(args.release)
 
     for name, (path, package) in order.items():
         filename = recipes.package_filename(package)
@@ -85,7 +79,7 @@ def main():
         ):
             print(f"==> download {filename}", flush=True)
             if not args.dry_run:
-                data = download(f"{args.release}/{entry['filename']}")
+                data = published_index.download(f"{args.release}/{entry['filename']}")
                 if hashlib.sha256(data).hexdigest() != entry["sha256"]:
                     sys.exit(f"error: checksum mismatch for {filename}")
                 args.output.mkdir(parents=True, exist_ok=True)

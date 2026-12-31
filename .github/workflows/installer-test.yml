@@ -6,6 +6,7 @@ on:
       - "iso-builder/**"
       - "recipes/core/**"
       - scripts/build-recipe.py
+      - scripts/published_index.py
       - "tests/**"
       - "xcellent/**"
       - .github/workflows/installer-test.yml
@@ -61,6 +62,12 @@ jobs:
           RUSTFLAGS: -C target-cpu=x86-64-v3
         run: cargo build --release --locked --target "$TARGET"
 
+      - name: Compile xps
+        working-directory: xps
+        env:
+          RUSTFLAGS: -C target-cpu=x86-64-v3
+        run: cargo build --release --locked --target x86_64-unknown-linux-musl
+
       - name: Get or build the packages
         env:
           RELEASE: https://github.com/${{ github.repository }}/releases/download/x86_64_v3-rolling
@@ -69,12 +76,13 @@ jobs:
             binutils btrfs-progs busybox ca-certificates dbus dhcpcd dinit expat \
             gcc-libs glibc iwd libxcrypt limine linux-firmware-network \
             linux-mainline lzo ncurses opendoas readline sbctl shim util-linux \
-            wireless-regdb xcellent xync-boot xync-filesystem zlib zstd
+            wireless-regdb xcellent xync-boot xync-filesystem zlib zsh \
+            zsh-autosuggestions zsh-syntax-highlighting zstd
 
       - name: Build the live ISO
         run: |
           iso-builder/build-iso.sh --repository "file://$PWD/repository" \
-            --xps "$PWD/repository/xps"
+            --xps "$PWD/repository/xps" --trust repository/test.pub
 
       - name: Boot the ISO through shim with Microsoft's keys
         run: |

@@ -3,6 +3,7 @@
 use std::collections::BTreeMap;
 use std::fs::{self, File};
 use std::io::{self, Read};
+use std::num::NonZeroUsize;
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
@@ -13,18 +14,42 @@ use serde::Deserialize;
 use crate::db;
 use crate::package::{self, PackageInfo};
 use crate::root::{self, Root};
+use crate::sign;
 
 const DEFAULT_REPOSITORY: &str =
     "https://github.com/Vap0r404/xyncOS/releases/download/x86_64_v3-rolling";
 const INDEX: &str = "var/lib/xps/sync/repo.toml";
 const MAX_INDEX_SIZE: u64 = 64 << 20;
+const MAX_SIGNATURE_SIZE: u64 = 1024;
 
-/// `<root>/etc/xps/xps.conf`
+/// `<root>/etc/xps/xps.conf`. The package has an example with all settings, `xps.conf`.
 #[derive(Deserialize)]
-#[serde(deny_unknown_fields)]
-struct Config {
-    /// Base URL holding repo.toml and the packages.
+#[serde(deny_unknown_fields, default)]
+pub struct Config {
+    /// Base URL holding repo.toml, repo.toml.sig and the packages.
     repository: String,
+    /// How many snapshots pruning leaves.
+    pub keep_snapshots: NonZeroUsize,
+    /// Whether to prune after each transaction.
+    pub auto_prune: bool,
+}
+
+impl Default for Config {
+    fn default() -> Self {
+        Self {
+            repository: DEFAULT_REPOSITORY.to_owned(),
+            keep_snapshots: const { NonZeroUsize::new(10).unwrap() },
+            auto_prune: true,
+        }
+    }
+}
+
+impl Config {
+    pub fn load(root: &Root) -> Result<Self> {
+        let path = root.resolve("etc/xps/xps.conf")?;
+        let Some(text) = root::read_optional(&path)? else { return Ok(Self::default()) };
+        toml::from_str(&text).with_context(|| format!("invalid {}", path.display()))
+    }
 }
 
 /// The parsed repo.toml.
@@ -79,16 +104,6 @@ impl Repo {
     }
 }
 
-fn repository(root: &Root) -> Result<String> {
-    let path = root.resolve("etc/xps/xps.conf")?;
-    let Some(text) = root::read_optional(&path)? else {
-        return Ok(DEFAULT_REPOSITORY.to_owned());
-    };
-    let config: Config =
-        toml::from_str(&text).with_context(|| format!("invalid {}", path.display()))?;
-    Ok(config.repository.trim_end_matches('/').to_owned())
-}
-
 /// Fetches files from the configured repository.
 pub struct Fetcher {
     base: String,
@@ -97,7 +112,7 @@ pub struct Fetcher {
 
 impl Fetcher {
     pub fn new(root: &Root) -> Result<Self> {
-        let base = repository(root)?;
+        let base = Config::load(root)?.repository.trim_end_matches('/').to_owned();
         ensure!(
             base.starts_with("https://") || base.starts_with("file:///"),
             "the repository must be an https:// or file:/// URL, not {base}"
@@ -121,6 +136,26 @@ impl Fetcher {
             return Ok(Box::new(file));
         }
         Ok(Box::new(self.client.get(url).send()?.error_for_status()?))
+    }
+
+    fn text(&self, name: &str, limit: u64) -> Result<String> {
+        let mut text = String::new();
+        self.open(name)?
+            .take(limit)
+            .read_to_string(&mut text)
+            .with_context(|| format!("cannot download {name}"))?;
+        Ok(text)
+    }
+
+    /// Download the index and check its signature.
+    fn index(&self, root: &Root) -> Result<String> {
+        let keys = sign::trusted_keys(root)?;
+        let text = self.text("repo.toml", MAX_INDEX_SIZE)?;
+        let signature = self
+            .text("repo.toml.sig", MAX_SIGNATURE_SIZE)
+            .context("there is no signature that can be read")?;
+        sign::verify(text.as_bytes(), &signature, &keys)?;
+        Ok(text)
     }
 
     /// Download a package into the cache and verify it, unless a verified copy is
@@ -152,12 +187,11 @@ impl Fetcher {
 
 pub fn sync(root: &Root) -> Result<()> {
     let _lock = db::lock(root)?;
-    let mut text = String::new();
-    Fetcher::new(root)?
-        .open("repo.toml")?
-        .take(MAX_INDEX_SIZE)
-        .read_to_string(&mut text)
-        .context("cannot download the repository index")?;
+    let text = Fetcher::new(root)?.index(root).context(
+        "SECURITY: cannot verify the repository index, so it was not used and nothing was changed.\n\
+         If the repository is being updated at this moment, try again in a minute",
+    )?;
+    // Only look at the contents once they are known to be genuine.
     let repo = Repo::parse(&text)?;
     root.create_dir("var/lib/xps/sync", 0o755)?;
     root::write_atomic(&root.resolve(INDEX)?, &text)?;

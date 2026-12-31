@@ -1,0 +1,2 @@
+# Login shells start with the same settings as sh.
+emulate sh -c '. /etc/profile'

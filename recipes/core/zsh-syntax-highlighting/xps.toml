@@ -1,0 +1,18 @@
+[package]
+name = "zsh-syntax-highlighting"
+version = "0.8.0"
+release = 1
+description = "Colours commands while you type them in zsh"
+license = "BSD-3-Clause"
+source = "https://github.com/zsh-users/zsh-syntax-highlighting.git"
+commit = "db085e4661f6aafd24e5acb5b2e17e4dd5dddf3e"
+sha256 = "946f42b995b66e73e4f890813a7a546a9df758a62ca97ae3ea01aa16608c98ba"
+
+[build]
+steps = [
+  'dir="$PKGDIR/usr/share/zsh/plugins/zsh-syntax-highlighting"',
+  'install -Dm644 -t "$dir" zsh-syntax-highlighting.zsh .version .revision-hash',
+  # Without the tests of each highlighter.
+  'for file in highlighters/*/*-highlighter.zsh; do install -Dm644 "$file" "$dir/$file"; done',
+  'install -Dm644 COPYING.md "$PKGDIR/usr/share/licenses/zsh-syntax-highlighting/COPYING.md"',
+]

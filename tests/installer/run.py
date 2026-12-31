@@ -41,8 +41,9 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 import desktop  # noqa: E402
-from vm import VARS, Failure, Machine, check_secure_boot  # noqa: E402
+from vm import VARS, Failure, Machine, check_secure_boot, sync_release  # noqa: E402
 
+RELEASE = "https://github.com/Vap0r404/xyncOS/releases/download/x86_64_v3-rolling"
 MIB = 1 << 20
 CODE = "24681357"
 ROOT_PASSWORD = "root pass 1"
@@ -122,6 +123,8 @@ class Test:
         states = vm.run("dinitctl list")
         check(re.search(r"\{\+\}.* dhcpcd|\[.*\+.*\].* dhcpcd", states), f"no dhcpcd:\n{states}")
         vm.run(f"mkdir /run/packages && mount -t squashfs -o ro {packages_disk} /run/packages")
+        # xcellent trusts the same keys as the live system.
+        vm.run("cp /run/packages/test.pub /etc/xps/keys/")
         if self.name == "dual-boot":
             self.wizard(vm)
             self.add_windows_entry(vm)
@@ -196,8 +199,28 @@ class Test:
             time.sleep(1)
             vm.key(*keys)
 
+    def shell(self, vm):
+        """Use zsh like a person does."""
+        vm.expect("box login:", 180, never="Kernel panic|cannot start the system")
+        vm.send("ada")
+        vm.expect("Password:")
+        vm.send(USER_PASSWORD)
+        vm.expect(r"ada@box:~\$ ", never="zsh: |newuser|not found|insecure")
+        # The start of a variable's name is completed by Tab.
+        vm.serial.sendall(b"echo $ZSH_VERS\t; alias reboot; print -r -- $+functions[_zsh_highlight]"
+                          b"$+functions[_zsh_autosuggest_start] $SHELL; false\n")
+        vm.expect(r"(?s)\n5\.\d+\S*\r?\nreboot='?doas reboot.*\n11 /usr/bin/zsh\r?\n.*1 ada@box:~\$ ",
+                  never="command not found")
+        # What a program that starts sh gets.
+        vm.send("sh -c 'echo prompt=$PS1='; exit")
+        vm.expect(r"\nprompt=[^%\n]*=\r?\n")
+        self.passed("zsh starts with its settings, completion, suggestions and colours")
+
     def installed(self, vm):
+        self.shell(vm)
         vm.login("box", "ada", USER_PASSWORD)
+        check(vm.run("grep -E '^(root|ada):' /etc/passwd | cut -d: -f7").split()
+              == ["/usr/bin/zsh"] * 2, "zsh is not the default shell")
         # Shells that are not login shells need the alias too, for example after su.
         check("doas reboot" in vm.run("sh -ic 'alias reboot'"), "no alias for reboot")
         check(vm.run("id -u; pwd").split() == ["1000", "/home/ada"], "the user is wrong")
@@ -235,8 +258,10 @@ class Test:
 
         self.network(vm)
         vm.run("dinitctl status dhcpcd | grep -q 'State: STARTED'")
-        vm.run("[ ! -e /etc/xps/xps.conf ] && xps sync", 120)
-        self.passed("the network works, and xps can reach the repository over HTTPS")
+        check(vm.run("ls /etc/xps /etc/xps/keys").split()
+              == ["/etc/xps:", "keys", "/etc/xps/keys:", "xyncos-rolling.pub"],
+              "the settings for the installation are still there")
+        self.passed(f"the network works: {sync_release(vm, RELEASE)}")
 
     def rollback(self, vm):
         vm.run("xps remove opendoas", 120)
@@ -340,7 +365,10 @@ class Test:
             with self.machine("simple", options, desktop.SIMPLE_DEVICES) as vm:
                 vm.login("box", "root", ROOT_PASSWORD)
                 # Sway needs to be told to draw on the CPU here.
-                desktop.session(self, vm, "swayfx", self.logs / "simple")
+                vm.run("mkdir -p /run/packages")
+                vm.run("mount -t squashfs -o ro /dev/vda /run/packages")
+                vm.run("cp /run/packages/unknown-card.so /tmp/ && chmod 755 /tmp/unknown-card.so")
+                desktop.session(self, vm, "swayfx", self.logs / "simple", unknown_card=True)
                 self.passed("SwayFX works on a graphics card that can only show pictures too")
 
 
@@ -357,6 +385,11 @@ def prepare(repository, iso, work):
     (packages / "dual-boot.toml").write_text(
         f'mode = "dual-boot"\nesp = "/dev/vda1"\nroot = "/dev/vda4"\ndesktop = "none"\n{CONFIG}'
     )
+    # Without a C library, so that it does not need the one of this computer.
+    source = work / "unknown-card.c"
+    source.write_text(desktop.UNKNOWN_CARD)
+    library = packages / "unknown-card.so"
+    command("gcc", "-shared", "-fPIC", "-nostdlib", "-O2", "-o", library, source)
     options = ["-quiet", "-no-progress", "-no-compression"]
     command("mksquashfs", packages, work / "packages.img", *options)
     shim = next(packages.glob("shim-*.xps"))

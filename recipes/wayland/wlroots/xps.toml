@@ -1,7 +1,7 @@
 [package]
 name = "wlroots"
 version = "0.20.3"
-release = 2
+release = 3
 description = "Library to write Wayland compositors"
 license = "MIT"
 source = "https://gitlab.freedesktop.org/wlroots/wlroots/-/releases/0.20.3/downloads/wlroots-0.20.3.tar.gz"
@@ -31,6 +31,16 @@ steps = [
   sed -i 's/^\t\tglFlush();$/\t\tif (strstr((const char *)glGetString(GL_RENDERER), "llvmpipe") != NULL) {\n\t\t\tglFinish();\n\t\t} else {\n\t\t\tglFlush();\n\t\t}/' \
     render/gles2/pass.c
   sed -i '1i #include <string.h>' render/gles2/pass.c
+  ''',
+  '''
+  # libdrm does not know the bus of the graphics card in Hyper-V. Sway would not start because of that.
+  f=types/wlr_linux_dmabuf_v1.c
+  grep -qP '^\tif \(drmGetDeviceFromDevId\(feedback->main_device, 0, &device\) != 0\) \{$' $f
+  grep -qP '^\tif \(device->available_nodes & \(1 << DRM_NODE_RENDER\)\) \{$' $f
+  sed -i -e '/^\tif (drmGetDeviceFromDevId(feedback->main_device/,/^\t}$/ {
+    s/wlr_log_errno(WLR_ERROR, .*/wlr_log(WLR_INFO, "Unknown DRM device, skipping DMA-BUF import checks");/
+    s/goto error_compiled;/device = NULL;/
+  }' -e 's/^\tif (device->available_nodes & (1 << DRM_NODE_RENDER)) {$/\tif (device == NULL) {\n\t\tmain_device_fd = -1;\n\t} else if (device->available_nodes \& (1 << DRM_NODE_RENDER)) {/' $f
   ''',
   '''
   meson setup build --prefix=/usr --libdir=lib --sbindir=bin --libexecdir=lib \
