@@ -16,7 +16,7 @@
   · <a href="#build-it-yourself">Build it yourself</a>
 </p>
 
-xyncOS is a rolling x86 Linux distribution that is not based on another one. It has its own
+**xyncOS**, or the "**x**86-64-v3 **y**ielding **n**ative **c**ontinuity **OS**", is a rolling x86 Linux distribution that is not based on another one. It has its own
 package manager, its own installer, and a boot chain that works with Secure Boot turned on.
 
 > [!WARNING]
