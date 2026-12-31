@@ -27,6 +27,11 @@ steps = [
   'ninja -C build',
   'DESTDIR="$PKGDIR" ninja -C build install',
   'rm -rf "$PKGDIR/usr/lib/systemd"',
+  '''
+  # Sway and others use xdg-desktop-portal-wlr.
+  sed -i 's/^UseIn=.*/UseIn=Hyprland/' "$PKGDIR/usr/share/xdg-desktop-portal/portals/hyprland.portal"
+  grep -qx 'UseIn=Hyprland' "$PKGDIR/usr/share/xdg-desktop-portal/portals/hyprland.portal"
+  ''',
   'rm -rf "$PKGDIR"/usr/share/{doc,gtk-doc,man,info}',
   'grep -rlZP "\A\x7fELF" "$PKGDIR/usr" | xargs -0 strip --strip-unneeded',
   'install -Dm644 LICENSE "$PKGDIR/usr/share/licenses/xdg-desktop-portal-hyprland/LICENSE"',

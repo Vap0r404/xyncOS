@@ -45,7 +45,7 @@ desktops with the same look, and `Super+Return` opens a terminal, `Super+D` the 
 | --- | --- | --- |
 | [Hyprland](https://hypr.land) (default) | tiles windows, with animations | `xync-session Hyprland` |
 | [Niri](https://github.com/niri-wm/niri) | windows in a row that scrolls sideways | `xync-session niri` |
-| [SwayFX](https://github.com/WillPower3309/swayfx) | tiles windows like i3, with blur and shadows | `xync-session sway` |
+| [SwayFX](https://github.com/WillPower3309/swayfx) | tiles windows like i3, with blur and shadows. Very slow without a 3D graphics card, for example in most VMs | `xync-session sway` |
 
 Their settings are in `~/.config`. To add another one later, run for example
 `doas xps install xync-desktop-niri`.

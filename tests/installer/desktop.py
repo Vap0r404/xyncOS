@@ -17,7 +17,7 @@ DESKTOPS = {
     "hyprland": (
         "Hyprland",
         "Hyprland",
-        "hyprctl -i 0 version | grep -q Hyprland && ! hyprctl -i 0 configerrors | grep .",
+        "hyprctl -i 0 version | grep -q ^Hyprland && ! hyprctl -i 0 configerrors | grep .",
     ),
     "niri": ("niri", "niri", "niri validate"),
     "swayfx": ("sway", "sway", "sway --validate"),
@@ -108,7 +108,8 @@ def session(test, vm, name, logs):
         wait(vm, f"[ -S {RUNTIME}/wayland-1 ] && pidof {program} > /dev/null", f"no {program}")
         for part in ("waybar", "swaybg", "mako"):
             wait(vm, f"pidof {part} > /dev/null", f"{part} does not run")
-        vm.run(user(validate), 120)
+        # Hyprland does not answer yet while it starts.
+        wait(vm, user(validate), "the settings have errors")
         test.passed(f"{name}: a normal user can start it, and its settings have no errors")
 
         # The window is at the bottom, so look for the bar at the top.
