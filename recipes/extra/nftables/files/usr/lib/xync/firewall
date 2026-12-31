@@ -1,0 +1,23 @@
+#!/bin/sh
+# Load the rules of the firewall. If there is a mistake in them, nft loads none at all. Refuse all
+# incoming connections then, instead of allowing everything.
+set -eu
+
+if /usr/bin/nft -f /etc/nftables.conf; then exit 0; fi
+
+# A service has no terminal. This is for `dmesg` and the system log.
+echo "<3>firewall: mistake in the rules, refusing all incoming connections" > /dev/kmsg || true
+/usr/bin/nft -f - <<'RULES'
+table inet xync
+delete table inet xync
+table inet xync {
+	chain input {
+		type filter hook input priority filter; policy drop;
+		ct state { established, related } accept
+		iifname "lo" accept
+		meta l4proto { 1, 58 } limit rate 100/second burst 50 packets accept
+		ip6 saddr fe80::/10 udp sport 547 udp dport 546 accept
+	}
+}
+RULES
+exit 1

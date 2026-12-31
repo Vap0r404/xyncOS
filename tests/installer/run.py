@@ -361,6 +361,13 @@ class Test:
         check(vm.run(connect) == "SSH-2.0", "the SSH server is not reachable")
         # Connections from here still work.
         vm.run("curl -fsSI https://github.com > /dev/null", 60)
+        # With a mistake in one file, nothing is allowed, instead of everything.
+        vm.run("echo 'add rule inet xync allowed tcp dport nonsense accept' > /etc/nftables.d/x.nft")
+        vm.run("! dinitctl restart nftables")
+        vm.run(f"! {connect}")
+        vm.run("dmesg | grep -q 'firewall: mistake in the rules'")
+        vm.run("rm /etc/nftables.d/x.nft && dinitctl start nftables")
+        check(vm.run(connect) == "SSH-2.0", "the corrected rules are not used")
         vm.run("rm /etc/nftables.d/ssh.nft && dinitctl restart nftables && dinitctl stop sshd")
         vm.run(f"! {connect}")
         vm.run("ip link del near; ip netns del other")

@@ -1,6 +1,7 @@
 # The firewall, with the rules in /etc/nftables.conf. Stopping it allows all connections.
+# With a mistake in the rules, it fails, but refuses all incoming connections.
 type = scripted
-command = /usr/bin/nft -f /etc/nftables.conf
+command = /usr/lib/xync/firewall
 stop-command = /usr/bin/nft destroy table inet xync
 restart = false
 depends-on = early-init
