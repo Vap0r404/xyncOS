@@ -17,5 +17,5 @@ perl pkg-config
 scdoc spirv-tools spirv-tools-dev
 texinfo
 uuid-dev
-xsltproc
+xmlto xsltproc
 zlib1g-dev zstd
