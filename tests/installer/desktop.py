@@ -118,10 +118,12 @@ def session(test, vm, name, logs, unknown_card=False):
     argument, program, validate = DESKTOPS[name]
     logs.mkdir(exist_ok=True)
     vm.run(f"rm -f /tmp/{name}")
-    # See tests/graphics/run.py for the variable.
+    # See tests/graphics/run.py for the variable. SwayFX is the other way round: with 128 bits,
+    # the text in windows with round corners is missing.
+    width = 256 if name == "swayfx" else 128
     preload = "export LD_PRELOAD=/tmp/unknown-card.so;" if unknown_card else ""
     vm.run(
-        f"su - ada -c 'export LP_NATIVE_VECTOR_WIDTH=128; {preload}"
+        f"su - ada -c 'export LP_NATIVE_VECTOR_WIDTH={width}; {preload}"
         f" xync-session {argument} > /tmp/{name}.log 2>&1' & echo started"
     )
     try:
@@ -159,6 +161,16 @@ def session(test, vm, name, logs, unknown_card=False):
                 break
         else:
             raise Failure("no keys arrive in the terminal")
+        # The command is in the first lines of the window, in the colour of normal text.
+        for _ in range(40):
+            width, pixels = screenshot(vm, logs / f"{name}-terminal.ppm")
+            lines = [pixels[width * y + 14 : width * y + 500] for y in range(60, 130)]
+            # The mouse pointer alone has about 60 such pixels.
+            if sum(near(p, (0xF2, 0xF5, 0xF9)) for line in lines for p in line) > 100:
+                break
+            time.sleep(3)
+        else:
+            raise Failure("the text in the terminal is not on the screen")
         vm.run(
             user(
                 "gdbus call --session --dest org.freedesktop.Notifications"
