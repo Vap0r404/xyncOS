@@ -112,9 +112,10 @@ class Machine:
                 raise Failure(f"{self.name}: no {pattern!r} in {timeout} s, only:\n{tail}")
             time.sleep(0.2)
 
-    def key(self, *names):
+    def key(self, *names, hold=100):
+        """Press keys one after the other, each for `hold` milliseconds."""
         for name in names:
-            self.monitor.sendall(f"sendkey {name}\n".encode())
+            self.monitor.sendall(f"sendkey {name} {hold}\n".encode())
             time.sleep(0.5)
 
     def send(self, line):

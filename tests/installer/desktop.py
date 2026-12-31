@@ -130,9 +130,11 @@ def session(test, vm, name, logs):
         vm.key("meta_l-ret")
         wait(vm, "pidof foot > /dev/null", "Super+Return does not open the terminal")
         time.sleep(15)
-        # A slow VM can take one key for several, because it sees the release too late.
+        # A desktop that draws on the CPU can take longer for a picture than it takes until a
+        # key repeats. So let go of each key before the desktop sees it, and try again if it
+        # still types one twice.
         for _ in range(5):
-            vm.key(*"touch", "spc", "slash", *"tmp", "slash", *name, "ret")
+            vm.key(*"touch", "spc", "slash", *"tmp", "slash", *name, "ret", hold=1)
             time.sleep(10)
             if vm.run(f"[ -e /tmp/{name} ] && echo yes || true") == "yes":
                 break
