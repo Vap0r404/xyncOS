@@ -206,6 +206,13 @@ class Test:
         vm.expect("password: ")
         vm.send(USER_PASSWORD)
         vm.expect(r"\n0\r?\n.*\$ ")
+        # The same shell does not ask again for 5 minutes. Others do, and so does this one after -L.
+        check(vm.run("doas id -u").strip() == "0", "doas is not used")
+        for command in ("sh -c 'doas id -u; true'", "doas -L; doas id -u"):
+            vm.send(command)
+            vm.expect("password: ")
+            vm.send(USER_PASSWORD)
+            vm.expect(r"\n0\r?\n.*\$ ")
         vm.send("exit")
         vm.login("box", "root", ROOT_PASSWORD)
         self.passed("the accounts work, and the user can become root")

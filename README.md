@@ -111,6 +111,7 @@ xps rollback            # list the snapshots, or go back to one
 ```
 
 Every download is checked against its SHA-256 checksum. To run commands as root, use `doas`.
+It remembers your password for 5 minutes in the same shell, until you log out or run `doas -L`.
 
 ## How it boots
 

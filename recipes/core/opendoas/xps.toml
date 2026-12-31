@@ -1,7 +1,7 @@
 [package]
 name = "opendoas"
 version = "6.8.2"
-release = 3
+release = 4
 description = "Runs commands as another user, like sudo"
 license = "ISC AND BSD-3-Clause"
 source = "https://github.com/Duncaen/OpenDoas/releases/download/v6.8.2/opendoas-6.8.2.tar.xz"
@@ -11,9 +11,10 @@ depends = ["glibc", "libxcrypt", "xync-filesystem"]
 [build]
 depends = ["bison", "gcc", "libxcrypt", "make"]
 cflags = "-O3 -march=x86-64-v3 -flto=auto"
-# `persist` is off, because upstream says that its timestamp files are not safe enough.
+# Upstream turns `persist` off, because it needs files in /run/doas instead of OpenBSD's kernel
+# interface. It relies on /run being emptied at boot, and on CONFIG_LEGACY_TIOCSTI being off.
 steps = [
-  './configure --prefix=/usr --sysconfdir=/etc --without-pam --with-shadow',
+  './configure --prefix=/usr --sysconfdir=/etc --without-pam --with-shadow --with-timestamp',
   'make',
   # Not `make install`, which changes the owner. xps makes root the owner of all files.
   'install -Dm4755 doas "$PKGDIR/usr/bin/doas"',
