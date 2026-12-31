@@ -1,0 +1,27 @@
+[package]
+name = "xz"
+version = "5.8.5"
+release = 1
+description = "Compression library and tools for .xz and .lzma"
+license = "0BSD AND LGPL-2.1-or-later AND GPL-2.0-or-later AND GPL-3.0-or-later"
+source = "https://github.com/tukaani-project/xz/releases/download/v5.8.5/xz-5.8.5.tar.xz"
+sha256 = "753b33d20371fc0765e202763ef7771000b255fcb0b73951cf8c2baa86be47d2"
+depends = ["glibc"]
+
+[build]
+depends = ["gcc", "make"]
+cflags = "-O3 -march=x86-64-v3"
+# No LTO: the library uses symbol versions, which are set in assembly.
+steps = [
+  '''
+  ./configure --prefix=/usr --libdir=/usr/lib --bindir=/usr/bin --sbindir=/usr/bin \
+    --disable-static --disable-doc --disable-nls
+  ''',
+  'make -j"$(nproc)"',
+  'make install DESTDIR="$PKGDIR"',
+  'rm "$PKGDIR"/usr/lib/*.la',
+  'rm -rf "$PKGDIR"/usr/share/{doc,info}',
+  'grep -rlZP "\A\x7fELF" "$PKGDIR/usr" | xargs -0 strip --strip-unneeded',
+  'install -Dm644 COPYING "$PKGDIR/usr/share/licenses/xz/COPYING"',
+  'install -Dm644 COPYING.0BSD "$PKGDIR/usr/share/licenses/xz/COPYING.0BSD"',
+]

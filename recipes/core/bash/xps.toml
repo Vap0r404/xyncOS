@@ -1,0 +1,31 @@
+[package]
+name = "bash"
+version = "5.3"
+release = 1
+description = "GNU shell, which is also /bin/sh"
+license = "GPL-3.0-or-later"
+source = "https://ftp.gnu.org/gnu/bash/bash-5.3.tar.gz"
+sha256 = "0d5cd86965f869a26cf64f4b71be7b96f90a3ba8b3d74e27e8e9d9d5550f31ba"
+depends = ["glibc", "ncurses", "readline", "xync-filesystem"]
+
+[build]
+depends = ["gcc", "make", "ncurses", "readline"]
+cflags = "-O3 -march=x86-64-v3 -flto=auto"
+steps = [
+  # The official fixes of 5.3, from https://ftp.gnu.org/gnu/bash/bash-5.3-patches/.
+  'for patch in "$RECIPE_DIR"/patches/bash53-*; do patch -p0 -i "$patch"; done',
+  '''export CFLAGS="$CFLAGS -DSYS_BASHRC='\"/etc/bash.bashrc\"' -DDEFAULT_PATH_VALUE='\"/usr/bin\"' -DSTANDARD_UTILS_PATH='\"/usr/bin\"'"''',
+  '''
+  ./configure --prefix=/usr --libdir=/usr/lib --bindir=/usr/bin --sbindir=/usr/bin \
+    --with-curses --with-installed-readline --without-bash-malloc --disable-nls
+  ''',
+  'make -j"$(nproc)"',
+  'make install DESTDIR="$PKGDIR"',
+  'rm -rf "$PKGDIR"/usr/{include,lib/bash,lib/pkgconfig}',
+  'ln -s bash "$PKGDIR/usr/bin/sh"',
+  'ln -s bash.1 "$PKGDIR/usr/share/man/man1/sh.1"',
+  'rm -rf "$PKGDIR"/usr/share/{doc,info}',
+  'grep -rlZP "\A\x7fELF" "$PKGDIR/usr" | xargs -0 strip --strip-unneeded',
+  'cp -r "$RECIPE_DIR/files/." "$PKGDIR"',
+  'install -Dm644 COPYING "$PKGDIR/usr/share/licenses/bash/COPYING"',
+]

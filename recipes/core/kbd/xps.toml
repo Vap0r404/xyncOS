@@ -1,0 +1,25 @@
+[package]
+name = "kbd"
+version = "2.10.0"
+release = 1
+description = "Keyboard layouts and fonts for the text console"
+license = "GPL-2.0-or-later"
+source = "https://www.kernel.org/pub/linux/utils/kbd/kbd-2.10.0.tar.xz"
+sha256 = "6e5ca4f8d76ee9e3a8db700b667f13e12aac9933828a64e1aaad93d26be9b479"
+depends = ["glibc", "zlib"]
+
+[build]
+depends = ["bison", "flex", "gcc", "make", "pkgconf", "zlib"]
+cflags = "-O3 -march=x86-64-v3 -flto=auto"
+steps = [
+  '''
+  ./configure --prefix=/usr --libdir=/usr/lib --bindir=/usr/bin --sbindir=/usr/bin \
+    --disable-vlock --disable-nls --disable-static --disable-tests
+  ''',
+  'make -j"$(nproc)"',
+  'make install DESTDIR="$PKGDIR"',
+  'rm -f "$PKGDIR"/usr/lib/*.la',
+  'rm -rf "$PKGDIR"/usr/share/{doc,info}',
+  'grep -rlZP "\A\x7fELF" "$PKGDIR/usr" | xargs -0 strip --strip-unneeded',
+  'install -Dm644 COPYING "$PKGDIR/usr/share/licenses/kbd/COPYING"',
+]

@@ -1,0 +1,32 @@
+[package]
+name = "neovim"
+version = "0.13.0"
+release = 1
+description = "Text editor for the terminal, which continues Vim"
+license = "Apache-2.0 AND Vim"
+source = "https://github.com/neovim/neovim/archive/refs/tags/v0.13.0.tar.gz"
+sha256 = "1f2ca24d1286b611400d6db83edf46d98d67c0a52fa67d17929d5af3436e55e3"
+depends = ["gcc-libs", "glibc"]
+
+[build]
+depends = ["cmake", "curl", "gcc", "ninja"]
+cflags = "-O2 -march=x86-64-v3"
+# The source pins the checksum of every library that this downloads, in cmake.deps/deps.txt. They
+# become part of the program, because Neovim needs exactly these versions.
+steps = [
+  'cmake -S cmake.deps -B .deps -G Ninja -DCMAKE_BUILD_TYPE=Release',
+  'ninja -C .deps',
+  '''
+  cmake -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_INSTALL_PREFIX=/usr \
+    -DCMAKE_INSTALL_LIBDIR=lib -DENABLE_TRANSLATIONS=OFF -DENABLE_LIBINTL=OFF
+  ''',
+  'ninja -C build',
+  'DESTDIR="$PKGDIR" ninja -C build install',
+  # Programs and people expect an editor with these names.
+  'ln -s nvim "$PKGDIR/usr/bin/vi"',
+  'ln -s nvim "$PKGDIR/usr/bin/vim"',
+  'rm -rf "$PKGDIR"/usr/share/{applications,icons}',
+  'rm -rf "$PKGDIR"/usr/share/{doc,info}',
+  'grep -rlZP "\A\x7fELF" "$PKGDIR/usr" | xargs -0 strip --strip-unneeded',
+  'install -Dm644 LICENSE.txt "$PKGDIR/usr/share/licenses/neovim/LICENSE.txt"',
+]

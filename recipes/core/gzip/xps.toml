@@ -1,0 +1,21 @@
+[package]
+name = "gzip"
+version = "1.15"
+release = 1
+description = "GNU compression tool"
+license = "GPL-3.0-or-later"
+source = "https://ftp.gnu.org/gnu/gzip/gzip-1.15.tar.xz"
+sha256 = "9aa0cc780dec156b8282844833b342ab7cb08c25d2cd9a1869cdd0df31deff48"
+depends = ["glibc"]
+
+[build]
+depends = ["gcc", "make"]
+cflags = "-O3 -march=x86-64-v3 -flto=auto"
+steps = [
+  './configure --prefix=/usr --libdir=/usr/lib --bindir=/usr/bin --sbindir=/usr/bin',
+  'make -j"$(nproc)"',
+  'make install DESTDIR="$PKGDIR"',
+  'rm -rf "$PKGDIR"/usr/share/{doc,info}',
+  'grep -rlZP "\A\x7fELF" "$PKGDIR/usr" | xargs -0 strip --strip-unneeded',
+  'install -Dm644 COPYING "$PKGDIR/usr/share/licenses/gzip/COPYING"',
+]

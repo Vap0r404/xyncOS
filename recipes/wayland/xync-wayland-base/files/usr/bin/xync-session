@@ -38,8 +38,18 @@ if [ -z "${DBUS_SESSION_BUS_ADDRESS:-}" ]; then
 fi
 
 export XDG_SESSION_TYPE=wayland
-# Terminals need UTF-8. This is the only locale that glibc brings along.
+# Terminals need UTF-8.
 export LANG="${LANG:-C.UTF-8}"
+
+# The keyboard layout of this computer, unless the settings of the compositor have another.
+if [ -z "${XKB_DEFAULT_LAYOUT:-}" ] && [ -r /etc/vconsole.conf ]; then
+  XKBLAYOUT=
+  # shellcheck source=/dev/null  # Settings of this computer.
+  . /etc/vconsole.conf
+  if [ -n "$XKBLAYOUT" ]; then
+    export XKB_DEFAULT_LAYOUT="$XKBLAYOUT" XKB_DEFAULT_VARIANT="${XKBVARIANT:-}"
+  fi
+fi
 export XDG_CURRENT_DESKTOP="${XDG_CURRENT_DESKTOP:-${1##*/}}"
 # Sway refuses to draw on the CPU otherwise, which is the only way in many VMs.
 export WLR_RENDERER_ALLOW_SOFTWARE="${WLR_RENDERER_ALLOW_SOFTWARE:-1}"

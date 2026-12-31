@@ -1,0 +1,31 @@
+[package]
+name = "lvm2"
+version = "2.03.44"
+release = 1
+description = "The device-mapper library, which encrypted disks need"
+license = "GPL-2.0-only AND LGPL-2.1-only"
+source = "https://gitlab.com/lvmteam/lvm2.git"
+commit = "78606201edbdb0d1a47d622dd4a58fd52aaae4a1"
+sha256 = "9bcfd00e570934ddd4a547082a8c597f998495d3c14f07ff73ee22329b90e696"
+depends = ["glibc", "util-linux"]
+
+[build]
+depends = ["gcc", "make", "pkgconf", "util-linux"]
+cflags = "-O3 -march=x86-64-v3"
+# No LTO: the library uses symbol versions, which are set in assembly. Only the device mapper:
+# xyncOS uses Btrfs instead of LVM.
+steps = [
+  '''
+  ./configure --prefix=/usr --libdir=/usr/lib --bindir=/usr/bin --sbindir=/usr/bin \
+    --sysconfdir=/etc --localstatedir=/var --enable-pkgconfig --disable-readline \
+    --disable-udev_sync --disable-udev_rules --disable-systemd-journal --disable-selinux \
+    --with-usrlibdir=/usr/lib --with-confdir=/etc --with-default-locking-dir=/run/lock/lvm
+  ''',
+  'make -j"$(nproc)" device-mapper',
+  'make install_device-mapper DESTDIR="$PKGDIR"',
+  'find "$PKGDIR" -type f -exec chmod u+w {} +',
+  'rm -rf "$PKGDIR"/usr/share/{doc,info}',
+  'grep -rlZP "\A\x7fELF" "$PKGDIR/usr" | xargs -0 strip --strip-unneeded',
+  'install -Dm644 COPYING "$PKGDIR/usr/share/licenses/lvm2/COPYING"',
+  'install -Dm644 COPYING.LIB "$PKGDIR/usr/share/licenses/lvm2/COPYING.LIB"',
+]

@@ -1,0 +1,28 @@
+[package]
+name = "groff"
+version = "1.25.0"
+release = 1
+description = "GNU text formatter, which displays the manual pages"
+license = "GPL-3.0-or-later"
+source = "https://ftp.gnu.org/gnu/groff/groff-1.25.0.tar.gz"
+sha256 = "24d103a07eb79e418963bce206c8771b649871f83bda2fd4c2e65529c1c56921"
+depends = ["gcc-libs", "glibc"]
+
+[build]
+depends = ["gcc", "make", "perl"]
+cflags = "-O2 -march=x86-64-v3"
+cxxflags = "-O2 -march=x86-64-v3"
+steps = [
+  'export PAGE=A4',
+  '''
+  ./configure --prefix=/usr --libdir=/usr/lib --bindir=/usr/bin --sbindir=/usr/bin \
+    --without-x --with-doc=no
+  ''',
+  'make -j"$(nproc)"',
+  'make install DESTDIR="$PKGDIR"',
+  # These need Perl, which is not packaged. None of them is needed for manual pages.
+  'grep -rlE "^#! ?/.*perl" "$PKGDIR/usr/bin" | xargs -r rm',
+  'rm -rf "$PKGDIR"/usr/share/{doc,info}',
+  'grep -rlZP "\A\x7fELF" "$PKGDIR/usr" | xargs -0 strip --strip-unneeded',
+  'install -Dm644 COPYING "$PKGDIR/usr/share/licenses/groff/COPYING"',
+]

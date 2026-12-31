@@ -28,12 +28,48 @@ for applet in echo findfs mount sh sleep switch_root; do
   ln -s busybox "$tree/bin/$applet"
 done
 
+read -r cmdline < "$root/etc/kernel/cmdline"
+
+# An encrypted root file system: /etc/crypttab has a line with its name in /dev/mapper.
+mapping=
+for word in $cmdline; do
+  case $word in root=/dev/mapper/*) mapping=${word#root=/dev/mapper/} ;; esac
+done
+if [ -n "$mapping" ]; then
+  [ -r "$root/etc/crypttab" ] || die "there is no /etc/crypttab, but the root is $mapping"
+  awk -v name="$mapping" '$1 == name { print $1, $2; exit }' "$root/etc/crypttab" > "$tree/crypttab"
+  [ -s "$tree/crypttab" ] || die "/etc/crypttab has no line for $mapping"
+  [ -x "$root/usr/bin/cryptsetup" ] || die "the root is encrypted, but cryptsetup is not installed"
+  mkdir -p "$tree/run" "$tree/usr/lib"
+  ln -s usr/lib "$tree/lib64"
+  cp "$root/usr/bin/cryptsetup" "$tree/bin/cryptsetup"
+  # The loader lists the libraries of this root, which are not always those of the running system.
+  loader=ld-linux-x86-64.so.2
+  libraries="$("$root/usr/lib/$loader" --library-path "$root/usr/lib" --list \
+    "$root/usr/bin/cryptsetup")" || die "cannot find the libraries of cryptsetup"
+  for library in $loader $(printf '%s\n' "$libraries" | sed -n 's/^[[:space:]]*\([^ ]*\) => .*/\1/p'); do
+    cp -L "$root/usr/lib/$library" "$tree/usr/lib/${library##*/}" || die "cannot copy $library"
+  done
+  # The layout of the keyboard, for typing the passphrase.
+  KEYMAP=
+  if [ -r "$root/etc/vconsole.conf" ]; then
+    # shellcheck source=/dev/null  # Settings of this computer.
+    . "$root/etc/vconsole.conf"
+  fi
+  if [ -n "$KEYMAP" ]; then
+    loadkeys -q --bkeymap "$KEYMAP" > "$tree/keymap" || die "there is no keyboard layout $KEYMAP"
+  fi
+  for applet in loadkmap mkdir; do
+    ln -s busybox "$tree/bin/$applet"
+  done
+fi
+
 # The id of an image is a hash of what goes into it. It is on the kernel command
 # line, so it also tells which image the running system was started from.
-read -r cmdline < "$root/etc/kernel/cmdline"
 id="$({
   printf '%s\n' "$version" "$cmdline"
-  cat "$kernel" "$lib/stub.efi" "$tree/init" "$tree/bin/busybox" "$root/etc/os-release"
+  cat "$kernel" "$lib/stub.efi" "$root/etc/os-release"
+  (cd "$tree" && find . -type f | LC_ALL=C sort | while IFS= read -r file; do sha256sum "$file"; done)
 } | sha256sum | cut -c 1-16)"
 
 id_from() {
@@ -60,7 +96,7 @@ if [ "$(image_id "$current")" = "$id" ] \
 fi
 
 echo "rebuild-uki: building an image for Linux $version"
-(cd "$tree" && find . | sort | cpio -o -H newc -R 0:0) 2> /dev/null | gzip > "$work/initrd.img"
+(cd "$tree" && find . | LC_ALL=C sort | busybox cpio -o -H newc -R 0:0) 2> /dev/null | gzip > "$work/initrd.img"
 xync-mkuki --linux "$kernel" --initrd "$work/initrd.img" --uname "$version" \
   --cmdline "$cmdline xync.image=$id" --os-release "$root/etc/os-release" \
   --stub "$lib/stub.efi" --output "$work/uki.efi"

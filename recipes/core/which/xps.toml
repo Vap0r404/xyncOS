@@ -1,0 +1,21 @@
+[package]
+name = "which"
+version = "2.26"
+release = 1
+description = "Shows where a program is"
+license = "GPL-3.0-or-later"
+source = "https://ftp.gnu.org/gnu/which/which-2.26.tar.gz"
+sha256 = "758dc7d6fb44b9a2812a2884cacc6d19227dd3258d165357381a752cfa94f4b2"
+depends = ["glibc"]
+
+[build]
+depends = ["gcc", "make"]
+cflags = "-O3 -march=x86-64-v3 -flto=auto"
+steps = [
+  './configure --prefix=/usr --libdir=/usr/lib --bindir=/usr/bin --sbindir=/usr/bin',
+  'make -j"$(nproc)"',
+  'make install DESTDIR="$PKGDIR"',
+  'rm -rf "$PKGDIR"/usr/share/{doc,info}',
+  'grep -rlZP "\A\x7fELF" "$PKGDIR/usr" | xargs -0 strip --strip-unneeded',
+  'install -Dm644 COPYING "$PKGDIR/usr/share/licenses/which/COPYING"',
+]

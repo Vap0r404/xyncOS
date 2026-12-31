@@ -1,0 +1,45 @@
+[package]
+name = "shadow"
+version = "4.21.1"
+release = 1
+description = "Tools for accounts, such as passwd, useradd and login"
+license = "BSD-3-Clause"
+source = "https://github.com/shadow-maint/shadow/releases/download/4.21.1/shadow-4.21.1.tar.xz"
+sha256 = "152995040083fff50aab77be76e674efe1dab32958e03deb37f8cbd06efb0e5a"
+depends = ["glibc", "libxcrypt", "xync-filesystem"]
+
+[build]
+depends = ["gcc", "libxcrypt", "make", "pkgconf"]
+cflags = "-O3 -march=x86-64-v3 -flto=auto"
+steps = [
+  '''
+  ./configure --prefix=/usr --libdir=/usr/lib --bindir=/usr/bin --sbindir=/usr/bin \
+    --sysconfdir=/etc --disable-static --disable-nls --without-libpam --without-selinux \
+    --without-audit --without-libbsd --without-acl --without-attr --without-nscd --without-sssd \
+    --with-yescrypt --without-group-name-max-length
+  ''',
+  'make -j"$(nproc)"',
+  'make install DESTDIR="$PKGDIR"',
+  # It ignores --sbindir.
+  'mv "$PKGDIR"/usr/sbin/* "$PKGDIR/usr/bin/" && rmdir "$PKGDIR/usr/sbin"',
+  # Other packages have these: coreutils groups, and util-linux nologin, vipw and vigr.
+  'rm -f "$PKGDIR"/usr/bin/{groups,nologin,vipw,vigr,logoutd,newgrp,sg} "$PKGDIR"/usr/lib/*.{la,so}',
+  'rm -rf "$PKGDIR/usr/include" "$PKGDIR/etc"',
+  # The manual pages are ready in the source, but only installed if they are made again.
+  '''
+  for page in man/*.[1-8]; do
+    name=$(basename "${page%.*}")
+    if [ -e "$PKGDIR/usr/bin/$name" ] || [ "${page##*.}" = 5 ]; then
+      install -Dm644 "$page" "$PKGDIR/usr/share/man/man${page##*.}/${page##*/}"
+    fi
+  done
+  ''',
+  # Only passwd runs as root for normal users, who could not change their password otherwise.
+  # To become root, there is doas.
+  'find "$PKGDIR" -type f -perm /6000 -exec chmod u-s,g-s {} +',
+  'chmod 4755 "$PKGDIR/usr/bin/passwd"',
+  'rm -rf "$PKGDIR"/usr/share/{doc,info}',
+  'grep -rlZP "\A\x7fELF" "$PKGDIR/usr" | xargs -0 strip --strip-unneeded',
+  'cp -r "$RECIPE_DIR/files/." "$PKGDIR"',
+  'install -Dm644 COPYING "$PKGDIR/usr/share/licenses/shadow/COPYING"',
+]

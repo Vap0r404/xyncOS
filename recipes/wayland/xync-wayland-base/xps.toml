@@ -1,9 +1,9 @@
 [package]
 name = "xync-wayland-base"
 version = "0.1.0"
-release = 3
+release = 4
 description = "Everything a Wayland desktop needs except for the compositor"
-license = "MPL-2.0"
+license = "EPL-2.0"
 depends = [
   "dbus", "dinit", "foot", "fuzzel", "jetbrains-mono", "libinput", "libxkbcommon",
   "linux-firmware-graphics", "linux-mainline", "mesa", "noto-fonts", "pipewire", "seatd",

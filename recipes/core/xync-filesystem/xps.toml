@@ -1,9 +1,9 @@
 [package]
 name = "xync-filesystem"
 version = "0.1.0"
-release = 6
+release = 7
 description = "Directory layout, base configuration and boot services"
-license = "MPL-2.0"
+license = "EPL-2.0"
 
 [build]
 # Everything is in files/, except for empty directories, links and modes, which

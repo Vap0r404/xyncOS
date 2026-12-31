@@ -1,0 +1,9 @@
+# Sets the clock from the servers in /etc/chrony.conf. Not enabled by default: link it into
+# boot.d. xcellent does that.
+
+type = process
+command = /usr/lib/xync/chronyd
+restart = true
+depends-on = early-init
+# Without a network, it tries again later.
+after = dhcpcd

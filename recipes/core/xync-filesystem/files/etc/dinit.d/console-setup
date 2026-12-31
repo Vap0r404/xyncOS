@@ -1,0 +1,7 @@
+# Sets the keyboard layout and the font of the text consoles, as in /etc/vconsole.conf.
+
+type = scripted
+command = /usr/lib/xync/console-setup
+depends-on = early-init
+# The driver of the graphics card resets the font.
+waits-for = load-drivers

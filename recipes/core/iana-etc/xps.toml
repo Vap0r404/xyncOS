@@ -1,0 +1,16 @@
+[package]
+name = "iana-etc"
+version = "20261224"
+release = 1
+description = "Names of network protocols and services"
+license = "CC0-1.0"
+source = "https://github.com/Mic92/iana-etc/releases/download/20261224/iana-etc-20261224.tar.gz"
+sha256 = "13d982c67a4f8c2bbea2d33fbddfcdabf006a54c98b0f2cc24256f71cb379d40"
+# The lists of IANA are in the public domain (CC0), and have no file with a license.
+depends = ["xync-filesystem"]
+
+[build]
+steps = [
+  'install -Dm644 -t "$PKGDIR/etc" protocols services',
+  'rm -rf "$PKGDIR"/usr/share/{doc,info}',
+]

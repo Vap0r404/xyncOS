@@ -1,0 +1,11 @@
+# Lets other computers log in to this one. Not enabled by default. To turn it on:
+#   doas ln -s ../sshd /etc/dinit.d/boot.d/sshd
+#   doas ln -s ../nftables.available/ssh.nft /etc/nftables.d/ssh.nft
+#   doas dinitctl restart nftables
+#   doas dinitctl start sshd
+
+type = process
+command = /usr/lib/xync/sshd
+restart = true
+depends-on = early-init
+after = nftables

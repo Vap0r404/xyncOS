@@ -19,4 +19,6 @@ seat:x:84:
 power:x:85:
 clock:x:86:
 sgx:x:87:
+chrony:x:88:
+sshd:x:89:
 nobody:x:65534:

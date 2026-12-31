@@ -1,0 +1,2 @@
+# Allow connections to the SSH server.
+add rule inet xync allowed tcp dport 22 accept

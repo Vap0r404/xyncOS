@@ -1,0 +1,29 @@
+[package]
+name = "openssl"
+version = "4.1.1"
+release = 1
+description = "Library and tool for encryption and TLS"
+license = "Apache-2.0"
+source = "https://github.com/openssl/openssl/releases/download/openssl-4.1.1/openssl-4.1.1.tar.gz"
+sha256 = "cb6a1080edd2f71fd0cf785d57df479fe67998aa166151f407cb50e50db8fc62"
+depends = ["ca-certificates", "glibc"]
+
+[build]
+depends = ["gcc", "make", "perl"]
+cflags = "-O3 -march=x86-64-v3"
+# No LTO: much of the library is assembly.
+steps = [
+  # It records the flags of the compiler, of which one has the path of the build directory.
+  '''sed -i 's,^my $date = ,$cflags =~ s/ -ffile-prefix-map=\\S+//g;\n&,' util/mkbuildinf.pl''',
+  '''
+  ./Configure linux-x86_64 --prefix=/usr --libdir=lib --openssldir=/etc/ssl \
+    shared enable-ktls enable-ec_nistp_64_gcc_128 no-static-engine no-tests no-ssl3 no-weak-ssl-ciphers no-docs
+  ''',
+  'make -j"$(nproc)"',
+  'make install DESTDIR="$PKGDIR"',
+  # These need Perl, which is not packaged. The certificates are in ca-certificates.
+  'rm -rf "$PKGDIR"/etc/ssl/{certs,misc,private} "$PKGDIR"/usr/bin/c_rehash "$PKGDIR"/usr/lib/*.a',
+  'rm -rf "$PKGDIR"/usr/share/{doc,info}',
+  'grep -rlZP "\A\x7fELF" "$PKGDIR/usr" | xargs -0 strip --strip-unneeded',
+  'install -Dm644 LICENSE.txt "$PKGDIR/usr/share/licenses/openssl/LICENSE.txt"',
+]

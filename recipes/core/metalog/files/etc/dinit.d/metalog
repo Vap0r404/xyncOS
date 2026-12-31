@@ -1,0 +1,6 @@
+# The system logger. Not enabled by default: link it into boot.d. xcellent does that.
+
+type = process
+command = /usr/bin/metalog
+restart = true
+depends-on = early-init

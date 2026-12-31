@@ -1,0 +1,32 @@
+[package]
+name = "openssh"
+version = "10.7p2"
+release = 1
+description = "Logs in to other computers, and lets others log in to this one"
+license = "BSD-2-Clause AND ISC"
+source = "https://github.com/openssh/openssh-portable.git"
+commit = "5e40d7ea67ed844661e51539d169c20f6c8cfc07"
+sha256 = "3a7700861f24ac1ea728a011c30b700ab4b76ff7b2de228deca974c6e546fe20"
+depends = ["dinit", "glibc", "libxcrypt", "openssl", "xync-filesystem", "zlib"]
+
+[build]
+depends = ["autoconf", "automake", "gcc", "libxcrypt", "make", "openssl", "zlib"]
+cflags = "-O3 -march=x86-64-v3 -flto=auto"
+steps = [
+  'autoreconf -fi',
+  '''
+  ./configure --with-mantype=doc --prefix=/usr --sbindir=/usr/bin --libexecdir=/usr/lib/ssh --sysconfdir=/etc/ssh \
+    --with-privsep-path=/var/empty --with-privsep-user=sshd --with-pid-dir=/run \
+    --with-default-path=/usr/bin --with-superuser-path=/usr/bin --without-zlib-version-check \
+    --without-pam --without-selinux --disable-lastlog --disable-wtmp --disable-strip
+  ''',
+  'make -j"$(nproc)"',
+  'make install-nokeys DESTDIR="$PKGDIR" STRIP_OPT=',
+  # It would be set-user-ID root, and is only for logins with the key of a whole computer.
+  'rm -f "$PKGDIR"/usr/lib/ssh/ssh-keysign "$PKGDIR"/usr/share/man/man8/ssh-keysign.8',
+  'rm -rf "$PKGDIR/var"',
+  'rm -rf "$PKGDIR"/usr/share/{doc,info}',
+  'grep -rlZP "\A\x7fELF" "$PKGDIR/usr" | xargs -0 strip --strip-unneeded',
+  'cp -r "$RECIPE_DIR/files/." "$PKGDIR"',
+  'install -Dm644 LICENCE "$PKGDIR/usr/share/licenses/openssh/LICENCE"',
+]

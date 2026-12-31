@@ -29,5 +29,11 @@ mount -o remount,rw /
 # A missing data disk must not keep the system from starting.
 mount -a || echo "early-init: some filesystems in /etc/fstab were not mounted" >&2
 
-hostname -F /etc/hostname
+# `hostname` cannot read a file in every version of it.
+name="$(head -n 1 /etc/hostname)" || name=
+[ -z "$name" ] || printf %s "$name" > /proc/sys/kernel/hostname
+for file in /etc/sysctl.d/*.conf; do
+  # A setting that this kernel does not have must not keep the system from starting.
+  [ ! -r "$file" ] || sysctl -q -p "$file" || true
+done
 : > /run/utmp

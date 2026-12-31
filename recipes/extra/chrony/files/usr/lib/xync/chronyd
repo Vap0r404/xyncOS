@@ -1,0 +1,5 @@
+#!/bin/sh
+# Run chronyd in the foreground. It gives up its rights as root after the start.
+set -eu
+install -d -m 0750 -o chrony -g chrony /var/lib/chrony /run/chrony
+exec /usr/bin/chronyd -n

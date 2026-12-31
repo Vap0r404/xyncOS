@@ -1,0 +1,53 @@
+#!/bin/sh
+# Make the locales that /etc/locale.gen lists, and remove those that it does not list.
+#
+# Usage: locale-gen [--dry-run]
+set -eu
+dry_run=false
+case ${1:-} in
+  '') ;;
+  --dry-run) dry_run=true ;;
+  *) echo "usage: locale-gen [--dry-run]" >&2; exit 2 ;;
+esac
+run() {
+  if $dry_run; then echo "+ $*"; else "$@"; fi
+}
+
+root=${XPS_ROOT:-/}
+root=${root%/}
+list=$root/etc/locale.gen
+directory=$root/usr/lib/locale
+[ -r "$list" ] || exit 0
+
+# The name of a locale's directory, as localedef writes it: de_DE.UTF-8 is de_DE.utf8.
+wanted=' C.utf8 '
+result=0
+while read -r name charset _; do
+  case $name in '' | '#'*) continue ;; esac
+  if ! grep -qxF "$name $charset" "$root/usr/share/i18n/SUPPORTED"; then
+    echo "locale-gen: $name $charset is not in /usr/share/i18n/SUPPORTED" >&2
+    result=1
+    continue
+  fi
+  # aa_BB.UTF-8@modifier is made from the source file aa_BB@modifier.
+  language=${name%%[.@]*}
+  modifier=
+  case $name in *@*) modifier=@${name#*@} ;; esac
+  codeset=$(printf %s "$charset" | tr '[:upper:]' '[:lower:]' | tr -cd '[:alnum:]')
+  case $name in
+    *.*) target=$language.$codeset$modifier ;;
+    *) target=$name ;;
+  esac
+  wanted="$wanted$target "
+  echo "locale-gen: $name"
+  run env I18NPATH="$root/usr/share/i18n" localedef --no-archive ${root:+--prefix="$root"} -i "$language$modifier" -f "$charset" \
+    -A "$root/usr/share/locale/locale.alias" "$name" || result=1
+done < "$list"
+
+for path in "$directory"/*; do
+  # Only what looks like a locale, and never what is still wanted.
+  [ -f "$path/LC_CTYPE" ] || continue
+  case $wanted in *" ${path##*/} "*) continue ;; esac
+  run rm -r "$path"
+done
+exit "$result"

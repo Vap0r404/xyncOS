@@ -1,10 +1,10 @@
 [package]
 name = "xync-boot"
 version = "0.1.0"
-release = 1
+release = 2
 description = "Builds and signs the boot files after kernel updates"
-license = "MPL-2.0"
-depends = ["binutils", "busybox", "limine", "sbctl", "shim", "xync-filesystem"]
+license = "EPL-2.0"
+depends = ["binutils", "busybox", "limine", "sbctl", "shim", "xync-base", "xync-filesystem"]
 
 [build]
 depends = ["mingw-w64-gcc"]

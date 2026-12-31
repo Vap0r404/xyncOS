@@ -1,0 +1,30 @@
+[package]
+name = "bzip2"
+version = "1.0.8"
+release = 1
+description = "Compression library and tools for .bz2"
+license = "bzip2-1.0.6"
+source = "https://gitlab.com/bzip2/bzip2.git"
+commit = "6a8690fc8d26c815e798c588f796eabe9d684cf0"
+sha256 = "93826bd400d6b1ad620678b301b0f21e1bcddcca855747aaa415d20721394fe3"
+depends = ["glibc"]
+
+[build]
+depends = ["gcc", "make"]
+cflags = "-O3 -march=x86-64-v3 -flto=auto"
+steps = [
+  # The library first, and then the program, which uses it.
+  'make -f Makefile-libbz2_so CC="gcc $CFLAGS -D_FILE_OFFSET_BITS=64"',
+  'install -Dm755 bzip2-shared "$PKGDIR/usr/bin/bzip2"',
+  'install -Dm755 -t "$PKGDIR/usr/lib" libbz2.so.1.0.8',
+  'ln -s libbz2.so.1.0.8 "$PKGDIR/usr/lib/libbz2.so.1.0"',
+  'ln -s libbz2.so.1.0.8 "$PKGDIR/usr/lib/libbz2.so"',
+  'install -Dm644 -t "$PKGDIR/usr/include" bzlib.h',
+  'ln -s bzip2 "$PKGDIR/usr/bin/bunzip2"',
+  'ln -s bzip2 "$PKGDIR/usr/bin/bzcat"',
+  'install -m755 bzgrep bzmore bzdiff "$PKGDIR/usr/bin"',
+  'install -Dm644 -t "$PKGDIR/usr/share/man/man1" bzip2.1 bzgrep.1 bzmore.1 bzdiff.1',
+  'rm -rf "$PKGDIR"/usr/share/{doc,info}',
+  'grep -rlZP "\A\x7fELF" "$PKGDIR/usr" | xargs -0 strip --strip-unneeded',
+  'install -Dm644 LICENSE "$PKGDIR/usr/share/licenses/bzip2/LICENSE"',
+]

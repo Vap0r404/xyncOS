@@ -1,0 +1,30 @@
+[package]
+name = "metalog"
+version = "20260811"
+release = 1
+description = "System logger, which writes to /var/log and removes old logs"
+license = "GPL-2.0-or-later"
+source = "https://github.com/hvisage/metalog.git"
+commit = "1f3256cb9060c6c8c31660232f321f2b76d8c59b"
+sha256 = "44c0211b842b1985711bfc3e663c50b9eaafc225b3155c057986839c6bcbbbe1"
+depends = ["dinit", "glibc", "pcre2", "xync-filesystem"]
+
+[build]
+depends = [
+  "autoconf", "autoconf-archive", "automake", "gcc", "make", "pcre2-devel", "pkgconf",
+]
+cflags = "-O3 -march=x86-64-v3 -flto=auto"
+steps = [
+  'autoreconf -fi',
+  '''
+  ./configure --prefix=/usr --libdir=/usr/lib --bindir=/usr/bin --sbindir=/usr/bin \
+    --sysconfdir=/etc --localstatedir=/var
+  ''',
+  'make -j"$(nproc)"',
+  'make install DESTDIR="$PKGDIR"',
+  'rm -rf "$PKGDIR/etc"',
+  'rm -rf "$PKGDIR"/usr/share/{doc,info}',
+  'grep -rlZP "\A\x7fELF" "$PKGDIR/usr" | xargs -0 strip --strip-unneeded',
+  'cp -r "$RECIPE_DIR/files/." "$PKGDIR"',
+  'install -Dm644 COPYING "$PKGDIR/usr/share/licenses/metalog/COPYING"',
+]

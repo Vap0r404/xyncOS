@@ -1,0 +1,29 @@
+[package]
+name = "nftables"
+version = "1.1.7"
+release = 1
+description = "Firewall"
+license = "GPL-2.0-only"
+source = "https://www.netfilter.org/pub/nftables/nftables-1.1.7.tar.xz"
+sha256 = "a6fbf060d8d4fff001517a2b94f356bb4366bfbf0ba366366f9d27cc38caa58f"
+depends = ["dinit", "glibc", "libmnl", "libnftnl", "xync-filesystem"]
+
+[build]
+depends = ["bison", "flex", "gcc", "libmnl", "libnftnl", "linux-headers", "make", "pkgconf"]
+cflags = "-O3 -march=x86-64-v3 -flto=auto"
+steps = [
+  '''
+  ./configure --prefix=/usr --libdir=/usr/lib --bindir=/usr/bin --sbindir=/usr/bin \
+    --sysconfdir=/etc --disable-static --disable-debug --with-mini-gmp --without-cli \
+    --without-json --without-xtables --disable-man-doc
+  ''',
+  'make -j"$(nproc)"',
+  'make install DESTDIR="$PKGDIR"',
+  'rm "$PKGDIR"/usr/lib/*.la',
+  'rm -rf "$PKGDIR/etc" "$PKGDIR/usr/share/nftables"',
+  'install -Dm644 -t "$PKGDIR/usr/share/man/man8" doc/nft.8',
+  'rm -rf "$PKGDIR"/usr/share/{doc,info}',
+  'grep -rlZP "\A\x7fELF" "$PKGDIR/usr" | xargs -0 strip --strip-unneeded',
+  'cp -r "$RECIPE_DIR/files/." "$PKGDIR"',
+  'install -Dm644 COPYING "$PKGDIR/usr/share/licenses/nftables/COPYING"',
+]

@@ -49,7 +49,9 @@ hl.config({
     },
     ecosystem = { no_update_news = true, no_donation_nag = true },
     input = {
-        kb_layout = "us", -- for example "de", or "us,pl"
+        -- The layout in /etc/vconsole.conf. For another one, write for example "us,pl" here.
+        kb_layout = os.getenv("XKB_DEFAULT_LAYOUT") or "us",
+        kb_variant = os.getenv("XKB_DEFAULT_VARIANT") or "",
         follow_mouse = 1,
         touchpad = { natural_scroll = true },
     },
