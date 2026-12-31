@@ -1,6 +1,8 @@
 //! Btrfs snapshots of the live root, and rolling back to them.
 
+use std::collections::HashSet;
 use std::fs;
+use std::num::NonZeroUsize;
 use std::os::unix::fs::{DirBuilderExt, MetadataExt, PermissionsExt};
 use std::path::{Path, PathBuf};
 use std::process::Command;
@@ -8,6 +10,7 @@ use std::time::{SystemTime, UNIX_EPOCH};
 
 use anyhow::{Context, Result, bail, ensure};
 
+use crate::repo::Config;
 use crate::root::{self, Root, is_superuser};
 use crate::{db, hooks};
 
@@ -101,6 +104,81 @@ pub fn list() -> Result<()> {
         println!("{id:>4}  {name}");
     }
     Ok(())
+}
+
+/// Delete all but the newest snapshots. `keep` replaces the number in the configuration.
+pub fn prune(root: &Root, keep: Option<NonZeroUsize>, dry_run: bool) -> Result<()> {
+    ensure!(is_superuser(), "prune needs root privileges");
+    let _lock = db::lock(root)?;
+    ensure!(root_mount()?.is_some(), "prune needs a Btrfs root filesystem");
+    let keep = keep.map_or_else(|| Ok(Config::load(root)?.keep_snapshots), anyhow::Ok)?;
+    if delete_oldest(keep, dry_run)? == 0 {
+        println!("Nothing to prune");
+    }
+    Ok(())
+}
+
+/// Prune after a transaction, if the configuration says so. The caller holds the lock. A
+/// failure is only a warning, because the transaction itself is complete.
+pub fn auto_prune(root: &Root) {
+    let result = (|| {
+        if !root.is_live() || root_mount()?.is_none() {
+            return Ok(0);
+        }
+        let config = Config::load(root)?;
+        if config.auto_prune { delete_oldest(config.keep_snapshots, false) } else { Ok(0) }
+    })();
+    if let Err(error) = result {
+        eprintln!("warning: cannot delete old snapshots: {error:#}");
+    }
+}
+
+fn delete_oldest(keep: NonZeroUsize, dry_run: bool) -> Result<usize> {
+    let snapshots = snapshots()?;
+    let mountinfo = fs::read_to_string("/proc/self/mountinfo")?;
+    let mounted = mounted_subvolumes(&mountinfo);
+    // The snapshot that the running root was restored from.
+    let origin = subvolume_field("/", "Parent UUID:")?;
+    let mut deleted = 0;
+    for name in oldest(&snapshots, keep) {
+        let path = format!("{SNAPSHOTS}/{name}");
+        if mounted.contains(name) {
+            println!("Keeping {name}, which is in use");
+        } else if origin.is_some() && subvolume_field(&path, "UUID:")? == origin {
+            println!("Keeping {name}, which this system was restored from");
+        } else if dry_run {
+            println!("Would delete {name}");
+            deleted += 1;
+        } else {
+            btrfs(&["subvolume", "delete", &path])?;
+            println!("Deleted snapshot {name}");
+            deleted += 1;
+        }
+    }
+    Ok(deleted)
+}
+
+/// All but the newest snapshots of a list that is sorted by age.
+fn oldest(snapshots: &[(u64, String)], keep: NonZeroUsize) -> impl Iterator<Item = &str> {
+    let surplus = snapshots.len().saturating_sub(keep.get());
+    snapshots[..surplus].iter().map(|(_, name)| name.as_str())
+}
+
+/// The names of all Btrfs subvolumes that are mounted anywhere, without their directories.
+fn mounted_subvolumes(mountinfo: &str) -> HashSet<&str> {
+    mountinfo
+        .lines()
+        .filter(|line| line.contains(" - btrfs "))
+        .filter_map(|line| line.split(' ').nth(3)?.rsplit('/').next())
+        .collect()
+}
+
+/// A line of `btrfs subvolume show`. A subvolume that is not a snapshot has the parent "-".
+fn subvolume_field(path: &str, field: &str) -> Result<Option<String>> {
+    let output = btrfs(&["subvolume", "show", path])?;
+    let value = output.lines().find_map(|line| line.trim().strip_prefix(field));
+    let value = value.with_context(|| format!("btrfs subvolume show {path} has no {field}"))?;
+    Ok(Some(value.trim().to_owned()).filter(|value| value != "-"))
 }
 
 /// Replace the root subvolume with a writable copy of a snapshot. The running
@@ -328,6 +406,31 @@ mod tests {
         assert_eq!(snapshot_id("pre-xps-12-20261229T170405Z"), Some(12));
         assert_eq!(snapshot_id("pre-xps-x-1"), None);
         assert_eq!(snapshot_id("home"), None);
+    }
+
+    #[test]
+    fn prunes_the_oldest_snapshots() {
+        let mut snapshots: Vec<(u64, String)> = ["9-c", "10-a", "2-b", "1-d"]
+            .map(|name| format!("{PREFIX}{name}"))
+            .map(|name| (snapshot_id(&name).unwrap(), name))
+            .into();
+        snapshots.sort();
+        let names = |keep| {
+            oldest(&snapshots, NonZeroUsize::new(keep).unwrap())
+                .map(|name| name.strip_prefix(PREFIX).unwrap())
+                .collect::<Vec<_>>()
+        };
+        assert_eq!(names(1), ["1-d", "2-b", "9-c"]);
+        assert_eq!(names(3), ["1-d"]);
+        assert!(names(4).is_empty() && names(100).is_empty());
+    }
+
+    #[test]
+    fn finds_mounted_subvolumes() {
+        let mounts = "30 1 0:25 /@ / rw shared:1 - btrfs /dev/vda2 rw,subvol=/@\n\
+                      31 30 0:25 /@snapshots/pre-xps-3-x /mnt ro - btrfs /dev/vda2 ro\n\
+                      32 30 0:26 /pre-xps-4-x /x rw - ext4 /dev/vdb rw\n";
+        assert_eq!(mounted_subvolumes(mounts), HashSet::from(["@", "pre-xps-3-x"]));
     }
 
     #[test]

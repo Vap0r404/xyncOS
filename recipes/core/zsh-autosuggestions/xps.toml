@@ -1,0 +1,15 @@
+[package]
+name = "zsh-autosuggestions"
+version = "0.7.1"
+release = 1
+description = "Suggests commands from the history while you type in zsh"
+license = "MIT"
+source = "https://github.com/zsh-users/zsh-autosuggestions.git"
+commit = "e52ee8ca55bcc56a17c828767a3f98f22a68d4eb"
+sha256 = "084bddc6f5317cc40f2b7edb2525ccc2a54e0376942b98e81327b93416cb0a28"
+
+[build]
+steps = [
+  'install -Dm644 -t "$PKGDIR/usr/share/zsh/plugins/zsh-autosuggestions" zsh-autosuggestions.zsh',
+  'install -Dm644 LICENSE "$PKGDIR/usr/share/licenses/zsh-autosuggestions/LICENSE"',
+]

@@ -183,7 +183,9 @@ fn apply(
     for (_, archive) in &packages {
         fs::remove_file(archive)?;
     }
-    run_hooks(root, &packages)
+    run_hooks(root, &packages)?;
+    btrfs::auto_prune(root);
+    Ok(())
 }
 
 fn run_hooks(root: &Root, packages: &[(Package, PathBuf)]) -> Result<()> {
@@ -346,6 +348,7 @@ pub fn remove(root: &Root, names: &[String]) -> Result<()> {
         remove_dirs(root, &record.dirs, &installed)?;
         db::delete(root, name)?;
     }
+    btrfs::auto_prune(root);
     Ok(())
 }
 

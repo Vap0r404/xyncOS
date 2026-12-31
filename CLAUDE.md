@@ -15,6 +15,7 @@ Look at the tree before relying on a tool.
 | `scripts/build-packages.py` | builds packages that depend on each other, in order | working |
 | `scripts/check-packages.py` | checks that packages declare the libraries they need | working |
 | `scripts/update-repo-index.py` | adds packages to the `repo.toml` index | working |
+| `scripts/published_index.py` | checks the signature of the published index, for the other scripts | working |
 | `scripts/publish-packages.sh` | uploads packages and the index to the release | CI only |
 | `tests/secure-boot/` | tests Secure Boot and kernel updates on an installed system | working |
 | `tests/btrfs-network/` | tests the network, snapshots and rollback on Btrfs | working |
@@ -40,8 +41,41 @@ Look at the tree before relying on a tool.
 
 ## Future direction
 
-Software is planned to come in four layers. This is a direction only: do not package,
-install or configure any of these tools until a task asks for it.
+This is a direction only: do not package, install or configure any of it until a task asks
+for it. The order of the steps:
+
+| Step | What |
+| --- | --- |
+| 10 | signed package index, and automatic deletion of old snapshots |
+| 11 | terminal system: the full GNU tools, manual pages, time zones, keyboard layouts, and the tools to build software, like `base-devel` of Arch |
+| 12 | one `xps` for every source of software |
+| 13 and later | our own graphical environment, everywhere |
+
+**Step 12:** `xps` stays the only command. Without a prefix it installs our own packages, and
+shows where else a program exists. `flathub:`, `nix:`, `arch:` and `debian:` choose another
+source, and `xps upgrade --all` updates all of them.
+
+- It drives the real tools (Flatpak, Nix, Distrobox with Podman), and does not convert packages.
+- These tools run as the user, not as root. For the AUR, it first shows a warning and the recipe.
+- Snapshots do not cover what these tools keep in home directories.
+- Flatpak and Distrobox need user namespaces, which the kernel has turned off for security.
+
+**Step 13 and later**, in this order:
+
+1. Qt 6 and Quickshell, and one shell of our own that is the same on Hyprland, Niri and SwayFX.
+   It needs a simple mode for computers without 3D, and the keys must work without it.
+2. A graphical live ISO: Niri with our own settings, a graphical `xcellent`, and a text mode
+   to fall back to.
+3. A login screen with `greetd` that starts the chosen desktop. If it fails, the text login
+   comes back.
+4. `xync-desktop`, a command and an app that install, remove and switch desktops and login
+   screens through `xps`.
+
+In the end only the minimal installation is without graphics.
+
+### Layers of software
+
+Software is planned to come in four layers:
 
 1. **Native packages with `xps`:** a lean repository of about 400 to 800 core and desktop
    packages, built with `-O3 -march=x86-64-v3 -flto=auto` where upstream supports it, and
@@ -123,7 +157,11 @@ shellcheck -x path/to/script.sh  # add -s bash if the file has no shebang
 - glibc does not support `-O3` or LTO. Do not use them for it or for `gcc-libs`.
 - BusyBox and `util-linux` must not install programs with the same name. Turn the one in
   BusyBox off in `recipes/core/busybox/config` if the full version is needed.
-- Settings of interactive shells go to `/etc/profile.d/NAME.sh`, which `/etc/shrc` reads.
+- Settings of interactive shells go to `/etc/profile.d/NAME.sh`, which `/etc/shrc` and
+  `/etc/zsh/zshrc` read. Write them for `sh`.
+- zsh is the shell of every user, with its settings in `recipes/core/zsh/files/etc/zsh/`. The
+  package `xync-filesystem` keeps `sh` for root, because it can be installed without zsh:
+  `xcellent` and `build-iso.sh` change it. Scripts use `sh` or `bash`, never zsh.
 - Service users are in `xync-filesystem`, in `passwd`, `group` and `shadow`.
 - Increase `release` when the package changes but `version` does not.
 - Validate with the dry run, then a real build as a normal user, as CI does: root hides
@@ -167,10 +205,21 @@ RUSTFLAGS="-C target-cpu=x86-64-v3" cargo build --release --target x86_64-unknow
 - Map every path in the target root with `Root::resolve`. Joining paths by hand
   follows symlinks out of the root.
 - Check everything that can fail before the snapshot and the first file change.
+- Pruning must never delete a mounted snapshot, or the one the running system was restored from.
 - Test changes to `src/btrfs.rs` on a loop-mounted Btrfs image, in a separate
   mount namespace. `cargo test` does not cover snapshots and rollback.
 - Set the same version in `Cargo.toml` and `xps/xps.toml`, and increase it for
   every change users should get: `xps upgrade` compares versions only.
+- `xps sync` only accepts a `repo.toml` with a valid `repo.toml.sig`, from a key in
+  `/etc/xps/keys/*.pub` or the one in `xps/keys/xyncos-rolling.pub`, which is compiled in.
+  Never add a way around this check, not even for tests: they sign with a throwaway key, which
+  `get-packages.py` makes (`test.key` and `test.pub`).
+- The secret key is only in the GitHub secret `XYNC_REPO_SIGNING_KEY`. Give it only to the step
+  that runs `publish-packages.sh`, with an `xps` that was compiled in the same workflow. That
+  script checks the published index before it signs a new one.
+- To change the key: `xps keygen`, add the new public key to the file as a second line, publish
+  xps, and change the secret after users had time to upgrade. Then remove the old line.
+- `xps/xps.conf` shows all settings and their defaults. Keep it the same as `Config`.
 - A hook `NAME` is the executable `/usr/lib/xps/hooks/NAME`, which gets the root
   to act on in `XPS_ROOT`. Hooks run on the live root only.
 - `.github/workflows/build-xps.yml` checks PRs, and on `main` publishes `xps` and
@@ -210,7 +259,7 @@ target/x86_64-unknown-linux-musl/release/xcellent --dry-run --disks tests/disks.
 ```bash
 python3 -m py_compile tests/vm.py tests/get-packages.py tests/installer/run.py
 tests/get-packages.py --release URL --output DIR NAME...
-iso-builder/build-iso.sh --repository file://DIR --xps DIR/xps
+iso-builder/build-iso.sh --repository file://DIR --xps DIR/xps --trust DIR/test.pub
 tests/installer/run.py --repository DIR dist/xyncos-rolling-x86_64_v3.iso
 ```
 
@@ -293,9 +342,9 @@ iso-builder/test-iso.sh --untrusted dist/xyncos-rolling-x86_64_v3.iso
 ```
 
 - Run the boot tests as a normal user, as CI does: root hides permission errors.
-- To test packages that are not published, put them in a directory with the `xps`
-  binary and a `repo.toml` from `scripts/update-repo-index.py`, and pass
-  `--repository file:///that/directory`.
+- It installs with the `xps` that was compiled in `xps/`, so compile that first.
+- To test packages that are not published, get them with `tests/get-packages.py`, and pass
+  `--repository file:///that/directory --trust that/directory/test.pub`.
 - Needed host packages are listed in `.github/workflows/build-iso.yml`, which
   publishes the ISO only after the boot tests pass.
 - The ISO starts with `shim`, so that it boots on PCs that only trust Microsoft. Its
@@ -341,7 +390,7 @@ tests/xync-stub/run.sh
 - After a change to `shim`, `limine`, `binutils`, `sbctl`, `xync-boot` or the hooks
   in xps, run this as a normal user. It needs internet access. `get-packages.py` only
   builds a package whose version or release is not published, so increase `release` first.
-  It always takes the published xps: to test another one, replace `DIR/xps`.
+  It packages `xps` and `xcellent` from the compiled binaries, so compile them first.
 
 ```bash
 shellcheck -x tests/secure-boot/build-disk.sh recipes/core/xync-boot/files/usr/bin/* \
@@ -416,7 +465,8 @@ tests/graphics/run.py DISK
 
 - After a change to a desktop or to how `xcellent` installs one, also build the live ISO from the
   same packages, as described under "xcellent installer", and run this. It installs Hyprland,
-  starts it, then adds and starts the other two:
+  starts it, then adds and starts the other two. It needs a newer QEMU than 8.2, which draws
+  SwayFX without its text. Look at the pictures in the logs too:
 
 ```bash
 python3 -m py_compile tests/installer/run.py tests/installer/desktop.py

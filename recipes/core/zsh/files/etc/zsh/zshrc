@@ -1,0 +1,105 @@
+# Settings of interactive shells for all users. Your own go to ~/.zshrc, which is read after
+# this file and can change everything here.
+
+# Packages add aliases and other settings for every shell in /etc/profile.d.
+for file in /etc/profile.d/*.sh(N-.r); do
+  emulate sh -c '. "$file"'
+done
+unset file
+
+# --- History: shared by all open shells, without duplicates ---
+HISTFILE=${XDG_STATE_HOME:-$HOME/.local/state}/zsh/history
+HISTSIZE=50000
+SAVEHIST=50000
+# A command that starts with a space is not saved.
+setopt share_history hist_ignore_all_dups hist_ignore_space hist_reduce_blanks hist_verify
+
+# --- Behaviour ---
+setopt auto_cd auto_pushd pushd_ignore_dups interactive_comments no_beep
+# Ctrl+S searches forward instead of stopping the output.
+setopt no_flow_control
+
+# --- Completion with Tab ---
+_xync_cache=${XDG_CACHE_HOME:-$HOME/.cache}/zsh
+(umask 077; mkdir -p "$_xync_cache" "${HISTFILE:h}") 2> /dev/null
+autoload -Uz compinit
+# -i leaves out files that another user could have changed.
+compinit -i -d "$_xync_cache/completions-$ZSH_VERSION"
+unset _xync_cache
+zstyle ':completion:*' menu select
+# Small letters also find capital ones.
+zstyle ':completion:*' matcher-list 'm:{a-z}={A-Z}' 'r:|[._-]=* r:|=*'
+zstyle ':completion:*' group-name ''
+zstyle ':completion:*:descriptions' format '%F{blue}%d%f'
+zstyle ':completion:*:warnings' format '%F{red}nothing found%f'
+zstyle ':completion:*' list-colors 'di=34' 'ln=36' 'ex=32' 'ma=30;42'
+
+# --- Keys ---
+bindkey -e
+autoload -Uz up-line-or-beginning-search down-line-or-beginning-search edit-command-line
+zle -N up-line-or-beginning-search
+zle -N down-line-or-beginning-search
+zmodload zsh/terminfo
+# What a key sends depends on the terminal, and on its mode.
+_xync_bind() {
+  local widget=$1 key
+  shift
+  for key; do
+    [[ -z $key ]] || bindkey -- "$key" "$widget"
+  done
+}
+# Up and Down search for commands that start with what is already typed.
+_xync_bind up-line-or-beginning-search "$terminfo[kcuu1]" '^[[A' '^[OA'
+_xync_bind down-line-or-beginning-search "$terminfo[kcud1]" '^[[B' '^[OB'
+_xync_bind beginning-of-line "$terminfo[khome]" '^[[H' '^[OH' '^[[1~'
+_xync_bind end-of-line "$terminfo[kend]" '^[[F' '^[OF' '^[[4~'
+_xync_bind delete-char "$terminfo[kdch1]" '^[[3~'
+_xync_bind reverse-menu-complete "$terminfo[kcbt]" '^[[Z'
+# Ctrl with Left and Right.
+_xync_bind backward-word '^[[1;5D'
+_xync_bind forward-word '^[[1;5C'
+unfunction _xync_bind
+
+# --- Prompt ---
+# sh does not understand this prompt, so do not pass it on.
+typeset +x PS1
+setopt prompt_subst
+autoload -Uz add-zsh-hook vcs_info
+zstyle ':vcs_info:*' enable git
+zstyle ':vcs_info:git:*' formats ' %F{magenta}%b%f'
+zstyle ':vcs_info:git:*' actionformats ' %F{magenta}%b%f %F{yellow}%a%f'
+_xync_prompt() {
+  vcs_info_msg_0_=
+  (( ! $+commands[git] )) || vcs_info
+}
+add-zsh-hook precmd _xync_prompt
+if [[ $TERM == (linux|vt*|dumb) ]]; then
+  # The text console has few characters and 16 colours.
+  PROMPT='%(?..%F{red}%?%f )%F{%(!.red.green)}%n@%m%f:%F{blue}%~%f${vcs_info_msg_0_}%(!.#.$) '
+else
+  # The name only matters for root and on other computers.
+  PROMPT='%(!.%F{red}%n%f .${SSH_CONNECTION:+%F{yellow\}%n@%m%f })%F{blue}%~%f${vcs_info_msg_0_} %F{%(?.#3ecf9a.red)}❯%f '
+  # The exit status of a command that failed.
+  RPROMPT='%(?..%F{red}%?%f)'
+  # The directory as the title of the window.
+  _xync_title() { print -Pn '\e]0;%~\a' }
+  add-zsh-hook precmd _xync_title
+fi
+
+# --- Colours ---
+alias ls='ls --color=auto' grep='grep --color=auto'
+alias ll='ls -lh' la='ls -lhA'
+
+# --- Suggestions from the history, which Right accepts, and colours while typing ---
+ZSH_AUTOSUGGEST_HIGHLIGHT_STYLE='fg=8'
+ZSH_AUTOSUGGEST_BUFFER_MAX_SIZE=200
+ZSH_HIGHLIGHT_MAXLENGTH=2000
+if [[ $TERM != dumb ]]; then
+  # The second one has to be the last thing that changes the line editor.
+  for file in \
+    /usr/share/zsh/plugins/zsh-autosuggestions/zsh-autosuggestions.zsh \
+    /usr/share/zsh/plugins/zsh-syntax-highlighting/zsh-syntax-highlighting.zsh; do
+    [[ ! -r $file ]] || source "$file"
+  done
+  unset file
+fi

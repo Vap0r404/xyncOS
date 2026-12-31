@@ -14,6 +14,7 @@ on:
       - scripts/build-recipe.py
       - scripts/build-requirements.txt
       - scripts/check-packages.py
+      - scripts/published_index.py
       - "iso-builder/**"
       - "tests/graphics/**"
       - "tests/installer/**"
@@ -297,8 +298,15 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends \
-            binutils dosfstools e2fsprogs fakeroot fdisk mtools ovmf python3-virt-firmware \
-            qemu-system-x86 zstd
+            binutils dosfstools e2fsprogs fakeroot fdisk mtools musl-tools ovmf \
+            python3-virt-firmware qemu-system-x86 zstd
+          rustup target add x86_64-unknown-linux-musl
+
+      - name: Compile xps
+        working-directory: xps
+        env:
+          RUSTFLAGS: -C target-cpu=x86-64-v3
+        run: cargo build --release --locked --target x86_64-unknown-linux-musl
 
       - name: Get the packages
         uses: actions/download-artifact@v8
@@ -368,6 +376,12 @@ jobs:
           RUSTFLAGS: -C target-cpu=x86-64-v3
         run: cargo build --release --locked --target "$TARGET"
 
+      - name: Compile xps
+        working-directory: xps
+        env:
+          RUSTFLAGS: -C target-cpu=x86-64-v3
+        run: cargo build --release --locked --target x86_64-unknown-linux-musl
+
       - name: Get the packages
         uses: actions/download-artifact@v8
         with:
@@ -381,7 +395,7 @@ jobs:
           tests/get-packages.py --release "$RELEASE" --output repository --with-depends \
             binutils btrfs-progs busybox ca-certificates dhcpcd dinit gcc-libs glibc iwd \
             libxcrypt limine linux-firmware-network linux-mainline opendoas sbctl shim \
-            util-linux wireless-regdb xync-boot xync-filesystem \
+            util-linux wireless-regdb xync-boot xync-filesystem zsh \
             xync-desktop-hyprland xync-desktop-niri xync-desktop-swayfx
           tests/get-packages.py --release "$RELEASE" --output repository xcellent
 
@@ -391,7 +405,7 @@ jobs:
       - name: Build the live ISO
         run: |
           iso-builder/build-iso.sh --repository "file://$PWD/repository" \
-            --xps "$PWD/repository/xps"
+            --xps "$PWD/repository/xps" --trust repository/test.pub
 
       - name: Install a desktop and start all of them
         run: |
@@ -423,13 +437,25 @@ jobs:
     permissions:
       contents: write
     env:
-      GH_TOKEN: ${{ github.token }}
       TAG: x86_64_v3-rolling
     steps:
       - name: Check out repository
         uses: actions/checkout@v7
         with:
           persist-credentials: false
+
+      - name: Install musl toolchain
+        timeout-minutes: 20
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends musl-tools zstd
+          rustup target add x86_64-unknown-linux-musl
+
+      - name: Compile xps
+        working-directory: xps
+        env:
+          RUSTFLAGS: -C target-cpu=x86-64-v3
+        run: cargo build --release --locked --target x86_64-unknown-linux-musl
 
       - name: Download packages
         uses: actions/download-artifact@v8
@@ -439,4 +465,7 @@ jobs:
           merge-multiple: true
 
       - name: Publish packages and index
-        run: scripts/publish-packages.sh dist/*.xps
+        env:
+          GH_TOKEN: ${{ github.token }}
+          XYNC_REPO_SIGNING_KEY: ${{ secrets.XYNC_REPO_SIGNING_KEY }}
+        run: scripts/publish-packages.sh xps/target/x86_64-unknown-linux-musl/release/xps dist/*.xps

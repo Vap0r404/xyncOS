@@ -25,6 +25,8 @@ struct Spec<'a> {
 
 struct Fixture {
     tmp: TempDir,
+    /// Signs the repository.
+    secret: String,
     index: BTreeMap<String, String>,
 }
 
@@ -39,7 +41,25 @@ impl Fixture {
         fs::create_dir_all(tmp.path().join("root/etc/xps")).unwrap();
         let config = format!("repository = \"file://{}/repo\"\n", tmp.path().display());
         fs::write(tmp.path().join("root/etc/xps/xps.conf"), config).unwrap();
-        Self { tmp, index: BTreeMap::new() }
+        let (public, secret) = keygen();
+        fs::create_dir(tmp.path().join("root/etc/xps/keys")).unwrap();
+        fs::write(tmp.path().join("root/etc/xps/keys/test.pub"), public).unwrap();
+        Self { tmp, secret, index: BTreeMap::new() }
+    }
+
+    fn repo(&self, path: &str) -> PathBuf {
+        self.tmp.path().join("repo").join(path)
+    }
+
+    fn sign(&self, secret: &str) {
+        let output = Command::new(env!("CARGO_BIN_EXE_xps"))
+            .arg("sign")
+            .arg(self.repo("repo.toml"))
+            .args(["--key-env", "TEST_KEY"])
+            .env("TEST_KEY", secret)
+            .output()
+            .unwrap();
+        assert!(output.status.success(), "{output:?}");
     }
 
     fn root(&self, path: &str) -> PathBuf {
@@ -113,6 +133,7 @@ impl Fixture {
         );
         let index: String = self.index.values().cloned().collect();
         fs::write(self.tmp.path().join("repo/repo.toml"), index).unwrap();
+        self.sign(&self.secret);
         self.xps(&["sync"]);
     }
 
@@ -140,6 +161,15 @@ impl Fixture {
         assert!(!success, "xps {args:?} did not fail:\n{output}");
         assert!(output.contains(message), "no {message:?} in:\n{output}");
     }
+}
+
+/// Return a new public and secret key.
+fn keygen() -> (String, String) {
+    let output = Command::new(env!("CARGO_BIN_EXE_xps")).arg("keygen").output().unwrap();
+    assert!(output.status.success());
+    let text = String::from_utf8(output.stdout).unwrap();
+    let mut lines = text.lines().map(str::to_owned);
+    (lines.next().unwrap(), lines.next().unwrap())
 }
 
 fn exists(path: &Path) -> bool {
@@ -337,4 +367,80 @@ fn needs_a_synced_index_and_a_safe_url() {
     fixture.xps_fails(&["rollback"], "only works on the live root");
     fs::write(fixture.root("etc/xps/xps.conf"), "repository = \"http://example.com\"\n").unwrap();
     fixture.xps_fails(&["sync"], "must be an https:// or file:/// URL");
+}
+
+#[test]
+fn sync_only_accepts_a_signed_index() {
+    let mut fixture = Fixture::new();
+    fixture.publish("app", &Spec { version: "1", files: &[("usr/x", "x")], ..Default::default() });
+    let (index, signature) = (fixture.repo("repo.toml"), fixture.repo("repo.toml.sig"));
+    let good = fs::read_to_string(&index).unwrap();
+    let good_signature = fs::read_to_string(&signature).unwrap();
+    let cached = || fixture.read("var/lib/xps/sync/repo.toml");
+    let refused = |message| {
+        fixture.xps_fails(&["sync"], "SECURITY: cannot verify the repository index");
+        fixture.xps_fails(&["sync"], message);
+        assert_eq!(cached(), good);
+    };
+
+    fs::write(&index, good.replace("The app package", "An evil package")).unwrap();
+    refused("the signature does not match");
+    fs::remove_file(&signature).unwrap();
+    refused("there is no signature");
+    fs::write(&signature, "").unwrap();
+    refused("does not start with xps-signature:");
+    // Signed, but by someone else.
+    fixture.sign(&keygen().1);
+    refused("not from a trusted key");
+
+    // An index that is signed, but not valid.
+    fs::write(&index, "junk").unwrap();
+    fixture.sign(&fixture.secret);
+    fixture.xps_fails(&["sync"], "invalid repository index");
+    assert_eq!(cached(), good);
+
+    // A key file that cannot be read must not be ignored.
+    fs::write(&index, &good).unwrap();
+    fs::write(&signature, good_signature).unwrap();
+    fixture.xps(&["sync"]);
+    fs::write(fixture.root("etc/xps/keys/other.pub"), "junk").unwrap();
+    refused("invalid key in");
+    // No connection is not a security problem.
+    fs::remove_file(&index).unwrap();
+    let (success, output) = fixture.run(&["sync"]);
+    assert!(!success && output.contains("repo.toml") && !output.contains("SECURITY"), "{output}");
+    fs::write(&index, &good).unwrap();
+    fs::remove_file(fixture.root("etc/xps/keys/other.pub")).unwrap();
+    fs::remove_file(fixture.root("etc/xps/keys/test.pub")).unwrap();
+    refused("not from a trusted key");
+}
+
+#[test]
+fn signs_only_with_a_secret_key() {
+    let fixture = Fixture::new();
+    let file = fixture.repo("file");
+    fs::write(&file, "data").unwrap();
+    let file = file.to_str().unwrap();
+    fixture.xps_fails(&["sign", file], "required");
+    fixture.xps_fails(&["sign", file, "--key-env", "NOT_SET"], "cannot read $NOT_SET");
+    // The message must not show the key.
+    let key = fixture.repo("key");
+    fs::write(&key, "xps-secret:12345").unwrap();
+    let (success, output) = fixture.run(&["sign", file, "--key-file", key.to_str().unwrap()]);
+    assert!(!success && output.contains("no secret key in") && !output.contains("12345"));
+    assert!(!exists(&fixture.repo("file.sig")));
+    fs::write(&key, format!("{}\n", fixture.secret)).unwrap();
+    fixture.xps(&["sign", file, "--key-file", key.to_str().unwrap()]);
+    assert!(exists(&fixture.repo("file.sig")));
+}
+
+#[test]
+fn reads_the_configuration() {
+    let fixture = Fixture::new();
+    fixture.xps_fails(&["prune"], "only works on the live root");
+    fixture.xps_fails(&["prune", "--keep", "0"], "invalid value '0'");
+    for line in ["keep_snapshots = 0", "keep_snapshots = -1", "auto_prune = 1", "keep = 1"] {
+        fs::write(fixture.root("etc/xps/xps.conf"), line).unwrap();
+        fixture.xps_fails(&["sync"], "invalid");
+    }
 }

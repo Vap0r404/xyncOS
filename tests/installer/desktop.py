@@ -16,6 +16,15 @@ OTHERS += ["-audiodev", "none,id=audio", "-device", "virtio-sound-pci,audiodev=a
 DEVICES = ["-vga", "none", "-device", "virtio-gpu-pci,edid=off", *OTHERS]
 # A graphics card that can only show pictures, like the one of Hyper-V.
 SIMPLE_DEVICES = ["-vga", "std", *OTHERS]
+# That one is also on a bus that libdrm does not know. QEMU has no such card, so this library
+# makes the same functions fail in the same way.
+UNKNOWN_CARD = """
+int drmGetDevice(int fd, void **device) { return -22; }
+int drmGetDevice2(int fd, unsigned flags, void **device) { return -22; }
+int drmGetDeviceFromDevId(unsigned long id, unsigned flags, void **device) { return -22; }
+int drmGetDevices(void **devices, int max) { return 0; }
+int drmGetDevices2(unsigned flags, void **devices, int max) { return 0; }
+"""
 # The argument of xync-session, what it starts, and a command that checks the settings.
 DESKTOPS = {
     "hyprland": (
@@ -54,7 +63,8 @@ def user(command, bus=False):
             ' $(tr "\\0" "\\n" < /proc/$(pidof mako)/environ'
             " | grep ^DBUS_SESSION_BUS_ADDRESS=)"
         )
-    return f"su ada -c 'export {environment}; {command}'"
+    # The shell of the user is zsh, which reads some of the arguments as patterns.
+    return f"su -s /bin/sh ada -c 'export {environment}; {command}'"
 
 
 def screenshot(vm, path):
@@ -104,13 +114,14 @@ def icons(test, vm):
     test.passed(f"the fonts have all {len(codes)} icons of the bar, and emoji")
 
 
-def session(test, vm, name, logs):
+def session(test, vm, name, logs, unknown_card=False):
     argument, program, validate = DESKTOPS[name]
     logs.mkdir(exist_ok=True)
     vm.run(f"rm -f /tmp/{name}")
     # See tests/graphics/run.py for the variable.
+    preload = "export LD_PRELOAD=/tmp/unknown-card.so;" if unknown_card else ""
     vm.run(
-        "su - ada -c 'export LP_NATIVE_VECTOR_WIDTH=128;"
+        f"su - ada -c 'export LP_NATIVE_VECTOR_WIDTH=128; {preload}"
         f" xync-session {argument} > /tmp/{name}.log 2>&1' & echo started"
     )
     try:
@@ -148,6 +159,17 @@ def session(test, vm, name, logs):
                 break
         else:
             raise Failure("no keys arrive in the terminal")
+        # The command is in the first lines of the window, in the colour of normal text. In
+        # SwayFX, the CPU that QEMU 8.2 emulates loses it. QEMU 10.2 draws everything.
+        for _ in range(40):
+            width, pixels = screenshot(vm, logs / f"{name}-terminal.ppm")
+            lines = [pixels[width * y + 14 : width * y + 500] for y in range(60, 130)]
+            # The mouse pointer alone has about 60 such pixels.
+            if sum(near(p, (0xF2, 0xF5, 0xF9)) for line in lines for p in line) > 100:
+                break
+            time.sleep(3)
+        else:
+            raise Failure("the text in the terminal is not on the screen")
         vm.run(
             user(
                 "gdbus call --session --dest org.freedesktop.Notifications"
@@ -201,6 +223,7 @@ def portal(vm):
 def install_others(test, vm, packages_disk):
     """Install the other desktops with xps, like someone who wants to try them later."""
     vm.run(f"mkdir -p /run/packages && mount -t squashfs -o ro {packages_disk} /run/packages")
+    vm.run("cp /run/packages/test.pub /etc/xps/keys/")
     vm.run("echo 'repository = \"file:///run/packages\"' > /etc/xps/xps.conf && xps sync", 120)
     vm.run("xps install xync-desktop-niri xync-desktop-swayfx 2>&1 | tail -n 5", 900)
     test.passed("the other desktops can be installed next to it")

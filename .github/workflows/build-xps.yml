@@ -97,7 +97,6 @@ jobs:
     permissions:
       contents: write
     env:
-      GH_TOKEN: ${{ github.token }}
       TAG: x86_64_v3-rolling
     steps:
       - name: Check out repository
@@ -113,6 +112,13 @@ jobs:
 
       - name: Publish binary, package and index
         working-directory: .
+        env:
+          GH_TOKEN: ${{ github.token }}
+          XYNC_REPO_SIGNING_KEY: ${{ secrets.XYNC_REPO_SIGNING_KEY }}
         run: |
-          scripts/publish-packages.sh dist/xps.xps
-          gh release upload "$TAG" dist/xps --clobber
+          chmod +x dist/xps
+          scripts/publish-packages.sh dist/xps dist/xps.xps
+          # Without the key, the package was not published either.
+          if [ -n "$XYNC_REPO_SIGNING_KEY" ]; then
+            gh release upload "$TAG" dist/xps --clobber
+          fi

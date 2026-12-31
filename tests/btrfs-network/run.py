@@ -6,12 +6,14 @@ Usage: run.py [--logs DIR] DIRECTORY
 DIRECTORY has disk.img from `secure-boot/build-disk.sh --btrfs`. Secure Boot is enforced
 with Microsoft's keys. The tests check that:
   - dhcpcd gets an address and DNS servers
-  - `xps sync` downloads repo.toml from GitHub over HTTPS
+  - `xps sync` downloads repo.toml from GitHub over HTTPS, and checks its signature
+  - `xps sync` refuses an index that was changed, and keeps the one it has
   - the CA certificates in the image are enough to verify GitHub
   - xps uses these certificates, in addition to the ones that are built into it
   - `xps install` first makes a read-only snapshot, without the new files
   - iwd connects two simulated radios with WPA2
   - `xps rollback` restores the snapshot, and the system still starts and can install
+  - old snapshots are deleted, and the system can still be rolled back and started
 
 Needs internet access, OpenSSL, QEMU and OVMF. Uses only the Python standard library.
 """
@@ -30,7 +32,14 @@ import urllib.request
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
-from vm import VARS, Failure, Machine, approve_certificate, check_secure_boot  # noqa: E402
+from vm import (  # noqa: E402
+    VARS,
+    Failure,
+    Machine,
+    approve_certificate,
+    check_secure_boot,
+    sync_release,
+)
 
 CONFIG = "/etc/xps/xps.conf"
 CERTIFICATES = "/etc/ssl/certs/ca-certificates.crt"
@@ -73,19 +82,22 @@ def test_network(vm):
 
     # Without a configuration, xps uses the rolling release on GitHub.
     vm.run(f"mv {CONFIG} /root/xps.conf && rm -rf /var/lib/xps/sync")
-    vm.run("xps sync", 120)
-    vm.run("grep -q linux-mainline /var/lib/xps/sync/repo.toml")
-    passed("xps sync downloaded repo.toml over HTTPS")
+    passed(sync_release(vm, RELEASE))
     vm.run(f"mv /root/xps.conf {CONFIG}")
 
 
 class Repository(http.server.BaseHTTPRequestHandler):
+    files = {}
+
     def do_GET(self):
-        index = b"[packages]\n"
+        data = self.files.get(self.path)
+        if data is None:
+            self.send_error(404)
+            return
         self.send_response(200)
-        self.send_header("Content-Length", str(len(index)))
+        self.send_header("Content-Length", str(len(data)))
         self.end_headers()
-        self.wfile.write(index)
+        self.wfile.write(data)
 
     def log_message(self, *arguments):
         pass
@@ -115,7 +127,14 @@ def test_certificates(vm, server):
         check(b"linux-mainline" in response.read(), "unexpected repo.toml")
     passed("the CA certificates in the image verify GitHub")
 
-    # A server that only the certificates in the VM can make xps trust.
+    # A repository with its own key, on a server that only the certificates in the VM can make
+    # xps trust.
+    index = b"[packages]\n"
+    vm.run("xps keygen 2> /dev/null > /root/keys && head -n 1 /root/keys > /etc/xps/keys/web.pub")
+    vm.run("tail -n 1 /root/keys > /root/secret && echo '[packages]' > /root/repo.toml")
+    vm.run("xps sign /root/repo.toml --key-file /root/secret")
+    signature = vm.run("cat /root/repo.toml.sig").encode()
+    Repository.files = {"/repo.toml": index, "/repo.toml.sig": signature}
     certificate, key = server
     context = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
     context.load_cert_chain(certificate, key)
@@ -131,9 +150,24 @@ def test_certificates(vm, server):
         for line in certificate.read_text().splitlines():
             vm.run(f"echo '{line}' >> {CERTIFICATES}")
         vm.run("xps sync", 120)
+        check(vm.run("cat /var/lib/xps/sync/repo.toml") == "[packages]", "the index was not saved")
+        passed("xps trusts a server only after its certificate is added to the system")
+
+        evil = b'[packages.busybox]\nversion = "999"\n'
+        for name, files in {
+            "changed": {"/repo.toml": evil, "/repo.toml.sig": signature},
+            "unsigned": {"/repo.toml": evil},
+            "badly signed": {"/repo.toml": evil, "/repo.toml.sig": b"junk"},
+        }.items():
+            Repository.files = files
+            output = fails(vm, "xps sync", 120)
+            check("SECURITY: cannot verify" in output, f"unexpected error: {output}")
+            kept = vm.run("cat /var/lib/xps/sync/repo.toml")
+            check(kept == "[packages]", f"the {name} index was saved")
+        passed("xps refuses an index that is changed, unsigned or badly signed, and keeps the old one")
         web.shutdown()
+    vm.run("rm /etc/xps/keys/web.pub")
     vm.run(f"mv /root/xps.conf {CONFIG} && mv /root/certificates {CERTIFICATES} && xps sync")
-    passed("xps trusts a server only after its certificate is added to the system")
 
 
 def test_snapshot(vm):
@@ -184,6 +218,34 @@ def test_rollback(vm):
     names = snapshots(vm)
     check(len(names) == 2 and names[1].startswith("pre-xps-2-"), f"unexpected snapshots: {names}")
     passed("the restored system can install packages")
+
+
+def test_prune(vm):
+    before = root_subvolume(vm)
+    origin = snapshots(vm)[0]
+    vm.run(f"echo 'keep_snapshots = 3' >> {CONFIG}")
+    for _ in range(3):
+        vm.run("xps remove expat && xps install expat", 120)
+    # The first one is what this system was restored from.
+    numbers = [int(name.split("-")[2]) for name in snapshots(vm)]
+    check(sorted(numbers) == [1, 6, 7, 8], f"unexpected snapshots: {snapshots(vm)}")
+    check(origin in snapshots(vm), "the snapshot that the system was restored from is gone")
+    passed("old snapshots are deleted after each transaction")
+
+    vm.run("xps prune --keep 1 --dry-run | grep 'Would delete pre-xps-6-'")
+    check(len(snapshots(vm)) == 4, "a dry run deleted snapshots")
+    vm.run("echo changed > /etc/after-snapshot")
+    vm.run("xps rollback 8", 240)
+    vm.reboot()
+    vm.login()
+    check_secure_boot(vm)
+    check(root_subvolume(vm) == before, "the root is in another subvolume")
+    vm.run("test ! -e /etc/after-snapshot && test ! -e /var/lib/xps/local/expat.toml")
+    vm.run("xps prune --keep 1")
+    names = snapshots(vm)
+    check(len(names) == 1 and names[0].startswith("pre-xps-8-"), f"unexpected snapshots: {names}")
+    vm.run("xps install expat", 120)
+    passed("the system can still be rolled back, and it starts with Secure Boot on")
     vm.run("sync")
 
 
@@ -216,6 +278,7 @@ def main():
                 test_snapshot(vm)
                 test_wifi(vm)
                 test_rollback(vm)
+                test_prune(vm)
         except Failure as error:
             sys.exit(f"FAIL: {error}")
 
