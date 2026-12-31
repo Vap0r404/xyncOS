@@ -63,7 +63,8 @@ def user(command, bus=False):
             ' $(tr "\\0" "\\n" < /proc/$(pidof mako)/environ'
             " | grep ^DBUS_SESSION_BUS_ADDRESS=)"
         )
-    return f"su ada -c 'export {environment}; {command}'"
+    # The shell of the user is zsh, which reads some of the arguments as patterns.
+    return f"su -s /bin/sh ada -c 'export {environment}; {command}'"
 
 
 def screenshot(vm, path):
