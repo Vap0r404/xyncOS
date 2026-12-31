@@ -339,20 +339,23 @@ tests/xync-stub/run.sh
 - Limine only accepts the exact `limine.conf` whose hash is in its signed binary. The
   possible menus are built from `recipes/core/xync-boot/menus/`.
 - After a change to `shim`, `limine`, `binutils`, `sbctl`, `xync-boot` or the hooks
-  in xps, put the packages in a directory as described under "iso-builder", then run
-  as a normal user:
+  in xps, run this as a normal user. It needs internet access. `get-packages.py` only
+  builds a package whose version or release is not published, so increase `release` first.
+  It always takes the published xps: to test another one, replace `DIR/xps`.
 
 ```bash
 shellcheck -x tests/secure-boot/build-disk.sh recipes/core/xync-boot/files/usr/bin/* \
   recipes/core/xync-boot/files/usr/lib/xync/* recipes/core/xync-boot/files/usr/lib/xps/hooks/*
-python3 -m py_compile tests/vm.py tests/secure-boot/run.py
+python3 -m py_compile tests/vm.py tests/get-packages.py tests/secure-boot/run.py
+tests/get-packages.py --dry-run --release URL --output DIR NAME...
+tests/get-packages.py --release URL --output DIR NAME...
 tests/secure-boot/build-disk.sh --dry-run --repository DIR --old-kernel VMLINUZ --output DISK
 tests/secure-boot/build-disk.sh --repository DIR --old-kernel VMLINUZ --output DISK
 tests/secure-boot/run.py DISK
 ```
 
-- `.github/workflows/secure-boot-test.yml` does the same on PRs, with Ubuntu's kernel
-  as the old one, and after new packages are published.
+- The package names and the URL are in `.github/workflows/secure-boot-test.yml`, which does
+  the same on PRs, with Ubuntu's kernel as the old one, and after new packages are published.
 
 ## Network, snapshots and rollback
 

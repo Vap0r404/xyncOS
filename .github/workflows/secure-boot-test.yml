@@ -3,10 +3,7 @@ name: Secure Boot Test
 on:
   pull_request:
     paths:
-      - "recipes/core/binutils/**"
-      - "recipes/core/limine/**"
-      - "recipes/core/shim/**"
-      - "recipes/core/xync-boot/**"
+      - "recipes/core/**"
       - scripts/build-recipe.py
       - "tests/**"
       - .github/workflows/secure-boot-test.yml
@@ -27,7 +24,7 @@ jobs:
       (github.event.workflow_run.conclusion == 'success' &&
        github.event.workflow_run.event != 'pull_request')
     runs-on: ubuntu-latest
-    timeout-minutes: 45
+    timeout-minutes: 120
     # This runs code from pull requests, so it gets no write access.
     permissions:
       contents: read
@@ -37,42 +34,26 @@ jobs:
         with:
           persist-credentials: false
 
+      # This includes what the packages below need to build, as in build-packages.yml, for
+      # those that are not published yet. Go for sbctl is on the runner already.
       - name: Install tools
         run: |
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends \
-            bison build-essential dosfstools e2fsprogs fakeroot fdisk flex \
-            gcc-mingw-w64-x86-64 libarchive-tools mtools nasm openssl ovmf \
-            qemu-system-x86 sbsigntool zstd
+            bc bison build-essential dosfstools dwarves e2fsprogs fakeroot fdisk \
+            flex gcc-mingw-w64-x86-64 kmod libarchive-tools libcap-dev libelf-dev \
+            libssl-dev m4 mtools nasm openssl ovmf qemu-system-x86 sbsigntool zstd
 
       - name: Test the EFI stub with broken images
         run: tests/xync-stub/run.sh
 
-      - name: Build the boot packages
-        run: |
-          for name in binutils limine shim xync-boot; do
-            python3 scripts/build-recipe.py --output repository "recipes/core/$name/xps.toml"
-          done
-
-      - name: Get the other packages from the rolling release
+      - name: Get or build the packages
         env:
           RELEASE: https://github.com/${{ github.repository }}/releases/download/x86_64_v3-rolling
         run: |
-          cd repository
-          curl -fsSL --retry 3 -o repo.toml "$RELEASE/repo.toml"
-          python3 - > wanted.sha256 << 'END'
-          import tomllib
-          packages = tomllib.load(open("repo.toml", "rb"))["packages"]
-          for name in ("busybox", "dinit", "linux-mainline", "sbctl", "xps", "xync-filesystem"):
-              print(packages[name]["sha256"], "", packages[name]["filename"])
-          END
-          while read -r _ file; do
-            curl -fsSL --retry 3 -O "$RELEASE/$file"
-          done < wanted.sha256
-          sha256sum -c --strict wanted.sha256
-          curl -fsSL --retry 3 -O "$RELEASE/xps"
-          chmod +x xps
-          python3 ../scripts/update-repo-index.py repo.toml ./*.xps
+          tests/get-packages.py --release "$RELEASE" --output repository \
+            binutils busybox dinit limine linux-mainline sbctl shim xync-boot \
+            xync-filesystem
 
       - name: Get an older kernel
         run: |
