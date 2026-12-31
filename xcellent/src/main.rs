@@ -17,7 +17,7 @@ use std::process::ExitCode;
 use anyhow::{Context, Result};
 use clap::Parser;
 
-use crate::config::Config;
+use crate::config::{Config, Desktop};
 use crate::disks::Disks;
 use crate::system::System;
 
@@ -56,7 +56,8 @@ fn run(cli: &Cli) -> Result<()> {
         None => {
             // Before the questions, so that nobody has to answer them twice.
             println!("Checking the internet connection...");
-            install::check_repository(&system, None)?;
+            // The desktop is not chosen yet. Its package is checked before the disk is changed.
+            install::check_repository(&system, None, Desktop::None)?;
             let Some(config) =
                 wizard::ask(&disks, &mut io::stdin().lock(), &mut io::stdout().lock())?
             else {

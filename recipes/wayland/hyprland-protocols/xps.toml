@@ -1,0 +1,23 @@
+[package]
+name = "hyprland-protocols"
+version = "0.8.0"
+release = 1
+description = "Extensions of the Wayland protocol for Hyprland"
+license = "BSD-3-Clause"
+source = "https://github.com/hyprwm/hyprland-protocols/archive/refs/tags/v0.8.0.tar.gz"
+sha256 = "e41ab206d89259fdf2059fdc523c39133e23ed9efa8b0ef0de9aeed61be96e72"
+
+[build]
+depends = ["cmake", "gcc", "ninja"]
+cflags = "-O3 -march=x86-64-v3 -flto=auto"
+cxxflags = "-O3 -march=x86-64-v3 -flto=auto"
+steps = [
+  '''
+  cmake -B build -G Ninja -DCMAKE_INSTALL_PREFIX=/usr -DCMAKE_INSTALL_LIBDIR=lib \
+    -DCMAKE_BUILD_TYPE=None
+  ''',
+  'ninja -C build',
+  'DESTDIR="$PKGDIR" ninja -C build install',
+  'rm -rf "$PKGDIR"/usr/share/{doc,gtk-doc,man,info}',
+  'install -Dm644 LICENSE "$PKGDIR/usr/share/licenses/hyprland-protocols/LICENSE"',
+]

@@ -13,9 +13,10 @@ recipes outside of recipes/core/ come from the .xps files in DIR instead, togeth
 what they depend on. They are unpacked into a temporary directory, not installed.
 scripts/build-packages.py builds everything in the right order.
 
-A source can be a file, or a Git repository (https://….git) with a full `commit`. The
-latter is for projects that only publish archives which their server makes on demand, and
-whose checksum changes. Its sha256 is the one of the tar that `git archive` makes.
+A source can be an archive, a single .txt or .ttf file, or a Git repository
+(https://….git) with a full `commit`. The latter is for projects that only publish
+archives which their server makes on demand, and whose checksum changes. Its sha256 is
+the one of the tar that `git archive` makes.
 
 With --sources, a source with the right checksum in DIR is used instead of a download.
 """
@@ -198,7 +199,7 @@ def fetch_source(package, directory, sources):
 def extract(tarball, directory):
     """Unpack the tarball and return the source tree's top directory."""
     directory.mkdir()
-    if tarball.suffix == ".txt":
+    if tarball.suffix in (".txt", ".ttf"):
         # A single file. It has no timestamp of its own, so use a fixed one.
         tarball.rename(directory / tarball.name)
         os.utime(directory, (0, 0))

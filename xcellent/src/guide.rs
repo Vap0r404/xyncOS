@@ -43,8 +43,19 @@ or off, so have that key ready first.
     )
 }
 
-/// The screen after the installation. `code` is None without Secure Boot.
-pub fn finished(code: Option<&str>, secure_boot_is_on: bool, superuser: bool) -> String {
+/// What the text console shows after logging in.
+pub fn motd(command: &str) -> String {
+    format!("\nWelcome to xyncOS. To start the desktop, type:  {command}\n\n")
+}
+
+/// The screen after the installation. `code` is None without Secure Boot, and `desktop` is
+/// the command that starts the desktop.
+pub fn finished(
+    code: Option<&str>,
+    secure_boot_is_on: bool,
+    superuser: bool,
+    desktop: Option<&str>,
+) -> String {
     let mut text = format!("\n{LINE}\nxyncOS is installed.\n\n");
     match code {
         Some(code) => {
@@ -65,6 +76,9 @@ pub fn finished(code: Option<&str>, secure_boot_is_on: bool, superuser: bool) ->
                      /root/secure-boot.txt on the new system.\n";
         }
     }
+    if let Some(command) = desktop {
+        text += &format!("\nTo start the desktop, log in and type `{command}`.\n");
+    }
     if superuser {
         text += "\nTo run a command as root, put `doas` before it: `doas xps upgrade`.\n";
     }
@@ -81,16 +95,20 @@ mod tests {
 
     #[test]
     fn explains_what_applies() {
-        let text = finished(Some("12345678"), true, true);
+        let text = finished(Some("12345678"), true, true, Some("xync-session niri"));
         assert!(text.contains("type this code:   12345678") && !text.contains("is off"));
-        assert!(finished(Some("12345678"), false, true).contains("Secure Boot is off"));
-        assert!(finished(None, true, true).contains("until you turn it off"));
-        assert!(!finished(None, false, false).contains("Enroll MOK"));
+        assert!(finished(Some("12345678"), false, true, None).contains("Secure Boot is off"));
+        assert!(finished(None, true, true, None).contains("until you turn it off"));
+        assert!(!finished(None, false, false, None).contains("Enroll MOK"));
         let position = |part| text.find(part).unwrap();
         assert!(position("Type `reboot`") < position("remove the installation medium"));
-        assert!(text.contains("doas") && !finished(None, true, false).contains("doas"));
+        assert!(text.contains("doas") && !finished(None, true, false, None).contains("doas"));
+        assert!(text.contains("`xync-session niri`"));
+        assert!(!finished(None, true, true, None).contains("xync-session"));
         // It has to fit on a text console.
-        for text in [text, by_hand("XYNC-ESP"), finished(None, true, true)] {
+        for text in
+            [text, by_hand("XYNC-ESP"), finished(None, true, true, None), motd("xync-session X")]
+        {
             assert!(text.lines().all(|line| line.chars().count() <= 80));
         }
     }

@@ -15,6 +15,9 @@ disk = "/dev/nvme0n1"
 hostname = "xyncos"
 root-password = "change this"
 
+# The desktop: "hyprland", "niri", "swayfx", or "none" for only the command line.
+desktop = "hyprland"
+
 # Ask for this computer's key to be approved at the next start. xcellent shows the code for
 # it at the end, and makes one up if there is none here.
 # secure-boot = true

@@ -1,0 +1,6 @@
+// The bar for SwayFX. Most of it is in common.jsonc.
+{
+  "include": ["~/.config/waybar/common.jsonc"],
+  "modules-left": ["sway/workspaces", "sway/window"],
+  "sway/window": { "format": "{}", "max-length": 60 }
+}

@@ -1,0 +1,31 @@
+[package]
+name = "hyprgraphics"
+version = "0.9.0"
+release = 1
+description = "Library for images and colours of Hypr projects"
+license = "BSD-3-Clause"
+source = "https://github.com/hyprwm/hyprgraphics/archive/refs/tags/v0.9.0.tar.gz"
+sha256 = "3767a6679f36b4c2ae5dacf42cf1f4d0cf9ba43752990ea15729461d141b9641"
+depends = [
+  "cairo", "file", "gcc-libs", "giflib", "glibc", "hyprutils", "libdrm", "libglvnd",
+  "libjpeg-turbo", "libpng", "librsvg", "libwebp", "pango", "pixman",
+]
+
+[build]
+depends = [
+  "cairo", "cmake", "file", "gcc", "giflib", "hyprutils", "libdrm", "libglvnd",
+  "libjpeg-turbo", "libpng", "librsvg", "libwebp", "ninja", "pango", "pixman",
+]
+cflags = "-O3 -march=x86-64-v3 -flto=auto"
+cxxflags = "-O3 -march=x86-64-v3 -flto=auto"
+steps = [
+  '''
+  cmake -B build -G Ninja -DCMAKE_INSTALL_PREFIX=/usr -DCMAKE_INSTALL_LIBDIR=lib \
+    -DCMAKE_BUILD_TYPE=None -DBUILD_TESTING=OFF
+  ''',
+  'ninja -C build',
+  'DESTDIR="$PKGDIR" ninja -C build install',
+  'rm -rf "$PKGDIR"/usr/share/{doc,gtk-doc,man,info}',
+  'grep -rlZP "\A\x7fELF" "$PKGDIR/usr" | xargs -0 strip --strip-unneeded',
+  'install -Dm644 LICENSE "$PKGDIR/usr/share/licenses/hyprgraphics/LICENSE"',
+]

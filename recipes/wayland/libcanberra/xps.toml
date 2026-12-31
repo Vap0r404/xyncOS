@@ -1,0 +1,29 @@
+[package]
+name = "libcanberra"
+version = "0.30"
+release = 1
+description = "Plays the sounds of events"
+license = "LGPL-2.1-or-later"
+source = "https://archive.ubuntu.com/ubuntu/pool/main/libc/libcanberra/libcanberra_0.30.orig.tar.xz"
+sha256 = "c2b671e67e0c288a69fc33dc1b6f1b534d07882c2aceed37004bf48c601afa72"
+depends = ["alsa-lib", "glibc", "libltdl", "libvorbis"]
+
+[build]
+depends = ["alsa-lib", "gcc", "libltdl", "libvorbis", "make", "pkgconf"]
+cflags = "-O3 -march=x86-64-v3 -flto=auto"
+cxxflags = "-O3 -march=x86-64-v3 -flto=auto"
+steps = [
+  '''
+  ./configure --prefix=/usr --libdir=/usr/lib --sbindir=/usr/bin \
+    --sysconfdir=/etc --localstatedir=/var --disable-static --disable-lynx --disable-gtk \
+    --disable-gtk3 --disable-gstreamer --disable-pulse --disable-oss --disable-tdb \
+    --disable-udev --enable-alsa --with-builtin=alsa --without-systemdsystemunitdir \
+    --disable-gtk-doc
+  ''',
+  'make -j"$(nproc)"',
+  'make DESTDIR="$PKGDIR" install',
+  '''find "$PKGDIR" -name '*.la' -delete''',
+  'rm -rf "$PKGDIR"/usr/share/{doc,gtk-doc,man,info}',
+  'grep -rlZP "\A\x7fELF" "$PKGDIR/usr" | xargs -0 strip --strip-unneeded',
+  'install -Dm644 LGPL "$PKGDIR/usr/share/licenses/libcanberra/LGPL"',
+]

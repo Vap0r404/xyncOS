@@ -40,6 +40,16 @@ fn erase_disk() {
     assert!(position("hooks/rebuild-uki") < position("hooks/sign-efi"));
     position("type this code:   24681357");
     assert!(!plan.contains("secret"), "a password is shown");
+    assert!(position("xync-desktop-hyprland") < position("/etc/skel/.config to /mnt/home/ada/"));
+    position("+ write /mnt/etc/motd");
+}
+
+#[test]
+fn installs_without_a_desktop() {
+    let plan = plan("mode = \"erase-disk\"\ndisk = \"/dev/sda\"\ndesktop = \"none\"");
+    for text in ["xync-desktop", "skel", "motd", "xync-session"] {
+        assert!(!plan.contains(text), "{text}");
+    }
 }
 
 #[test]

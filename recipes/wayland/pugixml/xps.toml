@@ -1,0 +1,25 @@
+[package]
+name = "pugixml"
+version = "1.16"
+release = 1
+description = "Library to read XML with C++"
+license = "MIT"
+source = "https://github.com/zeux/pugixml/releases/download/v1.16/pugixml-1.16.tar.gz"
+sha256 = "4cee1ca4aad395170f4c7a07824f3bdd41f28316c6e1e1090a1425b278ec0b4b"
+depends = ["gcc-libs", "glibc"]
+
+[build]
+depends = ["cmake", "gcc", "ninja"]
+cflags = "-O3 -march=x86-64-v3 -flto=auto"
+cxxflags = "-O3 -march=x86-64-v3 -flto=auto"
+steps = [
+  '''
+  cmake -B build -G Ninja -DCMAKE_INSTALL_PREFIX=/usr -DCMAKE_INSTALL_LIBDIR=lib \
+    -DCMAKE_BUILD_TYPE=None -DBUILD_SHARED_LIBS=ON -DPUGIXML_BUILD_TESTS=OFF
+  ''',
+  'ninja -C build',
+  'DESTDIR="$PKGDIR" ninja -C build install',
+  'rm -rf "$PKGDIR"/usr/share/{doc,gtk-doc,man,info}',
+  'grep -rlZP "\A\x7fELF" "$PKGDIR/usr" | xargs -0 strip --strip-unneeded',
+  'install -Dm644 LICENSE.md "$PKGDIR/usr/share/licenses/pugixml/LICENSE.md"',
+]

@@ -1,0 +1,13 @@
+[package]
+name = "xync-desktop-niri"
+version = "0.1.0"
+release = 1
+description = "Desktop with Niri, ready to use"
+license = "MPL-2.0"
+depends = [
+  "jetbrains-mono-nerd", "mako", "niri", "xwayland-satellite", "xync-desktop-common",
+  "xync-wayland-base",
+]
+
+[build]
+steps = ['cp -r "$RECIPE_DIR/files/." "$PKGDIR"']

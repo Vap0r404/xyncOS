@@ -29,7 +29,14 @@ import time
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
-from vm import VARS, Failure, Machine, approve_certificate, check_secure_boot  # noqa: E402
+from vm import (  # noqa: E402
+    VARS,
+    Failure,
+    Machine,
+    approve_certificate,
+    check_libraries,
+    check_secure_boot,
+)
 
 CONFIG = Path(__file__).resolve().parent / "sway.conf"
 BACKGROUND = (0x33, 0x66, 0x99)
@@ -92,20 +99,8 @@ def share(pixels, color):
 
 
 def test_libraries(vm):
-    # The loader reports each library that it does not find. It cannot load static programs,
-    # which do not contain its name.
-    output = vm.run(
-        "for f in $(find /usr/bin /usr/lib -type f \\( -perm -100 -o -name '*.so*' \\)"
-        " ! -path '/usr/lib/modules/*' ! -path '/usr/lib/firmware/*'); do"
-        " [ \"$(head -c 4 $f | tail -c 3)\" = ELF ] || continue;"
-        " case $f in *.so*) ;; *) grep -q /ld-linux-x86-64.so.2 $f || continue ;; esac;"
-        " /usr/lib/ld-linux-x86-64.so.2 --list $f 2>&1 | grep 'not found' | sed \"s#^#$f:#\";"
-        " echo checked; done | sort | uniq -c",
-        900,
-    )
-    lines = output.splitlines()
-    check(len(lines) == 1 and "checked" in lines[0], f"missing libraries:\n{output}")
-    passed(f"{lines[0].split()[0]} programs and libraries find all the libraries they need")
+    count = check_libraries(vm)
+    passed(f"{count} programs and libraries find all the libraries they need")
 
 
 def test_devices(vm):

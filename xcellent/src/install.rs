@@ -8,7 +8,7 @@ use std::time::Duration;
 use anyhow::{Context, Result, ensure};
 use sha_crypt::{Sha512Params, sha512_crypt_b64};
 
-use crate::config::{Config, User};
+use crate::config::{Config, Desktop, User};
 use crate::disks::{Disks, ESP_SIZE, ESP_TYPE, LINUX_TYPE, Target, partition};
 use crate::efi;
 use crate::guide;
@@ -49,6 +49,11 @@ const PACKAGES: [&str; 20] = [
     "opendoas",
 ];
 
+/// Everything to install.
+fn packages(desktop: Desktop) -> Vec<&'static str> {
+    PACKAGES.into_iter().chain(desktop.package()).collect()
+}
+
 fn step(text: &str) {
     println!("==> {text}");
 }
@@ -64,7 +69,7 @@ pub fn install(system: &System, config: &Config, disks: &Disks) -> Result<()> {
     ensure!(!mounts.lines().any(mounted), "something is mounted at {ROOT}, unmount it first");
 
     step("Checking the package repository");
-    check_repository(system, config.repository.as_deref())?;
+    check_repository(system, config.repository.as_deref(), config.desktop)?;
 
     // From here on, the target is changed.
     let (esp, root) = match &selected {
@@ -89,7 +94,9 @@ pub fn install(system: &System, config: &Config, disks: &Disks) -> Result<()> {
     let code = result?;
     unmounted?;
 
-    print!("{}", guide::finished(code.as_deref(), efi::secure_boot_is_on(), config.user.superuser));
+    let secure_boot = efi::secure_boot_is_on();
+    let desktop = config.desktop.command();
+    print!("{}", guide::finished(code.as_deref(), secure_boot, config.user.superuser, desktop));
     if system.dry_run {
         println!("This was a dry run, so nothing was changed.");
     }
@@ -97,7 +104,7 @@ pub fn install(system: &System, config: &Config, disks: &Disks) -> Result<()> {
 }
 
 /// Download the index and look for the packages, before the disk is changed.
-pub fn check_repository(system: &System, repository: Option<&str>) -> Result<()> {
+pub fn check_repository(system: &System, repository: Option<&str>, desktop: Desktop) -> Result<()> {
     system.remove(Path::new(TRIAL))?;
     system.create_dir(&PathBuf::from(TRIAL).join("etc/xps"), 0o755, 0)?;
     use_repository(system, repository, Path::new(TRIAL))?;
@@ -105,7 +112,7 @@ pub fn check_repository(system: &System, repository: Option<&str>) -> Result<()>
         "cannot reach the package repository, and nothing was changed. Check the network cable \
          or the VM's network adapter, or connect to Wi-Fi with `iwctl`",
     )?;
-    for package in PACKAGES {
+    for package in packages(desktop) {
         if !system.dry_run {
             output("xps", &["--root", TRIAL, "info", package])
                 .context("the package repository is incomplete, and nothing was changed")?;
@@ -220,7 +227,7 @@ fn fill(
     use_repository(system, config.repository.as_deref(), Path::new(ROOT))?;
     system.run("xps", &["--root", ROOT, "sync"])?;
     let mut arguments = vec!["--root", ROOT, "install"];
-    arguments.extend(PACKAGES);
+    arguments.extend(packages(config.desktop));
     system.run("xps", &arguments)?;
     if config.repository.is_some() {
         system.remove(&target("/etc/xps/xps.conf"))?;
@@ -329,7 +336,13 @@ fn configure(system: &System, config: &Config, uuid: &str, esp_uuid: &str) -> Re
         let text = text.replacen("root:!:", &format!("root:{root_hash}:"), 1);
         Ok(format!("{text}{user}:{user_hash}:0::::::\n"))
     })?;
-    system.create_dir(&target(&format!("/home/{user}")), 0o700, 1000)?;
+    let home = target(&format!("/home/{user}"));
+    system.create_dir(&home, 0o700, 1000)?;
+    if let Some(command) = config.desktop.command() {
+        // The desktop starts without them too, but not with xyncOS's settings.
+        system.copy_dir(&target("/etc/skel/.config"), &home.join(".config"), 1000)?;
+        system.write(&target("/etc/motd"), &guide::motd(command), 0o644)?;
+    }
 
     for service in services(config) {
         let link = target(&format!("/etc/dinit.d/boot.d/{service}"));
@@ -430,6 +443,12 @@ mod tests {
         assert_eq!(services(&config), ["dhcpcd", "iwd"]);
         let serial = Config { kernel_options: "console=ttyS0,115200 a".into(), ..config };
         assert_eq!(services(&serial), ["dhcpcd", "iwd", "getty-ttyS0"]);
+    }
+
+    #[test]
+    fn adds_the_package_of_the_desktop() {
+        assert!(packages(Desktop::Hyprland).contains(&"xync-desktop-hyprland"));
+        assert_eq!(packages(Desktop::None), PACKAGES);
     }
 
     #[test]

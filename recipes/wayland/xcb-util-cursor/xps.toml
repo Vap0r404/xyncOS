@@ -1,0 +1,29 @@
+[package]
+name = "xcb-util-cursor"
+version = "0.1.6"
+release = 1
+description = "Library for the cursors of X11"
+license = "MIT"
+source = "https://www.x.org/releases/individual/xcb/xcb-util-cursor-0.1.6.tar.xz"
+sha256 = "fdeb8bd127873519be5cc70dcd0d3b5d33b667877200f9925a59fdcad8f7a933"
+depends = ["glibc", "libxcb", "xcb-util-image", "xcb-util-renderutil"]
+
+[build]
+depends = [
+  "gcc", "libxcb", "m4", "make", "pkgconf", "xcb-proto", "xcb-util-image",
+  "xcb-util-renderutil", "xorgproto",
+]
+cflags = "-O3 -march=x86-64-v3 -flto=auto"
+cxxflags = "-O3 -march=x86-64-v3 -flto=auto"
+steps = [
+  '''
+  ./configure --prefix=/usr --libdir=/usr/lib --sbindir=/usr/bin \
+    --sysconfdir=/etc --localstatedir=/var --disable-static
+  ''',
+  'make -j"$(nproc)"',
+  'make DESTDIR="$PKGDIR" install',
+  '''find "$PKGDIR" -name '*.la' -delete''',
+  'rm -rf "$PKGDIR"/usr/share/{doc,gtk-doc,man,info}',
+  'grep -rlZP "\A\x7fELF" "$PKGDIR/usr" | xargs -0 strip --strip-unneeded',
+  'install -Dm644 COPYING "$PKGDIR/usr/share/licenses/xcb-util-cursor/COPYING"',
+]

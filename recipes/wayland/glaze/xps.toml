@@ -1,0 +1,23 @@
+[package]
+name = "glaze"
+version = "7.2.0"
+release = 1
+description = "Library to read and write JSON in C++"
+license = "MIT"
+source = "https://github.com/stephenberry/glaze/archive/refs/tags/v7.2.0.tar.gz"
+sha256 = "17dba19ae63ae48f94994f00d49d5cb3c8f1306db1046c534c4828662490b7d4"
+
+[build]
+depends = ["cmake", "gcc", "ninja"]
+cflags = "-O3 -march=x86-64-v3 -flto=auto"
+cxxflags = "-O3 -march=x86-64-v3 -flto=auto"
+steps = [
+  '''
+  cmake -B build -G Ninja -DCMAKE_INSTALL_PREFIX=/usr -DCMAKE_INSTALL_LIBDIR=lib \
+    -DCMAKE_BUILD_TYPE=None -DBUILD_TESTING=OFF -Dglaze_DEVELOPER_MODE=OFF
+  ''',
+  'ninja -C build',
+  'DESTDIR="$PKGDIR" ninja -C build install',
+  'rm -rf "$PKGDIR"/usr/share/{doc,gtk-doc,man,info}',
+  'install -Dm644 LICENSE "$PKGDIR/usr/share/licenses/glaze/LICENSE"',
+]

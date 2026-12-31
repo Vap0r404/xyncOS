@@ -1,0 +1,15 @@
+[package]
+name = "noto-fonts-emoji"
+version = "18.0.20260924"
+release = 1
+description = "Font for emoji"
+license = "OFL-1.1"
+source = "https://raw.githubusercontent.com/googlefonts/noto-emoji/e20cbc2bbec1926686be9f9bee7d1d2cfa1fea0e/2D/fonts/NotoColorEmoji.ttf"
+sha256 = "15671215ab769fdc7162a045d56fd7d7e477c51b04e6b3c761d914d8fdd6cc44"
+
+[build]
+# The source is one file, because the archive of the repository has more than 1 GB.
+steps = [
+  'install -Dm644 -t "$PKGDIR/usr/share/fonts/noto-emoji" NotoColorEmoji.ttf',
+  'install -Dm644 "$RECIPE_DIR/OFL.txt" "$PKGDIR/usr/share/licenses/noto-fonts-emoji/OFL.txt"',
+]

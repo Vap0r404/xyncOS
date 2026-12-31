@@ -1,0 +1,37 @@
+// The parts of the bar that are the same on every desktop.
+{
+  "layer": "top",
+  "position": "top",
+  "height": 34,
+  "margin-top": 8,
+  "margin-left": 12,
+  "margin-right": 12,
+  "modules-center": ["clock"],
+  "modules-right": ["cpu", "memory", "wireplumber", "network", "battery"],
+  "clock": {
+    "format": "\uf017  {:%H:%M}",
+    "format-alt": "\uf073  {:%A, %d %B %Y}",
+    "tooltip-format": "<tt>{calendar}</tt>"
+  },
+  "cpu": { "format": "\uf4bc  {usage}%", "interval": 5 },
+  "memory": { "format": "\uefc5  {percentage}%", "interval": 10 },
+  "wireplumber": {
+    "format": "{icon}  {volume}%",
+    "format-muted": "\ueee8  muted",
+    "format-icons": ["\uf026", "\uf027", "\uf028"],
+    "on-click": "wpctl set-mute @DEFAULT_AUDIO_SINK@ toggle"
+  },
+  "network": {
+    "format-ethernet": "\uf0e8  wired",
+    "format-wifi": "\uf1eb  {essid}",
+    "format-linked": "\uf0e8  no address",
+    "format-disconnected": "\uf127  offline",
+    "tooltip-format": "{ifname}: {ipaddr}"
+  },
+  "battery": {
+    "states": { "warning": 25, "critical": 10 },
+    "format": "{icon}  {capacity}%",
+    "format-charging": "\uf0e7  {capacity}%",
+    "format-icons": ["\uf244", "\uf243", "\uf242", "\uf241", "\uf240"]
+  }
+}

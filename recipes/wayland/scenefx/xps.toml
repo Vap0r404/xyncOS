@@ -1,0 +1,29 @@
+[package]
+name = "scenefx"
+version = "0.5"
+release = 1
+description = "Library for blur, shadows and rounded corners in wlroots compositors"
+license = "MIT"
+source = "https://github.com/wlrfx/scenefx/archive/refs/tags/0.5.tar.gz"
+sha256 = "0fa8ecca0e310f813efd052624c5ed7d9153d6a0fdead5cc957d34c07f9a86c6"
+depends = ["glibc", "libdrm", "libglvnd", "mesa", "pixman", "wayland", "wlroots"]
+
+[build]
+depends = [
+  "gcc", "libdrm", "libglvnd", "mesa", "meson", "ninja", "pixman", "pkgconf", "wayland",
+  "wayland-protocols", "wlroots", "xcb-proto", "xorgproto",
+]
+cflags = "-O3 -march=x86-64-v3 -flto=auto"
+cxxflags = "-O3 -march=x86-64-v3 -flto=auto"
+steps = [
+  '''
+  meson setup build --prefix=/usr --libdir=lib --sbindir=bin --libexecdir=lib \
+    --sysconfdir=/etc --localstatedir=/var --buildtype=plain --wrap-mode=nodownload \
+    -Dexamples=false -Drenderers=gles2 -Dcolor-management=disabled -Dwerror=false
+  ''',
+  'ninja -C build',
+  'DESTDIR="$PKGDIR" ninja -C build install',
+  'rm -rf "$PKGDIR"/usr/share/{doc,gtk-doc,man,info}',
+  'grep -rlZP "\A\x7fELF" "$PKGDIR/usr" | xargs -0 strip --strip-unneeded',
+  'install -Dm644 LICENSE "$PKGDIR/usr/share/licenses/scenefx/LICENSE"',
+]

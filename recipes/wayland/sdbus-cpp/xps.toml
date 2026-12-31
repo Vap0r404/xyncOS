@@ -1,0 +1,25 @@
+[package]
+name = "sdbus-cpp"
+version = "2.4.0"
+release = 1
+description = "D-Bus library for C++"
+license = "LGPL-2.1-or-later WITH Qt-LGPL-exception-1.1"
+source = "https://github.com/Kistler-Group/sdbus-cpp/archive/refs/tags/v2.4.0.tar.gz"
+sha256 = "83aa631f6a51646ef3e7b12bb0d2705ae2059ae96c593d493621f27da46338ec"
+depends = ["basu", "gcc-libs", "glibc"]
+
+[build]
+depends = ["basu", "cmake", "gcc", "ninja"]
+cflags = "-O3 -march=x86-64-v3 -flto=auto"
+cxxflags = "-O3 -march=x86-64-v3 -flto=auto"
+steps = [
+  '''
+  cmake -B build -G Ninja -DCMAKE_INSTALL_PREFIX=/usr -DCMAKE_INSTALL_LIBDIR=lib \
+    -DCMAKE_BUILD_TYPE=None -DSDBUSCPP_BUILD_DOCS=OFF -DSDBUSCPP_SDBUS_LIB=basu
+  ''',
+  'ninja -C build',
+  'DESTDIR="$PKGDIR" ninja -C build install',
+  'rm -rf "$PKGDIR"/usr/share/{doc,gtk-doc,man,info}',
+  'grep -rlZP "\A\x7fELF" "$PKGDIR/usr" | xargs -0 strip --strip-unneeded',
+  'install -Dm644 COPYING "$PKGDIR/usr/share/licenses/sdbus-cpp/COPYING"',
+]

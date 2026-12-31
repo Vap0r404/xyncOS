@@ -14,10 +14,13 @@ on:
       - scripts/build-recipe.py
       - scripts/build-requirements.txt
       - scripts/check-packages.py
+      - "iso-builder/**"
       - "tests/graphics/**"
+      - "tests/installer/**"
       - tests/get-packages.py
       - tests/secure-boot/build-disk.sh
       - tests/vm.py
+      - "xcellent/**"
       - .github/workflows/build-packages.yml
   workflow_dispatch:
     inputs:
@@ -33,11 +36,11 @@ permissions: {}
 env:
   RELEASE: https://github.com/${{ github.repository }}/releases/download/x86_64_v3-rolling
   BUILD_DEPENDENCIES: >-
-    bison bc build-essential clang-18 cmake dwarves flex gawk gcc-mingw-w64-x86-64 gettext
-    glslang-tools gperf kmod libarchive-tools libblkid-dev libcap-dev libclang-18-dev
+    autoconf automake bison bc build-essential cargo-c clang-18 cmake dwarves flex gawk gcc-mingw-w64-x86-64
+    gettext glslang-tools gperf kmod libarchive-tools libblkid-dev libcap-dev libclang-18-dev
     libclc-18 libclc-18-dev libcrypt-dev libelf-dev libexpat1-dev libgmp-dev
     libllvmspirvlib-18-dev liblzo2-dev libmount-dev libmpc-dev libmpfr-dev libncurses-dev
-    libdbus-1-dev libreadline-dev libssl-dev libzstd-dev llvm-18-dev llvm-spirv-18 m4 meson
+    libdbus-1-dev libreadline-dev libssl-dev libtool libzstd-dev llvm-18-dev llvm-spirv-18 m4 meson
     nasm ninja-build pkg-config spirv-tools spirv-tools-dev texinfo uuid-dev zlib1g-dev zstd
 
 jobs:
@@ -114,7 +117,7 @@ jobs:
           json="$(jq -cn '$ARGS.positional' --args "${core[@]}")"
           test=false
           if [ "${#desktop[@]}" -gt 0 ] || grep -qE \
-            '^(tests/(graphics/|get-packages|vm|secure-boot/build-disk)|scripts/build-packages|recipes/core/(linux-mainline|xync-filesystem|dinit|glibc|dbus)/)' \
+            '^(iso-builder/|xcellent/|tests/(graphics/|installer/|get-packages|vm|secure-boot/build-disk)|scripts/build-packages|recipes/core/(linux-mainline|xync-filesystem|dinit|glibc|dbus)/)' \
             <<< "$changed"; then
             test=true
           fi
@@ -247,7 +250,8 @@ jobs:
         run: |
           # shellcheck disable=SC2086 # A list of names.
           python3 scripts/build-packages.py --release "$RELEASE" --output packages \
-            $NAMES sway vulkan-tools xync-wayland-base
+            $NAMES sway vulkan-tools xync-desktop-hyprland xync-desktop-niri \
+            xync-desktop-swayfx
           # Only what changed is published.
           mkdir dist
           for name in $NAMES; do
@@ -329,9 +333,81 @@ jobs:
           path: graphics-logs
           if-no-files-found: ignore
 
+  test-desktops:
+    name: Install and test the desktops
+    needs: [select, build, desktop]
+    if: >-
+      !cancelled() && needs.desktop.result == 'success' &&
+      contains(fromJSON('["success", "skipped"]'), needs.build.result)
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    permissions:
+      contents: read
+    env:
+      ISO: dist/xyncos-rolling-x86_64_v3.iso
+      TARGET: x86_64-unknown-linux-musl
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - name: Install tools
+        timeout-minutes: 20
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            binutils cpio dosfstools fdisk kmod mtools musl-tools openssl ovmf \
+            python3-virt-firmware qemu-system-x86 sbsigntool squashfs-tools \
+            systemd-boot-efi systemd-ukify xorriso zstd
+          rustup target add "$TARGET"
+
+      - name: Compile xcellent
+        working-directory: xcellent
+        env:
+          RUSTFLAGS: -C target-cpu=x86-64-v3
+        run: cargo build --release --locked --target "$TARGET"
+
+      - name: Get the packages
+        uses: actions/download-artifact@v8
+        with:
+          pattern: "{package,desktop}-*"
+          path: repository
+          merge-multiple: true
+
+      # The names in the first three lines are the packages that xcellent and the ISO install.
+      - name: Get the packages that did not change
+        run: |
+          tests/get-packages.py --release "$RELEASE" --output repository --with-depends \
+            binutils btrfs-progs busybox ca-certificates dhcpcd dinit gcc-libs glibc iwd \
+            libxcrypt limine linux-firmware-network linux-mainline opendoas sbctl shim \
+            util-linux wireless-regdb xync-boot xync-filesystem \
+            xync-desktop-hyprland xync-desktop-niri xync-desktop-swayfx
+          tests/get-packages.py --release "$RELEASE" --output repository xcellent
+
+      - name: Check the libraries that the packages need
+        run: scripts/check-packages.py repository
+
+      - name: Build the live ISO
+        run: |
+          iso-builder/build-iso.sh --repository "file://$PWD/repository" \
+            --xps "$PWD/repository/xps"
+
+      - name: Install a desktop and start all of them
+        run: |
+          tests/installer/run.py --only desktop --logs desktop-logs --repository repository "$ISO"
+
+      - name: Upload logs and screenshots
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: desktop-test-logs
+          path: desktop-logs
+          if-no-files-found: ignore
+
   publish:
     name: Publish to rolling release
-    needs: [select, build, desktop, test-graphics]
+    needs: [select, build, desktop, test-graphics, test-desktops]
     # Publish nothing if a job failed. Jobs without work are skipped. A job that runs out of
     # time counts as cancelled, not as failed.
     if: >-

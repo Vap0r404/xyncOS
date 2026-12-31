@@ -180,3 +180,22 @@ def check_secure_boot(vm):
     # The last byte is 1 if it is on.
     if vm.run(f"tail -c 1 {variable} | tr '\\001' y") != "y":
         raise Failure(f"{vm.name}: Secure Boot is off")
+
+
+def check_libraries(vm):
+    """Check that no program misses a library, and return how many there are."""
+    # The loader reports each library that it does not find. It cannot load static programs,
+    # which do not contain its name.
+    output = vm.run(
+        "for f in $(find /usr/bin /usr/lib -type f \\( -perm -100 -o -name '*.so*' \\)"
+        " ! -path '/usr/lib/modules/*' ! -path '/usr/lib/firmware/*'); do"
+        " [ \"$(head -c 4 $f | tail -c 3)\" = ELF ] || continue;"
+        " case $f in *.so*) ;; *) grep -q /ld-linux-x86-64.so.2 $f || continue ;; esac;"
+        " /usr/lib/ld-linux-x86-64.so.2 --list $f 2>&1 | grep 'not found' | sed \"s#^#$f:#\";"
+        " echo checked; done | sort | uniq -c",
+        900,
+    )
+    lines = output.splitlines()
+    if len(lines) != 1 or "checked" not in lines[0]:
+        raise Failure(f"{vm.name}: missing libraries:\n{output}")
+    return lines[0].split()[0]

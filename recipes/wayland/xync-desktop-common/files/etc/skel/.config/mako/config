@@ -1,0 +1,15 @@
+# Notifications.
+font=JetBrainsMono Nerd Font 11
+background-color=#0d1420f2
+text-color=#f2f5f9
+border-color=#3ecf9a
+border-size=2
+border-radius=12
+padding=12
+margin=12
+width=360
+default-timeout=6000
+
+[urgency=critical]
+border-color=#f0717a
+default-timeout=0

@@ -1,0 +1,7 @@
+// The bar for Niri. Most of it is in common.jsonc.
+{
+  "include": ["~/.config/waybar/common.jsonc"],
+  "modules-left": ["niri/workspaces", "niri/window"],
+  "niri/workspaces": { "format": "{index}" },
+  "niri/window": { "format": "{}", "max-length": 60 }
+}
