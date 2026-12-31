@@ -14,7 +14,7 @@ Look at the tree before relying on a tool.
 | `scripts/build-dependencies.txt` | the Ubuntu packages that building all recipes needs | working |
 | `scripts/build-recipe.py` | builds an `.xps` package from a recipe | working |
 | `scripts/build-packages.py` | builds packages that depend on each other, in order | working |
-| `scripts/check-packages.py` | checks that packages declare the libraries they need | working |
+| `scripts/check-packages.py` | checks that packages declare the libraries and services they need | working |
 | `scripts/update-repo-index.py` | adds packages to the `repo.toml` index | working |
 | `scripts/published_index.py` | checks the signature of the published index, for the other scripts | working |
 | `scripts/publish-packages.sh` | uploads packages and the index to the release | CI only |

@@ -3,6 +3,6 @@ type = scripted
 command = /usr/bin/nft -f /etc/nftables.conf
 stop-command = /usr/bin/nft destroy table inet xync
 restart = false
-depends-on = early-filesystems
+depends-on = early-init
 before = dhcpcd
 before = iwd

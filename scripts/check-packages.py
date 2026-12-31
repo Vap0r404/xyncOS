@@ -1,11 +1,12 @@
 #!/usr/bin/env python3
-"""Check that packages declare every library they need as a dependency.
+"""Check that packages declare every library and every service they need as a dependency.
 
 Usage: check-packages.py DIR [NAME...]
 
 DIR has .xps packages, and must include what they depend on. All packages are checked if
 no NAME is given. A library must be in the package itself or in one that it depends on,
-also indirectly: the build host may have others, which are missing on xyncOS.
+also indirectly: the build host may have others, which are missing on xyncOS. The same goes
+for the services that a service of dinit needs. Without one of them, dinit does not start.
 """
 
 import argparse
@@ -17,8 +18,25 @@ import tomllib
 from pathlib import Path
 
 
+SERVICES = ("etc/dinit.d", "usr/lib/dinit.d/user")
+NEEDED_SERVICE = re.compile(r"^\s*(?:depends-on|depends-ms|waits-for)\s*[=:]\s*([^\s@]+)", re.M)
+
+
+def read_services(files):
+    """Return the services, and what each of them needs, all with their directory."""
+    services, needs = set(), {}
+    for directory in SERVICES:
+        for path in (files / directory).glob("*"):
+            if path.is_file() and not path.is_symlink():
+                name = f"{directory}/{path.name}"
+                services.add(name)
+                names = NEEDED_SERVICE.findall(path.read_text(encoding="utf-8"))
+                needs[name] = [f"{directory}/{needed}" for needed in names]
+    return services, needs
+
+
 def read_package(archive, directory):
-    """Return the metadata, the libraries by name, and what each ELF file needs."""
+    """Return the metadata, the libraries and services by name, and what each file needs."""
     subprocess.run(
         ["tar", "--zstd", "-xf", archive, "-C", directory, "--no-same-owner"], check=True
     )
@@ -40,11 +58,12 @@ def read_package(archive, directory):
         libraries.add(path.name)
         libraries.update(re.findall(r"\(SONAME\).*\[(.+)\]", dynamic))
         needs[str(path.relative_to(files))] = re.findall(r"\(NEEDED\).*\[(.+)\]", dynamic)
-    return metadata, libraries, needs
+    services, needed_services = read_services(files)
+    return metadata, libraries | services, needs | needed_services
 
 
 def main():
-    parser = argparse.ArgumentParser(description="Check the libraries that packages need.")
+    parser = argparse.ArgumentParser(description="Check the libraries and services that packages need.")
     parser.add_argument("directory", type=Path, metavar="DIR")
     parser.add_argument("names", nargs="*", metavar="NAME")
     args = parser.parse_args()
