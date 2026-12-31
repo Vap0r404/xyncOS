@@ -24,6 +24,11 @@ steps = [
   export CARGO_HOME="$PWD/.cargo-home"
   export RUSTFLAGS="-C target-cpu=x86-64-v3 --remap-path-prefix=$PWD=/build"
   export NIRI_BUILD_COMMIT=xyncOS
+  # x11-dl would look for libraries in the directory that this returns, first of all.
+  printf '%s\n' '#!/bin/sh' 'case "$*" in *--variable=libdir*) exit 1 ;; esac' \
+    'exec pkg-config "$@"' > .pkg-config
+  chmod +x .pkg-config
+  export PKG_CONFIG="$PWD/.pkg-config"
   cargo build --locked --release --no-default-features --features dbus,dinit
   ''',
   '''
