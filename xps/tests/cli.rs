@@ -405,6 +405,11 @@ fn sync_only_accepts_a_signed_index() {
     fixture.xps(&["sync"]);
     fs::write(fixture.root("etc/xps/keys/other.pub"), "junk").unwrap();
     refused("invalid key in");
+    // No connection is not a security problem.
+    fs::remove_file(&index).unwrap();
+    let (success, output) = fixture.run(&["sync"]);
+    assert!(!success && output.contains("repo.toml") && !output.contains("SECURITY"), "{output}");
+    fs::write(&index, &good).unwrap();
     fs::remove_file(fixture.root("etc/xps/keys/other.pub")).unwrap();
     fs::remove_file(fixture.root("etc/xps/keys/test.pub")).unwrap();
     refused("not from a trusted key");

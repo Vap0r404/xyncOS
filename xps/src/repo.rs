@@ -147,15 +147,13 @@ impl Fetcher {
         Ok(text)
     }
 
-    /// Download the index and check its signature.
-    fn index(&self, root: &Root) -> Result<String> {
+    /// Download the signature of the index, and check it.
+    fn verify(&self, root: &Root, index: &str) -> Result<()> {
         let keys = sign::trusted_keys(root)?;
-        let text = self.text("repo.toml", MAX_INDEX_SIZE)?;
         let signature = self
             .text("repo.toml.sig", MAX_SIGNATURE_SIZE)
             .context("there is no signature that can be read")?;
-        sign::verify(text.as_bytes(), &signature, &keys)?;
-        Ok(text)
+        sign::verify(index.as_bytes(), &signature, &keys)
     }
 
     /// Download a package into the cache and verify it, unless a verified copy is
@@ -187,7 +185,10 @@ impl Fetcher {
 
 pub fn sync(root: &Root) -> Result<()> {
     let _lock = db::lock(root)?;
-    let text = Fetcher::new(root)?.index(root).context(
+    let fetcher = Fetcher::new(root)?;
+    // Without a connection it already fails here, which is not a security problem.
+    let text = fetcher.text("repo.toml", MAX_INDEX_SIZE)?;
+    fetcher.verify(root, &text).context(
         "SECURITY: cannot verify the repository index, so it was not used and nothing was changed.\n\
          If the repository is being updated at this moment, try again in a minute",
     )?;
