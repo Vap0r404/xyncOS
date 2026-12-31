@@ -4,8 +4,7 @@ Independent x86 rolling Linux distribution built from scratch: glibc + dinit,
 final mainline kernels, UEFI-only Secure Boot, and built-in rollback.
 
 ## Current state
-
-The repository is mostly a skeleton. Look at the tree before relying on a tool.
+Look at the tree before relying on a tool.
 
 | Path | Purpose | Status |
 | --- | --- | --- |
