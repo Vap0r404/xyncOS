@@ -373,10 +373,12 @@ class Test:
             vm.key(*"zy", "spc", *"secret", "ret")
             time.sleep(15)
             check("login:" not in vm.text(), "it starts with a wrong passphrase")
+        start = vm.mark
         for _ in range(4):
             vm.key(*PASSPHRASE_KEYS)
             try:
-                vm.expect("(?=box login:)", 45, never="Kernel panic|cannot start the system")
+                vm.expect("box login:", 45, never="Kernel panic|cannot start the system")
+                vm.mark = start  # For `login`, which waits for the same.
                 return
             except Failure as error:
                 last = error
