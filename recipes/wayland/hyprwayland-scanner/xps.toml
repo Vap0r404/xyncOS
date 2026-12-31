@@ -1,0 +1,25 @@
+[package]
+name = "hyprwayland-scanner"
+version = "0.4.6"
+release = 1
+description = "Makes C++ code from descriptions of Wayland protocols"
+license = "BSD-3-Clause"
+source = "https://github.com/hyprwm/hyprwayland-scanner/archive/refs/tags/v0.4.6.tar.gz"
+sha256 = "05f55fd1a20d8ca81b5030980fdb7c87147749230145bdb3745af2741d617f5c"
+depends = ["gcc-libs", "glibc", "pugixml"]
+
+[build]
+depends = ["cmake", "gcc", "ninja", "pugixml"]
+cflags = "-O3 -march=x86-64-v3 -flto=auto"
+cxxflags = "-O3 -march=x86-64-v3 -flto=auto"
+steps = [
+  '''
+  cmake -B build -G Ninja -DCMAKE_INSTALL_PREFIX=/usr -DCMAKE_INSTALL_LIBDIR=lib \
+    -DCMAKE_BUILD_TYPE=None
+  ''',
+  'ninja -C build',
+  'DESTDIR="$PKGDIR" ninja -C build install',
+  'rm -rf "$PKGDIR"/usr/share/{doc,gtk-doc,man,info}',
+  'grep -rlZP "\A\x7fELF" "$PKGDIR/usr" | xargs -0 strip --strip-unneeded',
+  'install -Dm644 LICENSE "$PKGDIR/usr/share/licenses/hyprwayland-scanner/LICENSE"',
+]

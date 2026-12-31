@@ -1,0 +1,38 @@
+[package]
+name = "xdg-desktop-portal-hyprland"
+version = "1.5.0"
+release = 1
+description = "Lets programs share the screen on Hyprland"
+license = "BSD-3-Clause"
+source = "https://github.com/hyprwm/xdg-desktop-portal-hyprland/archive/refs/tags/v1.5.0.tar.gz"
+sha256 = "8f9eddad706b0bbca2dc24f9894e07969ec5aed163249d6eac3932cfaf38e6a9"
+depends = [
+  "gcc-libs", "glibc", "hyprlang", "hyprtoolkit", "hyprutils", "libdrm", "mesa", "pipewire",
+  "sdbus-cpp", "util-linux", "wayland", "xdg-desktop-portal",
+]
+
+[build]
+depends = [
+  "cmake", "gcc", "hyprland-protocols", "hyprlang", "hyprtoolkit", "hyprutils",
+  "hyprwayland-scanner", "libdrm", "mesa", "ninja", "pipewire", "sdbus-cpp", "util-linux",
+  "wayland", "wayland-protocols", "xdg-desktop-portal",
+]
+cflags = "-O3 -march=x86-64-v3 -flto=auto"
+cxxflags = "-O3 -march=x86-64-v3 -flto=auto"
+steps = [
+  '''
+  cmake -B build -G Ninja -DCMAKE_INSTALL_PREFIX=/usr -DCMAKE_INSTALL_LIBDIR=lib \
+    -DCMAKE_BUILD_TYPE=None -DBUILD_TESTING=OFF
+  ''',
+  'ninja -C build',
+  'DESTDIR="$PKGDIR" ninja -C build install',
+  'rm -rf "$PKGDIR/usr/lib/systemd"',
+  '''
+  # Sway and others use xdg-desktop-portal-wlr.
+  sed -i 's/^UseIn=.*/UseIn=Hyprland/' "$PKGDIR/usr/share/xdg-desktop-portal/portals/hyprland.portal"
+  grep -qx 'UseIn=Hyprland' "$PKGDIR/usr/share/xdg-desktop-portal/portals/hyprland.portal"
+  ''',
+  'rm -rf "$PKGDIR"/usr/share/{doc,gtk-doc,man,info}',
+  'grep -rlZP "\A\x7fELF" "$PKGDIR/usr" | xargs -0 strip --strip-unneeded',
+  'install -Dm644 LICENSE "$PKGDIR/usr/share/licenses/xdg-desktop-portal-hyprland/LICENSE"',
+]

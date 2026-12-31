@@ -11,7 +11,7 @@ The repository is mostly a skeleton. Look at the tree before relying on a tool.
 | --- | --- | --- |
 | `xps/` | the `xps` package manager, in Rust | working |
 | `xcellent/` | `xcellent`, the installer, in Rust | working |
-| `recipes/<category>/<name>/xps.toml` | package recipes (`core`, `desktop`, `wayland`) | `core` has the base system, `wayland` the graphics, sound and desktop base, `desktop` is empty |
+| `recipes/<category>/<name>/xps.toml` | package recipes (`core`, `desktop`, `wayland`) | `core` has the base system, `wayland` the graphics, sound and desktops, `desktop` is empty |
 | `scripts/build-recipe.py` | builds an `.xps` package from a recipe | working |
 | `scripts/build-packages.py` | builds packages that depend on each other, in order | working |
 | `scripts/check-packages.py` | checks that packages declare the libraries they need | working |
@@ -20,7 +20,7 @@ The repository is mostly a skeleton. Look at the tree before relying on a tool.
 | `tests/secure-boot/` | tests Secure Boot and kernel updates on an installed system | working |
 | `tests/btrfs-network/` | tests the network, snapshots and rollback on Btrfs | working |
 | `tests/graphics/` | starts a Wayland desktop from the packages in QEMU | working |
-| `tests/installer/` | installs from the live ISO, alone and next to Windows | working |
+| `tests/installer/` | installs from the live ISO: alone, next to Windows, and with each desktop | working |
 | `tests/xync-stub/` | runs the EFI stub on the build host with broken images | working |
 | `iso-builder/` | builds the signed live ISO and boots it in QEMU | working |
 
@@ -51,6 +51,10 @@ install or configure any of these tools until a task asks for it.
 3. **Single-user Nix, Homebrew or `mise`:** the large number of command line and developer
    tools. They need our `glibc`.
 4. **Distrobox with Podman:** containers for packages of the Arch AUR, Fedora and Debian.
+
+BusyBox stays on the live ISO. Installed systems will move to the full GNU tools
+(`coreutils`, `bash`, `grep`, `sed` and so on) in the step for the terminal system. Until a
+task asks for it, keep BusyBox on both.
 
 A GitHub release holds at most 2,000 files. Once there are more than about 500 native
 packages, split the repository into one release per category: `core-rolling`,
@@ -195,6 +199,8 @@ target/x86_64-unknown-linux-musl/release/xcellent --dry-run --disks tests/disks.
 - Never format an existing EFI system partition, and change nothing on it outside
   `EFI/xyncOS`. `sign-efi` fills `EFI/BOOT` only if no other system uses it.
 - Mount Btrfs subvolumes with `subvol=`, never `subvolid=`: `xps rollback` needs the names.
+- `desktop` in the config file is `hyprland`, `niri`, `swayfx` or `none`. It installs the package
+  `xync-desktop-NAME` and copies `/etc/skel/.config` to the user's home directory.
 - It edits files that `xync-filesystem` ships. Its tests read those files, so run them after
   a change there.
 - Set the same version in `Cargo.toml` and `xcellent/xps.toml`, and increase it for every
@@ -387,6 +393,13 @@ tests/btrfs-network/run.py DISK
 - Mesa's shader compiler for Intel is built with clang and LLVM of the build host. The drivers
   use our `llvm`, which has no clang.
 - GTK 3 is built for Wayland only.
+- `xync-desktop-hyprland`, `xync-desktop-niri` and `xync-desktop-swayfx` are complete desktops.
+  Their settings are in `/etc/skel/.config/`: what they share, such as the colours, is in
+  `xync-desktop-common`. `xync-session` copies them for users who do not have any.
+- Hyprland is configured in Lua (`hyprland.lua`). It does not read `hyprland.conf` anymore.
+- `sway` and `swayfx` install the same program, so only one of them can be installed.
+- Each icon in Waybar's settings must be in `jetbrains-mono-nerd`. The test checks it.
+- Build Rust programs with `--locked`, so that their `Cargo.lock` pins the checksum of each crate.
 - After a change to a recipe in `recipes/wayland/`, the kernel options for graphics or sound,
   or the boot services, run this as a normal user:
 
@@ -397,6 +410,15 @@ tests/get-packages.py --with-depends --release URL --output DIR NAME...
 scripts/check-packages.py DIR
 tests/secure-boot/build-disk.sh --graphics --repository DIR --output DISK
 tests/graphics/run.py DISK
+```
+
+- After a change to a desktop or to how `xcellent` installs one, also build the live ISO from the
+  same packages, as described under "xcellent installer", and run this. It installs Hyprland,
+  starts it, then adds and starts the other two:
+
+```bash
+python3 -m py_compile tests/installer/run.py tests/installer/desktop.py
+tests/installer/run.py --only desktop --repository DIR dist/xyncos-rolling-x86_64_v3.iso
 ```
 
 - The package names are in `.github/workflows/build-packages.yml`, which does the same before

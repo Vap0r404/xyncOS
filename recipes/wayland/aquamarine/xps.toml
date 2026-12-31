@@ -1,0 +1,32 @@
+[package]
+name = "aquamarine"
+version = "0.16.0"
+release = 1
+description = "Library that Hyprland uses for screens and input"
+license = "BSD-3-Clause"
+source = "https://github.com/hyprwm/aquamarine/archive/refs/tags/v0.16.0.tar.gz"
+sha256 = "42339c3096c9de6582c0d71bc86b7e63334a3faf6a2b917d385ad093caf66c3c"
+depends = [
+  "eudev", "gcc-libs", "glibc", "hyprutils", "libdisplay-info", "libdrm", "libglvnd",
+  "libinput", "mesa", "pixman", "seatd", "wayland",
+]
+
+[build]
+depends = [
+  "cmake", "eudev", "gcc", "hwdata", "hyprutils", "hyprwayland-scanner", "libdisplay-info",
+  "libdrm", "libglvnd", "libinput", "mesa", "ninja", "pixman", "seatd", "wayland",
+  "wayland-protocols",
+]
+cflags = "-O3 -march=x86-64-v3 -flto=auto"
+cxxflags = "-O3 -march=x86-64-v3 -flto=auto"
+steps = [
+  '''
+  cmake -B build -G Ninja -DCMAKE_INSTALL_PREFIX=/usr -DCMAKE_INSTALL_LIBDIR=lib \
+    -DCMAKE_BUILD_TYPE=None -DBUILD_TESTING=OFF
+  ''',
+  'ninja -C build',
+  'DESTDIR="$PKGDIR" ninja -C build install',
+  'rm -rf "$PKGDIR"/usr/share/{doc,gtk-doc,man,info}',
+  'grep -rlZP "\A\x7fELF" "$PKGDIR/usr" | xargs -0 strip --strip-unneeded',
+  'install -Dm644 LICENSE "$PKGDIR/usr/share/licenses/aquamarine/LICENSE"',
+]

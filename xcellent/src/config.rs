@@ -16,6 +16,40 @@ pub enum Mode {
     DualBoot,
 }
 
+#[derive(Clone, Copy, Debug, Default, Deserialize, PartialEq)]
+#[serde(rename_all = "kebab-case")]
+pub enum Desktop {
+    #[default]
+    Hyprland,
+    Niri,
+    Swayfx,
+    /// Only the command line.
+    None,
+}
+
+impl Desktop {
+    /// The package that brings the desktop and its settings.
+    pub fn package(self) -> Option<&'static str> {
+        match self {
+            Self::Hyprland => Some("xync-desktop-hyprland"),
+            Self::Niri => Some("xync-desktop-niri"),
+            Self::Swayfx => Some("xync-desktop-swayfx"),
+            Self::None => None,
+        }
+    }
+
+    /// What starts the desktop after logging in.
+    pub fn command(self) -> Option<&'static str> {
+        match self {
+            Self::Hyprland => Some("xync-session Hyprland"),
+            Self::Niri => Some("xync-session niri"),
+            // SwayFX keeps the name of the program that it is based on.
+            Self::Swayfx => Some("xync-session sway"),
+            Self::None => None,
+        }
+    }
+}
+
 #[derive(Clone, Debug, Deserialize, PartialEq)]
 #[serde(rename_all = "kebab-case", deny_unknown_fields)]
 pub struct Config {
@@ -32,6 +66,8 @@ pub struct Config {
     pub hostname: String,
     pub root_password: String,
     pub user: User,
+    #[serde(default)]
+    pub desktop: Desktop,
     /// Queue this computer's key for approval at the next start.
     #[serde(default = "default_true")]
     pub secure_boot: bool,
@@ -160,6 +196,14 @@ pub mod tests {
         let config = Config::parse(ERASE).unwrap();
         assert_eq!(config.mode, Mode::EraseDisk);
         assert!(config.secure_boot && !config.overwrite);
+        assert_eq!(config.desktop, Desktop::Hyprland);
+        for (name, desktop) in
+            [("niri", Desktop::Niri), ("swayfx", Desktop::Swayfx), ("none", Desktop::None)]
+        {
+            let config = with("hostname", &format!("desktop = \"{name}\"\nhostname")).unwrap();
+            assert_eq!(config.desktop, desktop);
+        }
+        assert!(with("hostname", "desktop = \"gnome\"\nhostname").is_err());
         assert!(with(r#"disk = "/dev/nvme0n1""#, "").is_err());
         assert!(with(r#""erase-disk""#, r#""dual-boot""#).is_err());
         let partitions = "esp = \"/dev/sda1\"\nroot = \"/dev/sda4\"";

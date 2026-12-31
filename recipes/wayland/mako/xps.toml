@@ -1,0 +1,29 @@
+[package]
+name = "mako"
+version = "1.11.0"
+release = 1
+description = "Shows notifications on Wayland"
+license = "MIT"
+source = "https://github.com/emersion/mako/releases/download/v1.11.0/mako-1.11.0.tar.gz"
+sha256 = "e97eb5bd0dc6a9159019949f48b3db4e8781b56bd6377bd65827e1cb440a7def"
+depends = ["basu", "cairo", "gdk-pixbuf", "glib", "glibc", "pango", "wayland"]
+
+[build]
+depends = [
+  "basu", "cairo", "gcc", "gdk-pixbuf", "glib", "meson", "ninja", "pango", "pkgconf",
+  "wayland", "wayland-protocols",
+]
+cflags = "-O3 -march=x86-64-v3 -flto=auto"
+cxxflags = "-O3 -march=x86-64-v3 -flto=auto"
+steps = [
+  '''
+  meson setup build --prefix=/usr --libdir=lib --sbindir=bin --libexecdir=lib \
+    --sysconfdir=/etc --localstatedir=/var --buildtype=plain --wrap-mode=nodownload \
+    -Dsd-bus-provider=basu -Dicons=enabled -Dman-pages=disabled
+  ''',
+  'ninja -C build',
+  'DESTDIR="$PKGDIR" ninja -C build install',
+  'rm -rf "$PKGDIR"/usr/share/{doc,gtk-doc,man,info}',
+  'grep -rlZP "\A\x7fELF" "$PKGDIR/usr" | xargs -0 strip --strip-unneeded',
+  'install -Dm644 LICENSE "$PKGDIR/usr/share/licenses/mako/LICENSE"',
+]

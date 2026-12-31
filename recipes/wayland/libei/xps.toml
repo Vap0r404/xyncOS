@@ -1,0 +1,30 @@
+[package]
+name = "libei"
+version = "1.6.0"
+release = 1
+description = "Lets programs send input to a compositor with its permission"
+license = "MIT"
+source = "https://gitlab.freedesktop.org/libinput/libei.git"
+commit = "8a46bf3d4b6af7f25a61be53386cf618218114ef"
+sha256 = "1bb5d4ea4becab1c99b3ee3b591c8a633ec6c23713e011ba714a43b35f94a558"
+depends = ["basu", "glibc", "libevdev", "libxkbcommon"]
+
+[build]
+depends = [
+  "basu", "gcc", "libevdev", "libxkbcommon", "meson", "ninja", "pkgconf", "python",
+  "python-jinja2",
+]
+cflags = "-O3 -march=x86-64-v3 -flto=auto"
+cxxflags = "-O3 -march=x86-64-v3 -flto=auto"
+steps = [
+  '''
+  meson setup build --prefix=/usr --libdir=lib --sbindir=bin --libexecdir=lib \
+    --sysconfdir=/etc --localstatedir=/var --buildtype=plain --wrap-mode=nodownload \
+    -Dtests=disabled -Ddocumentation=[] -Dliboeffis=enabled -Dsd-bus-provider=basu
+  ''',
+  'ninja -C build',
+  'DESTDIR="$PKGDIR" ninja -C build install',
+  'rm -rf "$PKGDIR"/usr/share/{doc,gtk-doc,man,info}',
+  'grep -rlZP "\A\x7fELF" "$PKGDIR/usr" | xargs -0 strip --strip-unneeded',
+  'install -Dm644 COPYING "$PKGDIR/usr/share/licenses/libei/COPYING"',
+]

@@ -1,0 +1,48 @@
+[package]
+name = "hyprland"
+version = "0.57.2"
+release = 1
+description = "Tiling Wayland compositor with animations"
+license = "BSD-3-Clause"
+source = "https://github.com/hyprwm/Hyprland/releases/download/v0.57.2/source-v0.57.2.tar.gz"
+sha256 = "34dbec0738ab88c8228caf89385662688ab1601ea58fbe5c60a6b6ab383db46d"
+depends = [
+  "aquamarine", "cairo", "gcc-libs", "glib", "glibc", "glslang", "hyprcursor",
+  "hyprgraphics", "hyprlang", "hyprutils", "hyprwire", "lcms2", "libcanberra", "libdrm",
+  "libei", "libglvnd", "libinput", "libxcb", "libxcursor", "libxkbcommon", "lua5.5", "mesa",
+  "muparser", "pango", "pixman", "re2", "readline", "util-linux", "wayland",
+  "xcb-util-errors", "xcb-util-wm", "xwayland",
+]
+
+[build]
+# No LTO: upstream turns it off, because it breaks plugins.
+depends = [
+  "aquamarine", "cairo", "cmake", "gcc", "glaze", "glib", "glslang", "hyprcursor",
+  "hyprgraphics", "hyprland-protocols", "hyprlang", "hyprutils", "hyprwayland-scanner",
+  "hyprwire", "lcms2", "libcanberra", "libdrm", "libei", "libglvnd", "libinput", "libxcb",
+  "libxcursor", "libxkbcommon", "lua5.5", "mesa", "muparser", "ninja", "pango", "pixman",
+  "python", "re2", "readline", "util-linux", "wayland", "wayland-protocols", "xcb-proto",
+  "xcb-util-errors", "xcb-util-wm", "xorgproto", "xwayland",
+]
+cflags = "-O3 -march=x86-64-v3"
+cxxflags = "-O3 -march=x86-64-v3"
+steps = [
+  '''
+  # GCC 15 does not have std::ranges::starts_with yet.
+  grep -q 'std::ranges::starts_with(str_view, prefixes)' src/helpers/MiscFunctions.cpp
+  sed -i 's/std::ranges::starts_with(str_view, prefixes)/(std::ranges::mismatch(str_view, prefixes).in2 == prefixes.end())/' \
+    src/helpers/MiscFunctions.cpp
+  # Nor std::string::subview.
+  grep -q 'request\.subview(i, 2)' src/ipc/s1/S1.cpp
+  sed -i 's/request\.subview(i, 2)/std::string_view{request}.substr(i, 2)/' src/ipc/s1/S1.cpp
+  ''',
+  '''
+  cmake -B build -G Ninja -DCMAKE_INSTALL_PREFIX=/usr -DCMAKE_INSTALL_LIBDIR=lib \
+    -DCMAKE_BUILD_TYPE=None -DNO_SYSTEMD=ON -DNO_UWSM=ON -DNO_HYPRPM=ON
+  ''',
+  'ninja -C build',
+  'DESTDIR="$PKGDIR" ninja -C build install',
+  'rm -rf "$PKGDIR"/usr/share/{doc,gtk-doc,man,info}',
+  'grep -rlZP "\A\x7fELF" "$PKGDIR/usr" | xargs -0 strip --strip-unneeded',
+  'install -Dm644 LICENSE "$PKGDIR/usr/share/licenses/hyprland/LICENSE"',
+]

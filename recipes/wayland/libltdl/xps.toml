@@ -1,0 +1,30 @@
+[package]
+name = "libltdl"
+version = "2.6.2"
+release = 1
+description = "Library of GNU Libtool to load plugins"
+license = "LGPL-2.1-or-later"
+source = "https://ftp.gnu.org/gnu/libtool/libtool-2.6.2.tar.xz"
+sha256 = "2ef1067c16c97db930fd740cc9bc3d3ba9a583804ae5ac42cc3e8719e49e191e"
+depends = ["glibc"]
+
+[build]
+depends = ["gcc", "make", "pkgconf"]
+cflags = "-O3 -march=x86-64-v3 -flto=auto"
+cxxflags = "-O3 -march=x86-64-v3 -flto=auto"
+steps = [
+  '''
+  # The other parts of Libtool are only for building.
+  cd libltdl
+  ''',
+  '''
+  ./configure --prefix=/usr --libdir=/usr/lib --sbindir=/usr/bin \
+    --sysconfdir=/etc --localstatedir=/var --disable-static --enable-ltdl-install
+  ''',
+  'make -j"$(nproc)"',
+  'make DESTDIR="$PKGDIR" install',
+  '''find "$PKGDIR" -name '*.la' -delete''',
+  'rm -rf "$PKGDIR"/usr/share/{doc,gtk-doc,man,info}',
+  'grep -rlZP "\A\x7fELF" "$PKGDIR/usr" | xargs -0 strip --strip-unneeded',
+  'install -Dm644 COPYING.LIB "$PKGDIR/usr/share/licenses/libltdl/COPYING.LIB"',
+]

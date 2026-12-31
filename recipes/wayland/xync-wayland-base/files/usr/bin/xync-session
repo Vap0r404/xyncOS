@@ -32,6 +32,33 @@ export XDG_SESSION_TYPE=wayland
 export LANG="${LANG:-C.UTF-8}"
 export XDG_CURRENT_DESKTOP="${XDG_CURRENT_DESKTOP:-${1##*/}}"
 
+# Give users who had an account before the desktop was installed its settings too. Files that
+# they already have stay as they are.
+name=${1##*/}
+case $name in
+  Hyprland) settings=hypr/hyprland.lua ;;
+  niri) settings=niri/config.kdl ;;
+  sway) settings=sway/config ;;
+  *) settings= ;;
+esac
+config=${XDG_CONFIG_HOME:-$HOME/.config}
+if [ -n "$settings" ] && [ ! -e "$config/$settings" ] && [ -e "/etc/skel/.config/$settings" ]; then
+  (cd /etc/skel/.config && find . -type f) | while IFS= read -r file; do
+    if [ ! -e "$config/$file" ] && [ ! -L "$config/$file" ]; then
+      mkdir -p "$config/${file%/*}"
+      cp "/etc/skel/.config/$file" "$config/$file"
+    fi
+  done
+fi
+
+# These two have their own way to start as a session.
+if [ $# -eq 1 ]; then
+  case $1 in
+    Hyprland) set -- start-hyprland ;;
+    niri) set -- niri --session ;;
+  esac
+fi
+
 dinit --user --quiet &
 services=$!
 stop_services() {

@@ -20,8 +20,8 @@ xyncOS is a rolling x86 Linux distribution that is not based on another one. It 
 package manager, its own installer, and a boot chain that works with Secure Boot turned on.
 
 > [!WARNING]
-> xyncOS is young. It is tested in virtual machines, not yet on physical PCs, and there is no
-> desktop. The installer erases disks, so start in a VM and back up what matters to you.
+> xyncOS is young. It is tested in virtual machines, not yet on physical PCs or real graphics
+> cards. The installer erases disks, so start in a VM and back up what matters to you.
 
 ## What makes it different
 
@@ -35,6 +35,20 @@ package manager, its own installer, and a boot chain that works with Secure Boot
   processors.
 - **Friendly to Windows.** Dual-boot formats one partition that you choose. Windows
   partitions with data on them are always refused.
+
+## Desktops
+
+Choose one in the installer, or none for only the command line. All three are Wayland
+desktops with the same look, and `Super+Return` opens a terminal, `Super+D` the launcher.
+
+| Desktop | What it is like | Start it with |
+| --- | --- | --- |
+| [Hyprland](https://hypr.land) (default) | tiles windows, with animations | `xync-session Hyprland` |
+| [Niri](https://github.com/niri-wm/niri) | windows in a row that scrolls sideways | `xync-session niri` |
+| [SwayFX](https://github.com/WillPower3309/swayfx) | tiles windows like i3, with blur and shadows. Very slow without a 3D graphics card, for example in most VMs | `xync-session sway` |
+
+Their settings are in `~/.config`. To add another one later, run for example
+`doas xps install xync-desktop-niri`.
 
 ## xcellent, the installer
 
@@ -97,6 +111,7 @@ xps rollback            # list the snapshots, or go back to one
 ```
 
 Every download is checked against its SHA-256 checksum. To run commands as root, use `doas`.
+It remembers your password for 5 minutes in the same shell, until you log out or run `doas -L`.
 
 ## How it boots
 

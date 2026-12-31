@@ -1,0 +1,33 @@
+[package]
+name = "hyprtoolkit"
+version = "0.9.0"
+release = 1
+description = "Library for the windows of Hypr projects"
+license = "BSD-3-Clause"
+source = "https://github.com/hyprwm/hyprtoolkit/archive/refs/tags/v0.9.0.tar.gz"
+sha256 = "130da93d136266e3c09fb682883bb401028e8a9482d08adcaaae3ad0ca51d13b"
+depends = [
+  "abseil-cpp", "aquamarine", "cairo", "gcc-libs", "glibc", "hyprgraphics", "hyprlang",
+  "hyprutils", "iniparser", "libdrm", "libglvnd", "libxkbcommon", "mesa", "pango", "pixman",
+  "wayland",
+]
+
+[build]
+depends = [
+  "abseil-cpp", "aquamarine", "cairo", "cmake", "gcc", "hyprgraphics", "hyprlang",
+  "hyprutils", "hyprwayland-scanner", "iniparser", "libdrm", "libglvnd", "libxkbcommon",
+  "mesa", "ninja", "pango", "pixman", "wayland", "wayland-protocols",
+]
+cflags = "-O3 -march=x86-64-v3 -flto=auto"
+cxxflags = "-O3 -march=x86-64-v3 -flto=auto"
+steps = [
+  '''
+  cmake -B build -G Ninja -DCMAKE_INSTALL_PREFIX=/usr -DCMAKE_INSTALL_LIBDIR=lib \
+    -DCMAKE_BUILD_TYPE=None -DBUILD_TESTING=OFF
+  ''',
+  'ninja -C build',
+  'DESTDIR="$PKGDIR" ninja -C build install',
+  'rm -rf "$PKGDIR"/usr/share/{doc,gtk-doc,man,info}',
+  'grep -rlZP "\A\x7fELF" "$PKGDIR/usr" | xargs -0 strip --strip-unneeded',
+  'install -Dm644 LICENSE "$PKGDIR/usr/share/licenses/hyprtoolkit/LICENSE"',
+]

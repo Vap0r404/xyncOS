@@ -1,0 +1,25 @@
+[package]
+name = "muparser"
+version = "2.3.5"
+release = 1
+description = "Library to calculate mathematical expressions"
+license = "BSD-2-Clause"
+source = "https://github.com/beltoforion/muparser/archive/refs/tags/v2.3.5.tar.gz"
+sha256 = "20b43cc68c655665db83711906f01b20c51909368973116dfc8d7b3c4ddb5dd4"
+depends = ["gcc-libs", "glibc"]
+
+[build]
+depends = ["cmake", "gcc", "ninja"]
+cflags = "-O3 -march=x86-64-v3 -flto=auto"
+cxxflags = "-O3 -march=x86-64-v3 -flto=auto"
+steps = [
+  '''
+  cmake -B build -G Ninja -DCMAKE_INSTALL_PREFIX=/usr -DCMAKE_INSTALL_LIBDIR=lib \
+    -DCMAKE_BUILD_TYPE=None -DENABLE_SAMPLES=OFF -DENABLE_OPENMP=OFF -DBUILD_TESTING=OFF
+  ''',
+  'ninja -C build',
+  'DESTDIR="$PKGDIR" ninja -C build install',
+  'rm -rf "$PKGDIR"/usr/share/{doc,gtk-doc,man,info}',
+  'grep -rlZP "\A\x7fELF" "$PKGDIR/usr" | xargs -0 strip --strip-unneeded',
+  'install -Dm644 LICENSE "$PKGDIR/usr/share/licenses/muparser/LICENSE"',
+]

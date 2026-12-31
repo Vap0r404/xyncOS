@@ -4,11 +4,13 @@
 Usage: run.py [--logs DIR] [--only NAME] --repository DIR ISO
 
 DIR is a package repository from get-packages.py. Secure Boot is enforced, and the
-firmware has Microsoft's keys and the approved key of the ISO. There are two installations:
+firmware has Microsoft's keys and the approved key of the ISO. There are these installations:
   erase-disk  on an empty NVMe disk
   dual-boot   on one partition of a disk with a made-up Windows, whose EFI system partition
               is shared. Answers the questions of the wizard too, in a dry run.
-In both, the tests check that:
+  desktop     with Hyprland, on an empty disk. Runs only if --only names it, and needs the
+              packages of all desktops. See desktop.py for its tests.
+In the first two, the tests check that:
   - the live system gets an address from the network
   - xcellent installs without questions, and queues the new key
   - the key can be approved with the code, and the system then starts with Secure Boot on
@@ -38,6 +40,7 @@ from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
+import desktop  # noqa: E402
 from vm import VARS, Failure, Machine, check_secure_boot  # noqa: E402
 
 MIB = 1 << 20
@@ -83,18 +86,26 @@ class Test:
         print(f"PASS: {self.name}: {message}", flush=True)
 
     def machine(self, part, drives):
-        return Machine(f"{self.name}-{part}", drives, self.variables, self.logs, network=True)
+        memory = 2048
+        if self.name == "desktop":
+            drives, memory = [*drives, *desktop.DEVICES], 4096
+        return Machine(
+            f"{self.name}-{part}", drives, self.variables, self.logs, network=True, memory=memory
+        )
 
     def disk_options(self):
         drive = f"if=none,id=target,format=raw,file={self.disk}"
-        device = "nvme,serial=target" if self.name == "erase-disk" else "virtio-blk-pci"
+        device = "virtio-blk-pci" if self.name == "dual-boot" else "nvme,serial=target"
         return ["-drive", drive, "-device", f"{device},drive=target"]
 
-    def live_options(self):
+    def package_options(self):
         packages = f"if=none,id=packages,format=raw,readonly=on,file={self.work}/packages.img"
+        return ["-drive", packages, "-device", "virtio-blk-pci,drive=packages"]
+
+    def live_options(self):
         return [
             *self.disk_options(),
-            *("-drive", packages, "-device", "virtio-blk-pci,drive=packages"),
+            *self.package_options(),
             *("-cdrom", self.iso),
             # The disk of the dual-boot test can start too, but the ISO has to.
             *("-boot", "once=d"),
@@ -115,7 +126,7 @@ class Test:
             self.wizard(vm)
             self.add_windows_entry(vm)
         started = time.monotonic()
-        output = vm.run(f"xcellent --config /run/packages/{self.name}.toml", 1500)
+        output = vm.run(f"xcellent --config /run/packages/{self.name}.toml", 3000)
         check("xyncOS is installed." in output, f"no closing text:\n{output}")
         check(f"type this code:   {CODE}" in output, "the code is not in the closing text")
         check("grep" not in output and "warning" not in output, f"warnings:\n{output}")
@@ -136,6 +147,7 @@ class Test:
             (r"Should ada be a superuser\?", "y"),
             ("Password for root", "hidden words"),
             ("again:", "hidden words"),
+            (r"4\) None(?s:.*)Desktop \[1-4\]:", "4"),
             (r"it is on\.(?s:.*)use Secure Boot\?", "y"),
             (r"DELETED:\s+/dev/vda4(?s:.*)ERASE", "ERASE"),
         ):
@@ -194,6 +206,13 @@ class Test:
         vm.expect("password: ")
         vm.send(USER_PASSWORD)
         vm.expect(r"\n0\r?\n.*\$ ")
+        # The same shell does not ask again for 5 minutes. Others do, and so does this one after -L.
+        check(vm.run("doas id -u").strip() == "0", "doas is not used")
+        for command in ("sh -c 'doas id -u; true'", "doas -L; doas id -u"):
+            vm.send(command)
+            vm.expect("password: ")
+            vm.send(USER_PASSWORD)
+            vm.expect(r"\n0\r?\n.*\$ ")
         vm.send("exit")
         vm.login("box", "root", ROOT_PASSWORD)
         self.passed("the accounts work, and the user can become root")
@@ -231,6 +250,16 @@ class Test:
         vm.run("xps remove opendoas", 120)
         check("pre-xps-2-" in vm.run("ls /.snapshots"), "no snapshot after the rollback")
         self.passed("rollback restores the system, and snapshots still work")
+
+    def desktops(self, vm):
+        vm.login("box", "root", ROOT_PASSWORD)
+        check_secure_boot(vm)
+        desktop.installed(self, vm)
+        desktop.icons(self, vm)
+        desktop.session(self, vm, "hyprland", self.logs)
+        desktop.install_others(self, vm, "/dev/vda")
+        desktop.session(self, vm, "niri", self.logs)
+        desktop.session(self, vm, "swayfx", self.logs)
 
     def windows_starts(self, vm):
         vm.send("reboot")
@@ -285,16 +314,22 @@ class Test:
             before = self.windows()
         else:
             with open(self.disk, "wb") as disk:
-                disk.truncate(10 << 30)
+                disk.truncate(16 << 30 if self.name == "desktop" else 10 << 30)
         with self.machine("live", self.live_options()) as vm:
             self.install(vm, "/dev/vdb" if dual else "/dev/vda")
         if dual:
             after = self.windows()
             check(after == before, f"Windows was changed:\n{before}\n{after}")
             self.passed("nothing of Windows was changed")
-        with self.machine("installed", self.disk_options()) as vm:
+        options = self.disk_options()
+        if self.name == "desktop":
+            options += self.package_options()
+        with self.machine("installed", options) as vm:
             self.approve(vm)
             self.passed("the key was approved with the code")
+            if self.name == "desktop":
+                self.desktops(vm)
+                return
             self.installed(vm)
             self.rollback(vm)
             if dual:
@@ -306,10 +341,13 @@ def prepare(repository, iso, work):
     packages = work / "packages"
     shutil.copytree(repository, packages)
     (packages / "erase-disk.toml").write_text(
-        f'mode = "erase-disk"\ndisk = "/dev/nvme0n1"\n{CONFIG}'
+        f'mode = "erase-disk"\ndisk = "/dev/nvme0n1"\ndesktop = "none"\n{CONFIG}'
+    )
+    (packages / "desktop.toml").write_text(
+        f'mode = "erase-disk"\ndisk = "/dev/nvme0n1"\ndesktop = "hyprland"\n{CONFIG}'
     )
     (packages / "dual-boot.toml").write_text(
-        f'mode = "dual-boot"\nesp = "/dev/vda1"\nroot = "/dev/vda4"\n{CONFIG}'
+        f'mode = "dual-boot"\nesp = "/dev/vda1"\nroot = "/dev/vda4"\ndesktop = "none"\n{CONFIG}'
     )
     options = ["-quiet", "-no-progress", "-no-compression"]
     command("mksquashfs", packages, work / "packages.img", *options)
@@ -325,12 +363,12 @@ def prepare(repository, iso, work):
 
 
 def main():
-    names = ["erase-disk", "dual-boot"]
+    names = ["erase-disk", "dual-boot"]  # Without --only.
     parser = argparse.ArgumentParser()
     parser.add_argument("iso", type=Path, metavar="ISO")
     parser.add_argument("--repository", type=Path, required=True, metavar="DIR")
     parser.add_argument("--logs", type=Path, metavar="DIR")
-    parser.add_argument("--only", choices=names)
+    parser.add_argument("--only", action="append", choices=[*names, "desktop"])
     arguments = parser.parse_args()
 
     with tempfile.TemporaryDirectory() as directory:
@@ -350,7 +388,7 @@ def main():
             return False
 
         with ThreadPoolExecutor() as pool:
-            results = list(pool.map(run, [arguments.only] if arguments.only else names))
+            results = list(pool.map(run, arguments.only or names))
     if not all(results):
         sys.exit(1)
     print("All installer tests passed.")

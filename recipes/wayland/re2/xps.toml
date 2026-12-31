@@ -1,0 +1,25 @@
+[package]
+name = "re2"
+version = "20261208"
+release = 1
+description = "Library for regular expressions that always end in time"
+license = "BSD-3-Clause"
+source = "https://github.com/google/re2/releases/download/2026-12-08/re2-2026-12-08.tar.gz"
+sha256 = "d1f900f69d85bf46f5c3245b447d19f1830cc0d965bc8a5554545489d5244e0e"
+depends = ["abseil-cpp", "gcc-libs", "glibc"]
+
+[build]
+depends = ["abseil-cpp", "cmake", "gcc", "ninja"]
+cflags = "-O3 -march=x86-64-v3 -flto=auto"
+cxxflags = "-O3 -march=x86-64-v3 -flto=auto"
+steps = [
+  '''
+  cmake -B build -G Ninja -DCMAKE_INSTALL_PREFIX=/usr -DCMAKE_INSTALL_LIBDIR=lib \
+    -DCMAKE_BUILD_TYPE=None -DBUILD_SHARED_LIBS=ON -DCMAKE_CXX_STANDARD=20
+  ''',
+  'ninja -C build',
+  'DESTDIR="$PKGDIR" ninja -C build install',
+  'rm -rf "$PKGDIR"/usr/share/{doc,gtk-doc,man,info}',
+  'grep -rlZP "\A\x7fELF" "$PKGDIR/usr" | xargs -0 strip --strip-unneeded',
+  'install -Dm644 LICENSE "$PKGDIR/usr/share/licenses/re2/LICENSE"',
+]

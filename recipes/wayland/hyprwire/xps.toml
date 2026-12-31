@@ -1,0 +1,25 @@
+[package]
+name = "hyprwire"
+version = "0.3.1"
+release = 1
+description = "Library that programs of Hyprland use to talk to each other"
+license = "BSD-3-Clause"
+source = "https://github.com/hyprwm/hyprwire/archive/refs/tags/v0.3.1.tar.gz"
+sha256 = "92a673d40ae6a7d66fbcd0a34ec071e026e17eaeeb0040c3375e4b2a80dba737"
+depends = ["gcc-libs", "glibc", "hyprutils", "libffi", "pugixml"]
+
+[build]
+depends = ["cmake", "gcc", "hyprutils", "libffi", "ninja", "pugixml"]
+cflags = "-O3 -march=x86-64-v3 -flto=auto"
+cxxflags = "-O3 -march=x86-64-v3 -flto=auto"
+steps = [
+  '''
+  cmake -B build -G Ninja -DCMAKE_INSTALL_PREFIX=/usr -DCMAKE_INSTALL_LIBDIR=lib \
+    -DCMAKE_BUILD_TYPE=None -DBUILD_TESTING=OFF
+  ''',
+  'ninja -C build',
+  'DESTDIR="$PKGDIR" ninja -C build install',
+  'rm -rf "$PKGDIR"/usr/share/{doc,gtk-doc,man,info}',
+  'grep -rlZP "\A\x7fELF" "$PKGDIR/usr" | xargs -0 strip --strip-unneeded',
+  'install -Dm644 LICENSE "$PKGDIR/usr/share/licenses/hyprwire/LICENSE"',
+]

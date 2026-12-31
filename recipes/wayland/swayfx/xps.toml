@@ -1,0 +1,36 @@
+[package]
+name = "swayfx"
+version = "0.6.2"
+release = 1
+description = "Sway with blur, shadows and rounded corners"
+license = "MIT"
+source = "https://github.com/WillPower3309/swayfx/archive/refs/tags/0.6.2.tar.gz"
+sha256 = "2d1c1438a30f8d8362f98ee70d5cbe30516952ab35143bf08a77a75cbca6a72e"
+depends = [
+  "cairo", "eudev", "gdk-pixbuf", "glibc", "json-c", "libdrm", "libevdev", "libglvnd",
+  "libinput", "libxcb", "libxkbcommon", "pango", "pcre2", "pixman", "scenefx", "wayland",
+  "wlroots", "xcb-util-wm",
+]
+
+[build]
+depends = [
+  "cairo", "eudev", "gcc", "gdk-pixbuf", "json-c", "libdrm", "libevdev", "libglvnd",
+  "libinput", "libxcb", "libxkbcommon", "meson", "ninja", "pango", "pcre2", "pixman",
+  "pkgconf", "scenefx", "wayland", "wayland-protocols", "wlroots", "xcb-proto",
+  "xcb-util-wm", "xorgproto",
+]
+cflags = "-O3 -march=x86-64-v3 -flto=auto"
+cxxflags = "-O3 -march=x86-64-v3 -flto=auto"
+steps = [
+  '''
+  meson setup build --prefix=/usr --libdir=lib --sbindir=bin --libexecdir=lib \
+    --sysconfdir=/etc --localstatedir=/var --buildtype=plain --wrap-mode=nodownload \
+    -Dwerror=false -Dtray=disabled -Dgdk-pixbuf=enabled -Dman-pages=disabled \
+    -Dzsh-completions=false -Dbash-completions=false -Dfish-completions=false
+  ''',
+  'ninja -C build',
+  'DESTDIR="$PKGDIR" ninja -C build install',
+  'rm -rf "$PKGDIR"/usr/share/{doc,gtk-doc,man,info}',
+  'grep -rlZP "\A\x7fELF" "$PKGDIR/usr" | xargs -0 strip --strip-unneeded',
+  'install -Dm644 LICENSE "$PKGDIR/usr/share/licenses/swayfx/LICENSE"',
+]

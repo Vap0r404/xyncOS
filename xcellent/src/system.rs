@@ -117,6 +117,31 @@ impl System {
         self.write(path, &change(&text)?, 0o644)
     }
 
+    /// Copy a directory of settings, which then belongs to `owner`. Links are not followed.
+    pub fn copy_dir(&self, source: &Path, target: &Path, owner: u32) -> Result<()> {
+        if self.dry_run {
+            println!("+ copy {} to {}", source.display(), target.display());
+            return Ok(());
+        }
+        self.create_dir(target, 0o755, owner)?;
+        let entries =
+            fs::read_dir(source).with_context(|| format!("cannot read {}", source.display()))?;
+        for entry in entries {
+            let entry = entry?;
+            let (from, to) = (entry.path(), target.join(entry.file_name()));
+            let kind = entry.file_type()?;
+            if kind.is_dir() {
+                self.copy_dir(&from, &to, owner)?;
+                continue;
+            }
+            ensure!(kind.is_file(), "{} is not a file or directory", from.display());
+            fs::copy(&from, &to)
+                .and_then(|_| chown(&to, Some(owner), Some(owner)))
+                .with_context(|| format!("cannot copy {}", from.display()))?;
+        }
+        Ok(())
+    }
+
     pub fn symlink(&self, target: &str, path: &Path) -> Result<()> {
         if self.dry_run {
             println!("+ link {} to {target}", path.display());
@@ -149,4 +174,26 @@ pub fn output(program: &str, args: &[&str]) -> Result<String> {
         bail!("{program} failed: {}", String::from_utf8_lossy(&output.stderr).trim());
     }
     Ok(String::from_utf8_lossy(&output.stdout).into_owned())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn copies_settings() {
+        let directory = tempfile::tempdir().unwrap();
+        let (source, target) = (directory.path().join("skel"), directory.path().join("home"));
+        fs::create_dir_all(source.join("app")).unwrap();
+        fs::write(source.join("app/settings"), "x = 1").unwrap();
+        // Giving files away needs root, so keep them.
+        let owner = fs::metadata(&source).unwrap().uid();
+        let system = System::new(false);
+        system.copy_dir(&source, &target, owner).unwrap();
+        assert_eq!(fs::read_to_string(target.join("app/settings")).unwrap(), "x = 1");
+        // A link could give the user a file of root.
+        symlink("/etc/shadow", source.join("link")).unwrap();
+        assert!(system.copy_dir(&source, &target, owner).is_err());
+        assert!(!target.join("link").exists());
+    }
 }

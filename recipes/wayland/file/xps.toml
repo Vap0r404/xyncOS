@@ -1,0 +1,29 @@
+[package]
+name = "file"
+version = "5.48"
+release = 1
+description = "Finds out the type of a file by its content"
+license = "BSD-2-Clause"
+source = "https://github.com/file/file.git"
+commit = "eb754ace19fed5481d8142426543100a2d6bae4e"
+sha256 = "879d3fb6cce18acbd58ced6768c5c45f9896a9b6847c2da41449cdc94eadc5ba"
+depends = ["glibc", "zlib", "zstd"]
+
+[build]
+depends = ["autoconf", "automake", "gcc", "libtool", "make", "pkgconf", "zlib", "zstd"]
+cflags = "-O3 -march=x86-64-v3 -flto=auto"
+cxxflags = "-O3 -march=x86-64-v3 -flto=auto"
+steps = [
+  'autoreconf -fi',
+  '''
+  ./configure --prefix=/usr --libdir=/usr/lib --sbindir=/usr/bin \
+    --sysconfdir=/etc --localstatedir=/var --disable-static --disable-libseccomp \
+    --disable-bzlib --disable-xzlib --disable-lzlib --disable-lrziplib
+  ''',
+  'make -j"$(nproc)"',
+  'make DESTDIR="$PKGDIR" install',
+  'strip --strip-unneeded "$PKGDIR/usr/bin/file" "$PKGDIR"/usr/lib/libmagic.so.*.*.*',
+  '''find "$PKGDIR" -name '*.la' -delete''',
+  'rm -rf "$PKGDIR"/usr/share/{doc,gtk-doc,man,info}',
+  'install -Dm644 COPYING "$PKGDIR/usr/share/licenses/file/COPYING"',
+]

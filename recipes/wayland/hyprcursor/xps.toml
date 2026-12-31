@@ -1,0 +1,31 @@
+[package]
+name = "hyprcursor"
+version = "0.1.14"
+release = 1
+description = "Library for the cursors of Hyprland"
+license = "BSD-3-Clause"
+source = "https://github.com/hyprwm/hyprcursor/archive/refs/tags/v0.1.14.tar.gz"
+sha256 = "f835995a1225ab169723d5e4e7510e31231dbb3048c4da6de6f6a51794e4cb38"
+depends = [
+  "cairo", "gcc-libs", "glibc", "hyprlang", "hyprutils", "librsvg", "libzip",
+  "tomlplusplus",
+]
+
+[build]
+depends = [
+  "cairo", "cmake", "gcc", "hyprlang", "hyprutils", "librsvg", "libzip", "ninja",
+  "tomlplusplus",
+]
+cflags = "-O3 -march=x86-64-v3 -flto=auto"
+cxxflags = "-O3 -march=x86-64-v3 -flto=auto"
+steps = [
+  '''
+  cmake -B build -G Ninja -DCMAKE_INSTALL_PREFIX=/usr -DCMAKE_INSTALL_LIBDIR=lib \
+    -DCMAKE_BUILD_TYPE=None -DBUILD_TESTING=OFF
+  ''',
+  'ninja -C build',
+  'DESTDIR="$PKGDIR" ninja -C build install',
+  'rm -rf "$PKGDIR"/usr/share/{doc,gtk-doc,man,info}',
+  'grep -rlZP "\A\x7fELF" "$PKGDIR/usr" | xargs -0 strip --strip-unneeded',
+  'install -Dm644 LICENSE "$PKGDIR/usr/share/licenses/hyprcursor/LICENSE"',
+]

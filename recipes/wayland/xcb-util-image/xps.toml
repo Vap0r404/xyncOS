@@ -1,0 +1,26 @@
+[package]
+name = "xcb-util-image"
+version = "0.4.1"
+release = 1
+description = "Library for images in X11"
+license = "MIT"
+source = "https://www.x.org/releases/individual/xcb/xcb-util-image-0.4.1.tar.xz"
+sha256 = "ccad8ee5dadb1271fd4727ad14d9bd77a64e505608766c4e98267d9aede40d3d"
+depends = ["glibc", "libxcb", "xcb-util"]
+
+[build]
+depends = ["gcc", "libxcb", "m4", "make", "pkgconf", "xcb-proto", "xcb-util", "xorgproto"]
+cflags = "-O3 -march=x86-64-v3 -flto=auto"
+cxxflags = "-O3 -march=x86-64-v3 -flto=auto"
+steps = [
+  '''
+  ./configure --prefix=/usr --libdir=/usr/lib --sbindir=/usr/bin \
+    --sysconfdir=/etc --localstatedir=/var --disable-static
+  ''',
+  'make -j"$(nproc)"',
+  'make DESTDIR="$PKGDIR" install',
+  '''find "$PKGDIR" -name '*.la' -delete''',
+  'rm -rf "$PKGDIR"/usr/share/{doc,gtk-doc,man,info}',
+  'grep -rlZP "\A\x7fELF" "$PKGDIR/usr" | xargs -0 strip --strip-unneeded',
+  'install -Dm644 COPYING "$PKGDIR/usr/share/licenses/xcb-util-image/COPYING"',
+]

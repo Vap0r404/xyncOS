@@ -1,0 +1,40 @@
+[package]
+name = "librsvg"
+version = "2.63.5"
+release = 1
+description = "Library to draw SVG images"
+license = "LGPL-2.1-or-later"
+source = "https://download.gnome.org/sources/librsvg/2.63/librsvg-2.63.5.tar.xz"
+sha256 = "66c5f04477d5a7b12da2d14fc7d7f4773b43ad3db77746d97d5d4c53c9858b2d"
+depends = [
+  "cairo", "freetype", "gcc-libs", "gdk-pixbuf", "glib", "glibc", "harfbuzz", "libxml2",
+  "pango",
+]
+
+[build]
+depends = [
+  "cairo", "cargo", "cargo-c", "freetype", "gcc", "gdk-pixbuf", "glib", "harfbuzz",
+  "libxml2", "meson", "ninja", "pango", "pkgconf",
+]
+cflags = "-O3 -march=x86-64-v3 -flto=auto"
+cxxflags = "-O3 -march=x86-64-v3 -flto=auto"
+steps = [
+  '''
+  # Cargo.lock pins the checksum of every crate.
+  export CARGO_HOME="$PWD/.cargo-home"
+  export RUSTFLAGS="-C target-cpu=x86-64-v3 --remap-path-prefix=$PWD=/build"
+  cargo fetch --locked
+  export CARGO_NET_OFFLINE=true
+  ''',
+  '''
+  meson setup build --prefix=/usr --libdir=lib --sbindir=bin --libexecdir=lib \
+    --sysconfdir=/etc --localstatedir=/var --buildtype=plain --wrap-mode=nodownload \
+    -Dintrospection=disabled -Dpixbuf=enabled -Dpixbuf-loader=disabled \
+    -Drsvg-convert=disabled -Ddocs=disabled -Dvala=disabled -Dtests=false -Davif=disabled
+  ''',
+  'ninja -C build',
+  'DESTDIR="$PKGDIR" ninja -C build install',
+  'rm -rf "$PKGDIR"/usr/share/{doc,gtk-doc,man,info}',
+  'grep -rlZP "\A\x7fELF" "$PKGDIR/usr" | xargs -0 strip --strip-unneeded',
+  'install -Dm644 COPYING.LIB "$PKGDIR/usr/share/licenses/librsvg/COPYING.LIB"',
+]

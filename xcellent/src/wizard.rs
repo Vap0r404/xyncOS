@@ -5,7 +5,7 @@ use std::process::Command;
 
 use anyhow::{Result, ensure};
 
-use crate::config::{self, Config, Mode, User};
+use crate::config::{self, Config, Desktop, Mode, User};
 use crate::disks::{Device, Disks};
 use crate::efi;
 
@@ -171,6 +171,16 @@ pub fn ask(
     let superuser = wizard.yes(&format!("Should {name} be a superuser?"))?;
     let root_password = wizard.password("Password for root, the administrator:")?;
 
+    wizard.say("\nWhich desktop do you want? You can also install one later.")?;
+    let desktops = [
+        (Desktop::Hyprland, "Hyprland: tiles windows, with animations (recommended)"),
+        (Desktop::Niri, "Niri: windows in a row that scrolls sideways"),
+        (Desktop::Swayfx, "SwayFX: tiles windows like i3, with blur and shadows"),
+        (Desktop::None, "None: only the command line"),
+    ];
+    let lines: Vec<String> = desktops.iter().map(|(_, text)| (*text).to_owned()).collect();
+    let desktop = desktops[wizard.choose("Desktop", &lines)?].0;
+
     wizard.say(&format!(
         "\nSecure Boot lets this computer only start systems that you or the\n\
          manufacturer trust. Some games on Windows need it. It takes one extra step\n\
@@ -190,6 +200,7 @@ pub fn ask(
         hostname,
         root_password,
         user: User { name, password, superuser },
+        desktop,
         secure_boot,
         secure_boot_code: None,
         kernel_options: String::new(),
@@ -224,7 +235,7 @@ mod tests {
     fn offers_only_usable_disks() {
         // The first and the third answer are wrong and asked again.
         let (config, output) =
-            answer("x\n1\n9\n2\n\nroot\nada\npw\nother\npw\npw\ny\nrootpw\nrootpw\ny\nERASE\n");
+            answer("x\n1\n9\n2\n\nroot\nada\npw\nother\npw\npw\ny\nrootpw\nrootpw\n1\ny\nERASE\n");
         let config = config.unwrap().unwrap();
         assert_eq!((config.mode, config.disk.as_deref()), (Mode::EraseDisk, Some("/dev/sda")));
         assert_eq!((config.hostname.as_str(), config.user.name.as_str()), ("xyncos", "ada"));
@@ -233,6 +244,7 @@ mod tests {
             ("pw", "rootpw")
         );
         assert!(config.secure_boot && config.user.superuser);
+        assert_eq!(config.desktop, Desktop::Hyprland);
         for unusable in ["/dev/sdb", "/dev/sdc", "/dev/sdd", "/dev/sde", "/dev/sr0"] {
             assert!(!output.contains(unusable), "{unusable}");
         }
@@ -240,12 +252,13 @@ mod tests {
 
     #[test]
     fn sets_up_dual_boot() {
-        let (config, output) = answer("2\n1\n1\nbox\nada\npw\npw\nn\npw\npw\nn\nERASE\n");
+        let (config, output) = answer("2\n1\n1\nbox\nada\npw\npw\nn\npw\npw\n4\nn\nERASE\n");
         let config = config.unwrap().unwrap();
         assert_eq!(config.mode, Mode::DualBoot);
         assert_eq!(config.esp.as_deref(), Some("/dev/nvme0n1p1"));
         assert_eq!(config.root.as_deref(), Some("/dev/nvme0n1p5"));
         assert!(!config.secure_boot && !config.user.superuser);
+        assert_eq!(config.desktop, Desktop::None);
         assert!(
             !output.contains("/dev/nvme0n1p2")
                 && !output.contains("/dev/nvme0n1p3")
@@ -255,7 +268,7 @@ mod tests {
 
     #[test]
     fn stops_without_confirmation() {
-        let answers = "1\n2\n\nada\npw\npw\ny\npw\npw\ny\n";
+        let answers = "1\n2\n\nada\npw\npw\ny\npw\npw\n2\ny\n";
         assert!(answer(&format!("{answers}erase\n")).0.unwrap().is_none());
         assert!(answer(answers).0.is_err());
     }

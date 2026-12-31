@@ -1,0 +1,19 @@
+[package]
+name = "jetbrains-mono-nerd"
+version = "3.5.1"
+release = 1
+description = "JetBrains Mono with the icons that Waybar and others show"
+license = "OFL-1.1"
+source = "https://github.com/ryanoasis/nerd-fonts/releases/download/v3.5.1/JetBrainsMono.tar.xz"
+sha256 = "04d5e8f903693f9dd13e16f867e994834e681eb3c72c0d337a770dcda09010cf"
+
+[build]
+depends = ["bsdtar"]
+steps = [
+  '''
+  install -Dm644 -t "$PKGDIR/usr/share/fonts/jetbrains-mono-nerd" \
+    JetBrainsMonoNerdFont{,Mono,Propo}-{Regular,Italic,Bold,BoldItalic}.ttf
+  ''',
+  'rm -rf "$PKGDIR"/usr/share/{doc,gtk-doc,man,info}',
+  'install -Dm644 OFL.txt "$PKGDIR/usr/share/licenses/jetbrains-mono-nerd/OFL.txt"',
+]
