@@ -33,7 +33,7 @@ package manager, its own installer, and a boot chain that works with Secure Boot
   candidates. The previous kernel stays in the boot menu.
 - **A small core.** dinit instead of systemd, and packages built for `x86-64-v3`
   processors.
-- **Friendly to Windows.** Dual-boot formats one partition that you choose. Windows
+- **Friendly to Windows.** *xcellent* can format one partition that you choose. Windows
   partitions with data on them are always refused.
 
 ## Desktops
