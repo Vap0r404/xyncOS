@@ -295,9 +295,12 @@ jobs:
 
       - name: Get the packages that did not change
         run: |
+          # The new packages are named too, so that the check below finds what they depend on.
+          mapfile -t built < <(cd repository && printf '%s\n' *.xps |
+            sed -E 's/-[^-]+-[^-]+-x86_64_v3\.xps$//')
           tests/get-packages.py --release "$RELEASE" --output repository --with-depends \
             busybox btrfs-progs ca-certificates dhcpcd linux-mainline sway vulkan-tools \
-            xync-boot xync-filesystem xync-wayland-base
+            xync-boot xync-filesystem xync-wayland-base "${built[@]}"
 
       - name: Check the libraries that the packages need
         run: scripts/check-packages.py repository
