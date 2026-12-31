@@ -1,0 +1,27 @@
+Draw on the CPU if the only graphics card has no 3D support, like in many VMs.
+
+--- a/src/backend/tty.rs
++++ b/src/backend/tty.rs
+@@ -814,10 +814,18 @@
+             // Software EGL devices (e.g., llvmpipe/softpipe) are rejected for now. They have some
+             // problems (segfault on importing dmabufs from other renderers) and need to be
+             // excluded from some places like DRM leasing.
+-            ensure!(
+-                !egl_device.is_software(),
+-                "software EGL renderers are skipped"
+-            );
++            // On the primary GPU there is no other choice, for example in a VM without 3D.
++            if egl_device.is_software() {
++                ensure!(
++                    node == self.primary_node,
++                    "software EGL renderers are skipped"
++                );
++                self.gpu_manager
++                    .as_mut()
++                    .add_node(self.primary_render_node, gbm.clone())
++                    .context("error adding render node to GPU manager")?;
++                return Ok(self.primary_render_node);
++            }
+ 
+             let render_node = egl_device
+                 .try_get_render_node()

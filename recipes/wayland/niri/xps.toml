@@ -19,6 +19,7 @@ depends = [
 cflags = "-O3 -march=x86-64-v3 -flto=auto"
 cxxflags = "-O3 -march=x86-64-v3 -flto=auto"
 steps = [
+  'patch -p1 -i "$RECIPE_DIR/software-rendering.patch"',
   '''
   # Cargo.lock pins the checksum of every crate.
   export CARGO_HOME="$PWD/.cargo-home"
