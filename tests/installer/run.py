@@ -294,7 +294,7 @@ class Test:
         check(found.replace("../usr/share/zoneinfo/", "").split() == expected, f"wrong: {found}")
         # In July, so that it does not depend on the day of the test.
         time_ = vm.run("date -d '2026-07-01 12:00 UTC' '+%H:%M %Z %B'")
-        check(time_ == ("14:00 CEST lipiec" if polish else "12:00 UTC July"), f"wrong: {time_}")
+        check(time_ == ("14:00 CEST lipca" if polish else "12:00 UTC July"), f"wrong: {time_}")
         # The number that the key next to the left Shift, and AltGr with A, give.
         letter = vm.run("dumpkeys | grep -E 'altgr +keycode +30 ' | head -n 1")
         check((re.search("aogonek|105", letter) is not None) == polish, f"wrong keyboard: {letter}")
@@ -317,8 +317,10 @@ class Test:
             output = vm.run(f"{command}{argument} 2>&1 | head -n 3")
             check(text in output, f"{command} is not the expected one: {output}")
         vm.run("useradd -m eve && echo 'eve:other pass 3' | chpasswd && usermod -aG audio eve")
-        check("audio" in vm.run("id -nG eve") and vm.run("userdel -r eve; ls /home") == "ada",
-              "the tools for accounts do not work")
+        check("audio" in vm.run("id -nG eve"), "usermod does not work")
+        # It mentions that there was no mailbox.
+        homes = vm.run("userdel -r eve && ls /home").splitlines()
+        check(homes[-1] == "ada", f"userdel does not work: {homes}")
         for page in ("ls", "bash", "dinit", "git", "5 passwd", "2 open"):
             text = vm.run(f"MANPAGER=cat MANWIDTH=80 LC_ALL=C man {page} | col -bx | head -n 12")
             check(re.search("(?m)^NAME", text), f"no manual for {page}: {text}")

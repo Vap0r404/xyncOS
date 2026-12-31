@@ -14,7 +14,7 @@ cflags = "-O3 -march=x86-64-v3 -flto=auto"
 steps = [
   '''
   cmake -B build -G Ninja -DCMAKE_INSTALL_PREFIX=/usr -DCMAKE_INSTALL_LIBDIR=lib \
-    -DCMAKE_INSTALL_SYSCONFDIR=/etc -DCMAKE_BUILD_TYPE=None -DBUILD_TESTS=OFF \
+    -DCMAKE_INSTALL_SYSCONFDIR=/etc -DCMAKE_BUILD_TYPE=Release -DBUILD_TESTS=OFF \
     -DBUILD_FLASHFETCH=OFF -DENABLE_SYSTEM_YYJSON=OFF
   ''',
   'ninja -C build',
