@@ -26,9 +26,11 @@ cxxflags = "-O3 -march=x86-64-v3"
 steps = [
   '''
   # A tool that compiles the shaders of the Intel drivers. It runs only here, so it is
-  # built with clang and LLVM of the build host, not with our llvm.
+  # built with clang and LLVM of the build host, not with our llvm. Without LLVM_CONFIG, Meson
+  # takes the newest LLVM, which does not have to be the one that clang and libclc are for.
   env -u PKG_CONFIG_PATH -u CMAKE_PREFIX_PATH -u C_INCLUDE_PATH -u CPLUS_INCLUDE_PATH \
     -u LIBRARY_PATH -u LD_LIBRARY_PATH -u CFLAGS -u CXXFLAGS PATH="${PATH#*/sysroot/usr/bin:}" \
+    LLVM_CONFIG=llvm-config-18 \
     meson setup clc --prefix="$PWD/tools" --buildtype=release --wrap-mode=nodownload \
     -Dmesa-clc=enabled -Dinstall-mesa-clc=true -Dgallium-drivers= -Dvulkan-drivers= \
     -Dplatforms= -Dglx=disabled -Degl=disabled -Dgbm=disabled -Dopengl=false \
