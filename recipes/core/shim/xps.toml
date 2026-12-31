@@ -1,7 +1,7 @@
 [package]
 name = "shim"
 version = "16.1"
-release = 2
+release = 1
 description = "First-stage UEFI boot loader signed by Microsoft, as shipped by Fedora"
 license = "BSD-2-Clause"
 source = "https://dl.fedoraproject.org/pub/fedora/linux/releases/45/Everything/x86_64/os/Packages/s/shim-x64-16.1-7.x86_64.rpm"

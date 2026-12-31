@@ -1,7 +1,7 @@
 [package]
 name = "limine"
 version = "12.12.0"
-release = 3
+release = 2
 description = "UEFI boot loader"
 license = "BSD-2-Clause"
 source = "https://github.com/Limine-Bootloader/Limine/releases/download/v12.12.0/limine-12.12.0.tar.xz"
