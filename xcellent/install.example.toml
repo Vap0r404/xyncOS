@@ -18,6 +18,18 @@ root-password = "change this"
 # The desktop: "hyprland", "niri", "swayfx", or "none" for only the command line.
 desktop = "hyprland"
 
+# The time zone, the language, and the keyboard layout of the text console. Desktops use the
+# layout that fits it.
+# timezone = "Europe/Warsaw"
+# locale = "pl_PL.UTF-8"
+# keymap = "pl"
+
+# Compressed swap in memory, up to half of it.
+# zram = true
+
+# Encrypt everything except for the boot files. Each start asks for this.
+# encryption-passphrase = "a long sentence is good"
+
 # Ask for this computer's key to be approved at the next start. xcellent shows the code for
 # it at the end, and makes one up if there is none here.
 # secure-boot = true

@@ -8,6 +8,7 @@ use anyhow::{Result, ensure};
 use crate::config::{self, Config, Desktop, Mode, User};
 use crate::disks::{Device, Disks};
 use crate::efi;
+use crate::region;
 
 struct Wizard<'a> {
     input: &'a mut dyn BufRead,
@@ -56,9 +57,13 @@ impl Wizard<'_> {
     }
 
     fn password(&mut self, question: &str) -> Result<String> {
+        self.new_secret(question, config::check_password)
+    }
+
+    fn new_secret(&mut self, question: &str, check: fn(&str) -> Result<()>) -> Result<String> {
         loop {
             let first = self.secret(question)?;
-            if let Err(error) = config::check_password(&first) {
+            if let Err(error) = check(&first) {
                 self.say(&format!("Sorry, {error:#}."))?;
             } else if self.secret("Type it again:")? != first {
                 self.say("Those were not the same.")?;
@@ -113,9 +118,11 @@ impl Drop for Echo {
     }
 }
 
-/// Returns None if the user does not want to continue.
+/// Returns None if the user does not want to continue. `use_keymap` changes the layout of the
+/// keyboard, before anyone types a password with it.
 pub fn ask(
     disks: &Disks,
+    use_keymap: impl Fn(&str) -> Result<()>,
     input: &mut dyn BufRead,
     output: &mut dyn Write,
 ) -> Result<Option<Config>> {
@@ -134,8 +141,25 @@ pub fn ask(
         "Welcome to xcellent, the xyncOS installer.\n\n\
          Nothing is changed until you confirm at the end. Press Ctrl+C to stop.\n\
          xyncOS is downloaded while it is installed.\n\n\
-         Where should xyncOS go?",
+         Press Enter to take what is in [brackets].",
     )?;
+    let keymap = wizard.ask_valid(
+        "\nKeyboard layout, like us, pl, de-latin1 or uk [us]:",
+        &config::default_keymap(),
+        |name| region::check_keymap(name).and_then(|()| use_keymap(name)),
+    )?;
+    let locale = wizard.ask_valid(
+        "Language, like pl_PL.UTF-8 [en_US.UTF-8]:",
+        &config::default_locale(),
+        region::check_locale,
+    )?;
+    let timezone = wizard.ask_valid(
+        "Time zone, like Europe/Warsaw [UTC]:",
+        &config::default_timezone(),
+        region::check_timezone,
+    )?;
+
+    wizard.say("\nWhere should xyncOS go?")?;
     let mut modes = Vec::new();
     if !whole.is_empty() {
         modes.push((Mode::EraseDisk, "Use a whole disk, and delete everything on it"));
@@ -160,6 +184,16 @@ pub fn ask(
         esp = Some(wizard.choose_device("EFI system partition", &esps)?);
     }
 
+    wizard.say(
+        "\nEncryption keeps your files secret if the computer is lost or stolen. Every start\n\
+         then asks for a passphrase. If you forget it, nobody can get the files back.",
+    )?;
+    let encryption_passphrase = if wizard.yes("Do you want to encrypt xyncOS?")? {
+        Some(wizard.new_secret("Passphrase, 8 characters or more:", config::check_passphrase)?)
+    } else {
+        None
+    };
+
     let hostname =
         wizard.ask_valid("\nName of this computer [xyncos]:", "xyncos", config::check_hostname)?;
     let name = wizard.ask_valid("Your user name:", "", config::check_user_name)?;
@@ -181,6 +215,11 @@ pub fn ask(
     let lines: Vec<String> = desktops.iter().map(|(_, text)| (*text).to_owned()).collect();
     let desktop = desktops[wizard.choose("Desktop", &lines)?].0;
 
+    wizard.say(
+        "\nzram compresses memory that programs do not use at the moment, so that more fits.",
+    )?;
+    let zram = wizard.yes("Do you want to use zram? Yes is right for almost everyone.")?;
+
     wizard.say(&format!(
         "\nSecure Boot lets this computer only start systems that you or the\n\
          manufacturer trust. Some games on Windows need it. It takes one extra step\n\
@@ -201,6 +240,11 @@ pub fn ask(
         root_password,
         user: User { name, password, superuser },
         desktop,
+        timezone,
+        locale,
+        keymap,
+        zram,
+        encryption_passphrase,
         secure_boot,
         secure_boot_code: None,
         kernel_options: String::new(),
@@ -227,15 +271,16 @@ mod tests {
     fn answer(answers: &str) -> (Result<Option<Config>>, String) {
         let mut output = Vec::new();
         let disks = Disks::parse(DISKS).unwrap();
-        let config = ask(&disks, &mut answers.as_bytes(), &mut output);
+        let config = ask(&disks, |_| Ok(()), &mut answers.as_bytes(), &mut output);
         (config, String::from_utf8(output).unwrap())
     }
 
     #[test]
     fn offers_only_usable_disks() {
-        // The first and the third answer are wrong and asked again.
-        let (config, output) =
-            answer("x\n1\n9\n2\n\nroot\nada\npw\nother\npw\npw\ny\nrootpw\nrootpw\n1\ny\nERASE\n");
+        // The answers x and 9 are wrong and asked again.
+        let (config, output) = answer(
+            "\n\n\nx\n1\n9\n2\nn\n\nroot\nada\npw\nother\npw\npw\ny\nrootpw\nrootpw\n1\ny\ny\nERASE\n",
+        );
         let config = config.unwrap().unwrap();
         assert_eq!((config.mode, config.disk.as_deref()), (Mode::EraseDisk, Some("/dev/sda")));
         assert_eq!((config.hostname.as_str(), config.user.name.as_str()), ("xyncos", "ada"));
@@ -245,6 +290,9 @@ mod tests {
         );
         assert!(config.secure_boot && config.user.superuser);
         assert_eq!(config.desktop, Desktop::Hyprland);
+        let region = (config.timezone.as_str(), config.locale.as_str(), config.keymap.as_str());
+        assert_eq!(region, ("UTC", "en_US.UTF-8", "us"));
+        assert!(config.zram && config.encryption_passphrase.is_none());
         for unusable in ["/dev/sdb", "/dev/sdc", "/dev/sdd", "/dev/sde", "/dev/sr0"] {
             assert!(!output.contains(unusable), "{unusable}");
         }
@@ -252,13 +300,19 @@ mod tests {
 
     #[test]
     fn sets_up_dual_boot() {
-        let (config, output) = answer("2\n1\n1\nbox\nada\npw\npw\nn\npw\npw\n4\nn\nERASE\n");
+        let (config, output) = answer(
+            "pl\nC.UTF-8\n../x\nEurope/Warsaw\n2\n1\n1\ny\nshort\nlong words\nlong words\nbox\nada\npw\npw\nn\n\
+             pw\npw\n4\nn\nn\nERASE\n",
+        );
         let config = config.unwrap().unwrap();
         assert_eq!(config.mode, Mode::DualBoot);
         assert_eq!(config.esp.as_deref(), Some("/dev/nvme0n1p1"));
         assert_eq!(config.root.as_deref(), Some("/dev/nvme0n1p5"));
         assert!(!config.secure_boot && !config.user.superuser);
         assert_eq!(config.desktop, Desktop::None);
+        let region = (config.timezone.as_str(), config.locale.as_str(), config.keymap.as_str());
+        assert_eq!(region, ("Europe/Warsaw", "C.UTF-8", "pl"));
+        assert!(!config.zram && config.encryption_passphrase.as_deref() == Some("long words"));
         assert!(
             !output.contains("/dev/nvme0n1p2")
                 && !output.contains("/dev/nvme0n1p3")
@@ -268,7 +322,7 @@ mod tests {
 
     #[test]
     fn stops_without_confirmation() {
-        let answers = "1\n2\n\nada\npw\npw\ny\npw\npw\n2\ny\n";
+        let answers = "\n\n\n1\n2\nn\n\nada\npw\npw\ny\npw\npw\n2\ny\ny\n";
         assert!(answer(&format!("{answers}erase\n")).0.unwrap().is_none());
         assert!(answer(answers).0.is_err());
     }

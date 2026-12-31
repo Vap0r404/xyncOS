@@ -14,6 +14,7 @@ use crate::disks::{Disks, ESP_SIZE, ESP_TYPE, LINUX_TYPE, Target, partition};
 use crate::efi;
 use crate::guide;
 use crate::random;
+use crate::region;
 use crate::system::{System, output};
 
 const ROOT: &str = "/mnt";
@@ -30,13 +31,21 @@ const MIN_ESP_FREE: u64 = 64 << 20;
 const COMPRESSION: &str = "compress=zstd";
 const SUBVOLUMES: [(&str, &str); 3] =
     [("@", ""), ("@home", "/home"), ("@snapshots", "/.snapshots")];
-const SERVICES: [&str; 2] = ["dhcpcd", "iwd"];
+const SERVICES: [&str; 5] = ["dhcpcd", "iwd", "chronyd", "metalog", "nftables"];
+/// The name of the opened encrypted partition, in /dev/mapper.
+const MAPPING: &str = "xyncos";
 /// xps adds what these depend on.
-const PACKAGES: [&str; 21] = [
+const PACKAGES: [&str; 27] = [
     "xync-filesystem",
+    "xync-base",
+    "xync-cli-tools",
     "glibc",
     "gcc-libs",
     "busybox",
+    "chrony",
+    "kbd",
+    "metalog",
+    "nftables",
     "dinit",
     "linux-mainline",
     "limine",
@@ -57,8 +66,8 @@ const PACKAGES: [&str; 21] = [
 ];
 
 /// Everything to install.
-fn packages(desktop: Desktop) -> Vec<&'static str> {
-    PACKAGES.into_iter().chain(desktop.package()).collect()
+fn packages(desktop: Desktop, encrypted: bool) -> Vec<&'static str> {
+    PACKAGES.into_iter().chain(encrypted.then_some("cryptsetup")).chain(desktop.package()).collect()
 }
 
 fn step(text: &str) {
@@ -78,6 +87,11 @@ pub fn install(system: &System, config: &Config, disks: &Disks) -> Result<()> {
     step("Checking the package repository");
     check_repository(system, config.repository.as_deref(), config.desktop)?;
 
+    ensure!(
+        config.encryption_passphrase.is_none() || !Path::new(&mapping()).exists(),
+        "an encrypted partition is still open, close it first: cryptsetup close {MAPPING}"
+    );
+
     // From here on, the target is changed.
     let (esp, root) = match &selected {
         Target::Disk { disk } => partition_disk(system, disk)?,
@@ -90,16 +104,25 @@ pub fn install(system: &System, config: &Config, disks: &Disks) -> Result<()> {
             (esp.clone(), root.clone())
         }
     };
+    // What is on the partition: the file system, or what encrypts it.
+    let mut encrypted = Encrypted { system, uuid: None };
+    let root = match &config.encryption_passphrase {
+        Some(passphrase) => encrypted.create(&root, passphrase)?,
+        None => root,
+    };
     let uuid = random::uuid()?;
     step(&format!("Formatting {root}"));
     system
         .run("mkfs.btrfs", &["--quiet", "--force", "--label", "xyncOS", "--uuid", &uuid, &root])?;
 
     let mut mounted = Mounted { system, paths: Vec::new() };
-    let result = fill(system, config, &selected, &esp, &root, &uuid, &mut mounted);
+    let uuids = (uuid.as_str(), encrypted.uuid.as_deref());
+    let result = fill(system, config, &selected, &esp, &root, uuids, &mut mounted);
     let unmounted = mounted.unmount();
+    let closed = encrypted.close();
     let code = result?;
     unmounted?;
+    closed?;
 
     let secure_boot = efi::secure_boot_is_on();
     let desktop = config.desktop.command();
@@ -119,7 +142,8 @@ pub fn check_repository(system: &System, repository: Option<&str>, desktop: Desk
         "cannot reach the package repository, and nothing was changed. Check the network cable \
          or the VM's network adapter, or connect to Wi-Fi with `iwctl`",
     )?;
-    for package in packages(desktop) {
+    // The live system always has cryptsetup, so its package is always expected.
+    for package in packages(desktop, true) {
         if !system.dry_run {
             output("xps", &["--root", TRIAL, "info", package])
                 .context("the package repository is incomplete, and nothing was changed")?;
@@ -202,6 +226,44 @@ fn wait_for(path: &Path) -> Result<()> {
     anyhow::bail!("{} did not appear", path.display())
 }
 
+fn mapping() -> String {
+    format!("/dev/mapper/{MAPPING}")
+}
+
+/// An encrypted partition to close again, also after an error.
+struct Encrypted<'a> {
+    system: &'a System,
+    uuid: Option<String>,
+}
+
+impl Encrypted<'_> {
+    /// Encrypt a partition, and return the device to use instead.
+    fn create(&mut self, partition: &str, passphrase: &str) -> Result<String> {
+        step(&format!("Encrypting {partition}"));
+        let uuid = random::uuid()?;
+        let format = ["luksFormat", "--batch-mode", "--type", "luks2", "--uuid", &uuid];
+        let arguments = [&format[..], &["--key-file", "-", partition]].concat();
+        self.system.run_with_secret("cryptsetup", &arguments, passphrase)?;
+        let arguments = ["open", "--key-file", "-", partition, MAPPING];
+        self.system.run_with_secret("cryptsetup", &arguments, passphrase)?;
+        self.uuid = Some(uuid);
+        Ok(mapping())
+    }
+
+    fn close(&mut self) -> Result<()> {
+        match self.uuid.take() {
+            Some(_) => self.system.run("cryptsetup", &["close", MAPPING]),
+            None => Ok(()),
+        }
+    }
+}
+
+impl Drop for Encrypted<'_> {
+    fn drop(&mut self) {
+        _ = self.close();
+    }
+}
+
 /// File systems to unmount again, also after an error.
 struct Mounted<'a> {
     system: &'a System,
@@ -238,7 +300,7 @@ fn fill(
     selected: &Target,
     esp: &str,
     root: &str,
-    uuid: &str,
+    uuids: (&str, Option<&str>),
     mounted: &mut Mounted,
 ) -> Result<Option<String>> {
     step("Creating the subvolumes");
@@ -268,7 +330,7 @@ fn fill(
     use_repository(system, config.repository.as_deref(), Path::new(ROOT))?;
     system.run("xps", &["--root", ROOT, "sync"])?;
     let mut arguments = vec!["--root", ROOT, "install"];
-    arguments.extend(packages(config.desktop));
+    arguments.extend(packages(config.desktop, config.encryption_passphrase.is_some()));
     system.run("xps", &arguments)?;
     if config.repository.is_some() {
         forget_repository(system, Path::new(ROOT))?;
@@ -281,7 +343,8 @@ fn fill(
         Some(device) => device.uuid.clone().context("the EFI system partition has no UUID")?,
         None => "ESP-UUID".to_owned(),
     };
-    configure(system, config, uuid, &esp_uuid)?;
+    configure(system, config, uuids, &esp_uuid)?;
+    system.run("chroot", &[ROOT, "/usr/bin/locale-gen"])?;
 
     step("Installing the boot files");
     // Kernels and keys that an earlier installation left there no longer work.
@@ -362,10 +425,29 @@ fn accounts(passwd: &str, user: &str) -> Result<String> {
     Ok(format!("{passwd}{user}:x:1000:1000:{user}:/home/{user}:{SHELL}\n"))
 }
 
-fn configure(system: &System, config: &Config, uuid: &str, esp_uuid: &str) -> Result<()> {
+fn configure(
+    system: &System,
+    config: &Config,
+    (uuid, encrypted): (&str, Option<&str>),
+    esp_uuid: &str,
+) -> Result<()> {
     system.edit(&target("/etc/fstab"), |text| Ok(format!("{text}{}", fstab(uuid, esp_uuid))))?;
     system.create_dir(&target("/etc/kernel"), 0o755, 0)?;
     system.write(&target("/etc/kernel/cmdline"), &cmdline(config, uuid), 0o644)?;
+    if let Some(uuid) = encrypted {
+        system.write(&target("/etc/crypttab"), &crypttab(uuid), 0o644)?;
+    }
+
+    let zone = format!("../usr/share/zoneinfo/{}", config.timezone);
+    system.symlink(&zone, &target("/etc/localtime"))?;
+    let console = region::vconsole(&config.keymap, &config.locale);
+    system.write(&target("/etc/vconsole.conf"), &console, 0o644)?;
+    system.write(&target("/etc/locale.conf"), &format!("LANG={}\n", config.locale), 0o644)?;
+    if config.locale != "C.UTF-8" {
+        system.edit(&target("/etc/locale.gen"), |text| {
+            Ok(format!("{text}{} UTF-8\n", config.locale))
+        })?;
+    }
 
     let host = &config.hostname;
     system.write(&target("/etc/hostname"), &format!("{host}\n"), 0o644)?;
@@ -401,6 +483,9 @@ fn configure(system: &System, config: &Config, uuid: &str, esp_uuid: &str) -> Re
 /// The services to start at boot, besides the ones that every system starts.
 fn services(config: &Config) -> Vec<&'static str> {
     let mut services = SERVICES.to_vec();
+    if config.zram {
+        services.push("zram-swap");
+    }
     // Someone who wants the kernel's messages on the serial port also wants to log in there.
     let is_serial = |word: &str| word == "console=ttyS0" || word.starts_with("console=ttyS0,");
     if config.kernel_options.split_whitespace().any(is_serial) {
@@ -445,10 +530,24 @@ fn fstab(uuid: &str, esp_uuid: &str) -> String {
     text + &format!("UUID={esp_uuid}  /boot  vfat  umask=0077  0  2\n")
 }
 
+/// Which partition to open with a passphrase. `rebuild-uki` copies it into the initramfs.
+fn crypttab(uuid: &str) -> String {
+    format!(
+        "# Encrypted partitions that are opened before the system starts. Run\n\
+         # `doas /usr/lib/xps/hooks/rebuild-uki` and `sign-efi` after a change.\n\
+         # <name>  <device>  <key file>  <options>\n\
+         {MAPPING}  UUID={uuid}  none  luks\n"
+    )
+}
+
 fn cmdline(config: &Config, uuid: &str) -> String {
+    let device = match config.encryption_passphrase {
+        Some(_) => mapping(),
+        None => format!("UUID={uuid}"),
+    };
     // Without rootfstype, the initramfs tries other file systems first, which log errors.
     let mut text =
-        format!("root=UUID={uuid} rootfstype=btrfs rootflags=subvol=@,{COMPRESSION} rw quiet");
+        format!("root={device} rootfstype=btrfs rootflags=subvol=@,{COMPRESSION} rw quiet");
     if config.secure_boot {
         // Otherwise root could change the running kernel, which Secure Boot protects.
         text += " lockdown=integrity";
@@ -471,6 +570,11 @@ mod tests {
             cmdline(&config, "U"),
             "root=UUID=U rootfstype=btrfs rootflags=subvol=@,compress=zstd rw quiet lockdown=integrity\n"
         );
+        let secret = Some("a passphrase".into());
+        let encrypted = Config { encryption_passphrase: secret, ..config.clone() };
+        assert!(cmdline(&encrypted, "U").starts_with("root=/dev/mapper/xyncos rootfstype="));
+        assert!(!cmdline(&encrypted, "U").contains("passphrase"));
+        assert!(crypttab("V").ends_with("\nxyncos  UUID=V  none  luks\n"));
         let config = Config { secure_boot: false, kernel_options: " a=b ".into(), ..config };
         assert_eq!(
             cmdline(&config, "U"),
@@ -505,15 +609,18 @@ mod tests {
     #[test]
     fn starts_a_login_on_the_serial_console() {
         let config = Config::parse(ERASE).unwrap();
-        assert_eq!(services(&config), ["dhcpcd", "iwd"]);
+        assert_eq!(services(&config).last(), Some(&"zram-swap"));
+        let config = Config { zram: false, ..config };
+        assert_eq!(services(&config), SERVICES);
         let serial = Config { kernel_options: "console=ttyS0,115200 a".into(), ..config };
-        assert_eq!(services(&serial), ["dhcpcd", "iwd", "getty-ttyS0"]);
+        assert_eq!(services(&serial).last(), Some(&"getty-ttyS0"));
     }
 
     #[test]
     fn adds_the_package_of_the_desktop() {
-        assert!(packages(Desktop::Hyprland).contains(&"xync-desktop-hyprland"));
-        assert_eq!(packages(Desktop::None), PACKAGES);
+        assert!(packages(Desktop::Hyprland, false).contains(&"xync-desktop-hyprland"));
+        assert_eq!(packages(Desktop::None, false), PACKAGES);
+        assert!(packages(Desktop::None, true).contains(&"cryptsetup"));
     }
 
     #[test]
