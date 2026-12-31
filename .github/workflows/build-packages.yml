@@ -37,7 +37,7 @@ env:
     libclc-18 libclc-18-dev libcrypt-dev libelf-dev libexpat1-dev libgmp-dev
     libllvmspirvlib-18-dev liblzo2-dev libmount-dev libmpc-dev libmpfr-dev libncurses-dev
     libdbus-1-dev libreadline-dev libssl-dev libzstd-dev llvm-18-dev llvm-spirv-18 m4 meson
-    nasm ninja-build pkg-config spirv-tools texinfo uuid-dev zlib1g-dev zstd
+    nasm ninja-build pkg-config spirv-tools spirv-tools-dev texinfo uuid-dev zlib1g-dev zstd
 
 jobs:
   select:
