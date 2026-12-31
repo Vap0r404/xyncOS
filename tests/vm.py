@@ -9,8 +9,6 @@ import subprocess
 import tempfile
 import threading
 import time
-import urllib.error
-import urllib.request
 from pathlib import Path
 
 CODE = "/usr/share/OVMF/OVMF_CODE_4M.secboot.fd"
@@ -190,17 +188,6 @@ def check_secure_boot(vm):
 
 def sync_release(vm, release):
     """Run `xps sync` with the release on GitHub. Returns what that proves."""
-    try:
-        with urllib.request.urlopen(f"{release}/repo.toml.sig", timeout=60):
-            pass
-    except urllib.error.HTTPError as error:
-        if error.code != 404:
-            raise
-        # Before the first signed index is published, xps has to refuse the release.
-        output = vm.run("! xps sync 2>&1", 120)
-        if "SECURITY: cannot verify" not in output or "Fetching" not in output:
-            raise Failure(f"{vm.name}: unexpected error: {output}") from None
-        return "xps reaches the release, and refuses it because it is not signed yet"
     vm.run("xps sync", 120)
     vm.run("grep -q linux-mainline /var/lib/xps/sync/repo.toml")
     return "xps sync downloaded repo.toml over HTTPS and verified its signature"

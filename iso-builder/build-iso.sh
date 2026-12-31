@@ -28,9 +28,9 @@ keys=
 dry_run=false
 
 # xcellent and what it runs, and the network. xps adds what these depend on.
-packages=(xync-filesystem busybox dinit linux-mainline limine sbctl shim xps
+packages=(xync-filesystem busybox busybox-applets dinit linux-mainline limine sbctl shim xps
   glibc gcc-libs btrfs-progs util-linux ca-certificates dhcpcd iwd linux-firmware-network
-  wireless-regdb xcellent zsh)
+  wireless-regdb xcellent zsh cryptsetup kbd tzdata)
 stub=/usr/lib/systemd/boot/efi/linuxx64.efi.stub
 # The last console is the main one. The serial console is for the boot test.
 cmdline="console=ttyS0,115200 console=tty0 lockdown=integrity"
