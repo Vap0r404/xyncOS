@@ -25,7 +25,8 @@ DESKTOPS = {
         " && hyprctl -i 0 monitors | grep -q \"scale: 1$\"",
     ),
     "niri": ("niri", "niri", "niri validate"),
-    "swayfx": ("sway", "sway", "sway --validate"),
+    # It checks its renderer too, and does not have the environment of xync-session here.
+    "swayfx": ("sway", "sway", "WLR_RENDERER_ALLOW_SOFTWARE=1 sway --validate"),
 }
 
 
