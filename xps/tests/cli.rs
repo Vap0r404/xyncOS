@@ -222,6 +222,42 @@ fn installs_with_dependencies_and_removes() {
 }
 
 #[test]
+fn keeps_login_shells() {
+    let mut fixture = Fixture::new();
+    let version = |version, files| Spec {
+        version,
+        dirs: &["usr", "usr/bin"],
+        files,
+        symlinks: &[("usr/bin/rsh", "fancy")],
+        ..Default::default()
+    };
+    fixture.publish("shells", &version("1", &[("usr/bin/fancy", "1"), ("usr/bin/old", "1")]));
+    fixture.xps(&["install", "shells"]);
+    symlink("usr/bin", fixture.root("bin")).unwrap();
+    let path = fixture.root("etc/passwd");
+    let passwd = |shell: &str| {
+        let text = format!("root:x:0:0::/root:/bin/none\nada:x:1000:1000:Ada:/home/ada:{shell}\n");
+        fs::write(&path, text).unwrap();
+    };
+
+    // Also through links to its directory and to the program itself.
+    for shell in ["/usr/bin/fancy", "/bin/fancy", "/bin/rsh"] {
+        passwd(shell);
+        let message = format!("{shell} is the login shell of ada");
+        fixture.xps_fails(&["remove", "shells"], &message);
+        assert!(exists(&fixture.root("usr/bin/fancy")));
+    }
+    passwd("/usr/bin/old");
+    fixture.publish("shells", &version("2", &[("usr/bin/fancy", "2")]));
+    fixture.xps_fails(&["upgrade"], "/usr/bin/old is the login shell of ada");
+    assert_eq!(fixture.read("usr/bin/fancy"), "1");
+    passwd("/usr/bin/fancy");
+    fixture.xps(&["upgrade"]);
+    passwd("/usr/bin/other");
+    fixture.xps(&["remove", "shells"]);
+}
+
+#[test]
 fn upgrade_replaces_files_and_keeps_changed_configuration() {
     let mut fixture = Fixture::new();
     let old = [("etc/changed", "1"), ("etc/same", "1"), ("usr/old", "1"), ("usr/app", "1")];
