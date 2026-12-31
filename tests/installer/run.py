@@ -212,8 +212,10 @@ class Test:
         vm.expect(r"(?s)\n5\.\d+\S*\r?\nreboot='?doas reboot.*\n11 /usr/bin/zsh\r?\n.*1 ada@box:~\$ ",
                   never="command not found")
         # What a program that starts sh gets.
-        vm.send("sh -c 'echo prompt=$PS1='; exit")
-        vm.expect(r"\nprompt=[^%\n]*=\r?\n")
+        vm.send("sh -c 'echo prompt=$PS1='")
+        vm.expect(r"(?s)\nprompt=[^%\n]*=\r?\n.*ada@box:~\$ ")
+        # On its own: a match skips all output that is there, also the next login prompt.
+        vm.send("exit")
         self.passed("zsh starts with its settings, completion, suggestions and colours")
 
     def installed(self, vm):
