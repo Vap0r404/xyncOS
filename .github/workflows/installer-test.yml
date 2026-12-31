@@ -5,6 +5,9 @@ on:
     paths:
       - "iso-builder/**"
       - "recipes/core/**"
+      - "recipes/extra/**"
+      - scripts/build-dependencies.txt
+      - scripts/build-packages.py
       - scripts/build-recipe.py
       - scripts/published_index.py
       - "tests/**"
@@ -27,7 +30,7 @@ jobs:
       (github.event.workflow_run.conclusion == 'success' &&
        github.event.workflow_run.event != 'pull_request')
     runs-on: ubuntu-latest
-    timeout-minutes: 120
+    timeout-minutes: 180
     # This runs code from pull requests, so it gets no write access.
     permissions:
       contents: read
@@ -40,20 +43,14 @@ jobs:
         with:
           persist-credentials: false
 
-      # The build dependencies are the same as in build-packages.yml, for packages that
-      # are not published yet.
+      # This includes what packages need to build, for those that are not published yet.
       - name: Install tools
         run: |
           sudo apt-get update
-          sudo apt-get install -y --no-install-recommends \
-            build-essential meson ninja-build zstd bc bison flex libssl-dev \
-            libelf-dev dwarves kmod libcap-dev libcrypt-dev m4 nasm gawk texinfo \
-            pkg-config gcc-mingw-w64-x86-64 libarchive-tools libblkid-dev \
-            libexpat1-dev libgmp-dev liblzo2-dev libmpc-dev libmpfr-dev \
-            libncurses-dev libreadline-dev libzstd-dev uuid-dev zlib1g-dev cpio \
-            fdisk mtools musl-tools openssl ovmf python3-virt-firmware \
-            qemu-system-x86 sbsigntool squashfs-tools systemd-boot-efi \
-            systemd-ukify xorriso
+          { grep -v '^#' scripts/build-dependencies.txt; echo cpio fdisk mtools musl-tools openssl \
+            ovmf python3-virt-firmware qemu-system-x86 sbsigntool squashfs-tools systemd-boot-efi \
+            systemd-ukify xorriso; } |
+            xargs sudo apt-get install -y --no-install-recommends
           rustup target add "$TARGET"
 
       - name: Compile xcellent
@@ -72,12 +69,12 @@ jobs:
         env:
           RELEASE: https://github.com/${{ github.repository }}/releases/download/x86_64_v3-rolling
         run: |
-          tests/get-packages.py --release "$RELEASE" --output repository \
-            binutils btrfs-progs busybox ca-certificates dbus dhcpcd dinit expat \
-            gcc-libs glibc iwd libxcrypt limine linux-firmware-network \
-            linux-mainline lzo ncurses opendoas readline sbctl shim util-linux \
-            wireless-regdb xcellent xync-boot xync-filesystem zlib zsh \
-            zsh-autosuggestions zsh-syntax-highlighting zstd
+          tests/get-packages.py --release "$RELEASE" --output repository --with-depends \
+            binutils btrfs-progs busybox busybox-applets ca-certificates chrony cryptsetup dhcpcd \
+            dinit gcc-libs glibc iwd kbd libxcrypt limine linux-firmware-network \
+            linux-mainline metalog nftables opendoas sbctl shim util-linux wireless-regdb \
+            xync-base xync-boot xync-cli-tools xync-filesystem zsh
+          tests/get-packages.py --release "$RELEASE" --output repository xcellent
 
       - name: Build the live ISO
         run: |

@@ -18,10 +18,13 @@ A source can be an archive, a single .txt or .ttf file, or a Git repository
 archives which their server makes on demand, and whose checksum changes. Its sha256 is
 the one of the tar that `git archive` makes.
 
+Manual pages in /usr/share/man are compressed with gzip, so recipes just keep them.
+
 With --sources, a source with the right checksum in DIR is used instead of a download.
 """
 
 import argparse
+import gzip
 import hashlib
 import json
 import os
@@ -286,6 +289,28 @@ def check_paths(files_dir, directory):
             raise RecipeError(f"{path.relative_to(files_dir)} has a path in the build directory")
 
 
+def compress_manuals(files_dir):
+    """Compress the manual pages with gzip, and keep the links between them."""
+    manuals = files_dir / "usr/share/man"
+    compressed = {}  # By inode, because some pages are hard links to each other.
+    for path in sorted(manuals.rglob("*")):
+        if path.is_dir() or path.suffix == ".gz":
+            continue
+        new = path.with_name(path.name + ".gz")
+        if path.is_symlink():
+            target = os.readlink(path)
+            new.symlink_to(target if target.endswith(".gz") else target + ".gz")
+        elif first := compressed.get(path.stat().st_ino):
+            os.link(first, new)
+        else:
+            # No timestamp, so that equal pages pack equally.
+            new.write_bytes(gzip.compress(path.read_bytes(), mtime=0))
+            new.chmod(0o644)
+            if path.stat().st_nlink > 1:
+                compressed[path.stat().st_ino] = new
+        path.unlink()
+
+
 def toml_value(value):
     # JSON strings, integers and arrays of strings are also valid TOML.
     return json.dumps(value, ensure_ascii=False)
@@ -394,6 +419,7 @@ def build(recipe, recipe_dir, output, packages, sources):
 
         if packages:
             check_paths(files_dir, sysroot)
+        compress_manuals(files_dir)
         print("==> Packing", flush=True)
         (staging / "METADATA.toml").write_text(
             make_metadata(recipe, files_dir), encoding="utf-8"
