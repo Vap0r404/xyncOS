@@ -32,6 +32,9 @@ steps = [
   grep -q 'std::ranges::starts_with(str_view, prefixes)' src/helpers/MiscFunctions.cpp
   sed -i 's/std::ranges::starts_with(str_view, prefixes)/(std::ranges::mismatch(str_view, prefixes).in2 == prefixes.end())/' \
     src/helpers/MiscFunctions.cpp
+  # Nor std::string::subview.
+  grep -q 'request\.subview(i, 2)' src/ipc/s1/S1.cpp
+  sed -i 's/request\.subview(i, 2)/std::string_view{request}.substr(i, 2)/' src/ipc/s1/S1.cpp
   ''',
   '''
   cmake -B build -G Ninja -DCMAKE_INSTALL_PREFIX=/usr -DCMAKE_INSTALL_LIBDIR=lib \
