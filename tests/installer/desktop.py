@@ -130,8 +130,14 @@ def session(test, vm, name, logs):
         vm.key("meta_l-ret")
         wait(vm, "pidof foot > /dev/null", "Super+Return does not open the terminal")
         time.sleep(15)
-        vm.key(*"touch", "spc", "slash", *"tmp", "slash", *name, "ret")
-        wait(vm, f"[ -e /tmp/{name} ]", "no keys arrive in the terminal")
+        # A slow VM can take one key for several, because it sees the release too late.
+        for _ in range(5):
+            vm.key(*"touch", "spc", "slash", *"tmp", "slash", *name, "ret")
+            time.sleep(10)
+            if vm.run(f"[ -e /tmp/{name} ] && echo yes || true") == "yes":
+                break
+        else:
+            raise Failure("no keys arrive in the terminal")
         vm.run(
             user(
                 "gdbus call --session --dest org.freedesktop.Notifications"
@@ -153,6 +159,10 @@ def session(test, vm, name, logs):
         test.passed(f"{name}: the desktop portal offers to share the screen")
 
         vm.key("meta_l-shift-e")
+        if name == "niri":
+            # It asks first.
+            time.sleep(5)
+            vm.key("ret")
         names = f"{program} waybar swaybg mako foot pipewire xdg-desktop-portal Xwayland"
         wait(vm, f"! pidof {names} > /dev/null", "a program of the session still runs")
         test.passed(f"{name}: everything stops with it")
