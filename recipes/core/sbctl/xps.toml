@@ -1,7 +1,7 @@
 [package]
 name = "sbctl"
 version = "0.18"
-release = 1
+release = 2
 description = "Secure Boot key manager"
 license = "MIT"
 source = "https://github.com/Foxboron/sbctl/releases/download/0.18/sbctl-0.18.tar.gz"
