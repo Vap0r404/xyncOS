@@ -465,7 +465,8 @@ tests/graphics/run.py DISK
 
 - After a change to a desktop or to how `xcellent` installs one, also build the live ISO from the
   same packages, as described under "xcellent installer", and run this. It installs Hyprland,
-  starts it, then adds and starts the other two:
+  starts it, then adds and starts the other two. It needs a newer QEMU than 8.2, which draws
+  SwayFX without its text. Look at the pictures in the logs too:
 
 ```bash
 python3 -m py_compile tests/installer/run.py tests/installer/desktop.py

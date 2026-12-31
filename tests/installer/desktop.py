@@ -118,12 +118,10 @@ def session(test, vm, name, logs, unknown_card=False):
     argument, program, validate = DESKTOPS[name]
     logs.mkdir(exist_ok=True)
     vm.run(f"rm -f /tmp/{name}")
-    # See tests/graphics/run.py for the variable. SwayFX is the other way round: with 128 bits,
-    # the text in windows with round corners is missing.
-    width = 256 if name == "swayfx" else 128
+    # See tests/graphics/run.py for the variable.
     preload = "export LD_PRELOAD=/tmp/unknown-card.so;" if unknown_card else ""
     vm.run(
-        f"su - ada -c 'export LP_NATIVE_VECTOR_WIDTH={width}; {preload}"
+        f"su - ada -c 'export LP_NATIVE_VECTOR_WIDTH=128; {preload}"
         f" xync-session {argument} > /tmp/{name}.log 2>&1' & echo started"
     )
     try:
@@ -161,7 +159,8 @@ def session(test, vm, name, logs, unknown_card=False):
                 break
         else:
             raise Failure("no keys arrive in the terminal")
-        # The command is in the first lines of the window, in the colour of normal text.
+        # The command is in the first lines of the window, in the colour of normal text. In
+        # SwayFX, the CPU that QEMU 8.2 emulates loses it. QEMU 10.2 draws everything.
         for _ in range(40):
             width, pixels = screenshot(vm, logs / f"{name}-terminal.ppm")
             lines = [pixels[width * y + 14 : width * y + 500] for y in range(60, 130)]
