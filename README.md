@@ -106,6 +106,7 @@ flowchart LR
     B -->|trusts your key| C[Limine]
     C --> D[Signed kernel image]
     D --> E[dinit]
+    E --> F[xyncOS]
 ```
 
 `shim` is the loader from Fedora, unchanged. Limine and the kernel image are signed with the
