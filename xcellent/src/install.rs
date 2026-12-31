@@ -345,6 +345,8 @@ fn fill(
     };
     configure(system, config, uuids, &esp_uuid)?;
     system.run("chroot", &[ROOT, "/usr/bin/locale-gen"])?;
+    // There is nothing to correct yet, and there will not be anything later.
+    system.run("chroot", &[ROOT, "/usr/lib/xps/hooks/password-dates"])?;
 
     step("Installing the boot files");
     // Kernels and keys that an earlier installation left there no longer work.
@@ -463,7 +465,7 @@ fn configure(
     system.edit(&target("/etc/shadow"), |text| {
         ensure!(text.contains("root:!:"), "/etc/shadow has no locked root account");
         let text = text.replacen("root:!:", &format!("root:{root_hash}:"), 1);
-        Ok(format!("{text}{user}:{user_hash}:0::::::\n"))
+        Ok(format!("{text}{user}:{user_hash}:::::::\n"))
     })?;
     let home = target(&format!("/home/{user}"));
     system.create_dir(&home, 0o700, 1000)?;

@@ -43,3 +43,6 @@ steps = [
   'cp -r "$RECIPE_DIR/files/." "$PKGDIR"',
   'install -Dm644 COPYING "$PKGDIR/usr/share/licenses/shadow/COPYING"',
 ]
+
+[hooks]
+post_install = ["password-dates"]

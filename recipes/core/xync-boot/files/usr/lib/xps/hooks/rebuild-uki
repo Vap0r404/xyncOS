@@ -47,7 +47,7 @@ if [ -n "$mapping" ]; then
   loader=ld-linux-x86-64.so.2
   libraries="$("$root/usr/lib/$loader" --library-path "$root/usr/lib" --list \
     "$root/usr/bin/cryptsetup")" || die "cannot find the libraries of cryptsetup"
-  for library in $loader $(printf '%s\n' "$libraries" | sed -n 's/^[[:space:]]*\([^ ]*\) => .*/\1/p'); do
+  for library in $loader $(printf '%s\n' "$libraries" | sed -n 's/^[[:space:]]*\([^ /]*\) => .*/\1/p'); do
     cp -L "$root/usr/lib/$library" "$tree/usr/lib/${library##*/}" || die "cannot copy $library"
   done
   # The layout of the keyboard, for typing the passphrase.

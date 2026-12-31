@@ -84,7 +84,12 @@ class Machine:
     def __enter__(self):
         return self
 
-    def __exit__(self, *_):
+    def __exit__(self, failure, *_):
+        if failure:
+            # What is on the screen, which often says more than the serial port.
+            picture = Path(self.log.name).resolve().with_suffix(".png")
+            self.monitor.sendall(f"screendump {picture} -f png\n".encode())
+            time.sleep(2)
         self.qemu.kill()
         self.qemu.wait()
         self.serial.close()

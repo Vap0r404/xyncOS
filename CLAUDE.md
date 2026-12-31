@@ -30,7 +30,7 @@ Look at the tree before relying on a tool.
   command, flag or recipe field, or report one as run. If a task depends on an
   undefined part, ask, or propose a definition in the PR description.
 - `recipes/core/xync-boot` has the `rebuild-uki` and `sign-efi` hooks, and `glibc` the hook
-  `locale-gen`. xps skips other hooks with a warning.
+  `locale-gen`, and `shadow` the hook `password-dates`. xps skips other hooks with a warning.
 - Boot services are in `recipes/core/xync-filesystem/files/etc/dinit.d/`. A
   package's own services go to `/etc/dinit.d/` from its recipe. Users enable a
   service with a link in `/etc/dinit.d/boot.d/`.
