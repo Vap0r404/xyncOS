@@ -22,7 +22,7 @@ DESKTOPS = {
         "hyprland",
         "Hyprland",
         "hyprctl -i 0 version | grep -q ^Hyprland && ! hyprctl -i 0 configerrors | grep ."
-        " && hyprctl -i 0 monitors | grep -q \"scale: 1.00\"",
+        " && hyprctl -i 0 monitors | grep -q \"scale: 1$\"",
     ),
     "niri": ("niri", "niri", "niri validate"),
     "swayfx": ("sway", "sway", "sway --validate"),
