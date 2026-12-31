@@ -1,0 +1,28 @@
+[package]
+name = "alsa-lib"
+version = "1.2.16.1"
+release = 1
+description = "Library to use the sound drivers of the kernel"
+license = "LGPL-2.1-or-later"
+source = "https://www.alsa-project.org/files/pub/lib/alsa-lib-1.2.16.1.tar.bz2"
+sha256 = "f740db7f488255944ffd4428416ee3390a96742856916433df468c281436480e"
+depends = ["glibc"]
+
+[build]
+# No LTO: it breaks the symbol versions.
+depends = ["gcc", "make", "pkgconf"]
+cflags = "-O3 -march=x86-64-v3"
+cxxflags = "-O3 -march=x86-64-v3"
+steps = [
+  '''
+  ./configure --prefix=/usr --libdir=/usr/lib --sbindir=/usr/bin \
+    --sysconfdir=/etc --localstatedir=/var --disable-static --without-debug \
+    --disable-python
+  ''',
+  'make -j"$(nproc)"',
+  'make DESTDIR="$PKGDIR" install',
+  '''find "$PKGDIR" -name '*.la' -delete''',
+  'rm -rf "$PKGDIR"/usr/share/{doc,gtk-doc,man,info}',
+  'grep -rlZP "\A\x7fELF" "$PKGDIR/usr" | xargs -0 strip --strip-unneeded',
+  'install -Dm644 COPYING "$PKGDIR/usr/share/licenses/alsa-lib/COPYING"',
+]

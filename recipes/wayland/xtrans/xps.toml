@@ -1,0 +1,24 @@
+[package]
+name = "xtrans"
+version = "1.6.0"
+release = 1
+description = "Code for X11 connections that other X11 libraries include"
+license = "MIT"
+source = "https://www.x.org/releases/individual/lib/xtrans-1.6.0.tar.xz"
+sha256 = "faafea166bf2451a173d9d593352940ec6404145c5d1da5c213423ce4d359e92"
+
+[build]
+depends = ["gcc", "make", "pkgconf"]
+cflags = "-O3 -march=x86-64-v3 -flto=auto"
+cxxflags = "-O3 -march=x86-64-v3 -flto=auto"
+steps = [
+  '''
+  ./configure --prefix=/usr --libdir=/usr/lib --sbindir=/usr/bin \
+    --sysconfdir=/etc --localstatedir=/var --disable-static
+  ''',
+  'make -j"$(nproc)"',
+  'make DESTDIR="$PKGDIR" install',
+  '''find "$PKGDIR" -name '*.la' -delete''',
+  'rm -rf "$PKGDIR"/usr/share/{doc,gtk-doc,man,info}',
+  'install -Dm644 COPYING "$PKGDIR/usr/share/licenses/xtrans/COPYING"',
+]

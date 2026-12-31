@@ -1,0 +1,39 @@
+[package]
+name = "wlroots"
+version = "0.20.3"
+release = 1
+description = "Library to write Wayland compositors"
+license = "MIT"
+source = "https://gitlab.freedesktop.org/wlroots/wlroots/-/releases/0.20.3/downloads/wlroots-0.20.3.tar.gz"
+sha256 = "461111b1642392c274d09b661147ed53e71e557c096ff63c9ff1ee1831b9fb62"
+depends = [
+  "eudev", "glibc", "libdisplay-info", "libdrm", "libglvnd", "libinput", "libxcb",
+  "libxkbcommon", "mesa", "pixman", "seatd", "wayland", "xcb-util-wm", "xwayland",
+]
+
+[build]
+depends = [
+  "eudev", "gcc", "hwdata", "libdisplay-info", "libdrm", "libglvnd", "libinput", "libxcb",
+  "libxkbcommon", "mesa", "meson", "ninja", "pixman", "pkgconf", "seatd", "wayland",
+  "wayland-protocols", "xcb-proto", "xcb-util-wm", "xorgproto", "xwayland",
+]
+cflags = "-O3 -march=x86-64-v3 -flto=auto"
+cxxflags = "-O3 -march=x86-64-v3 -flto=auto"
+steps = [
+  '''
+  # Not the path in the build directory.
+  sed -i "s/xwayland.get_variable('xwayland')/'\/usr\/bin\/Xwayland'/" xwayland/meson.build
+  ''',
+  '''
+  meson setup build --prefix=/usr --libdir=lib --sbindir=bin --libexecdir=lib \
+    --sysconfdir=/etc --localstatedir=/var --buildtype=plain --wrap-mode=nodownload \
+    -Dwerror=false -Dexamples=false -Dxcb-errors=disabled -Dxwayland=enabled \
+    -Drenderers=gles2 -Dbackends=drm,libinput -Dallocators=gbm -Dsession=enabled \
+    -Dcolor-management=disabled -Dlibliftoff=disabled
+  ''',
+  'ninja -C build',
+  'DESTDIR="$PKGDIR" ninja -C build install',
+  'rm -rf "$PKGDIR"/usr/share/{doc,gtk-doc,man,info}',
+  'grep -rlZP "\A\x7fELF" "$PKGDIR/usr" | xargs -0 strip --strip-unneeded',
+  'install -Dm644 LICENSE "$PKGDIR/usr/share/licenses/wlroots/LICENSE"',
+]

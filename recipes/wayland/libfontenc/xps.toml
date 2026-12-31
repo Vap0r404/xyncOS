@@ -1,0 +1,29 @@
+[package]
+name = "libfontenc"
+version = "1.1.10"
+release = 1
+description = "Library for encodings of X11 fonts"
+license = "MIT"
+source = "https://www.x.org/releases/individual/lib/libfontenc-1.1.10.tar.xz"
+sha256 = "daa186a49e3cc2b6fc585ca09971351e6f010f618abc6a164eda82e42e4aa4d6"
+depends = ["glibc", "zlib"]
+
+[build]
+depends = ["gcc", "meson", "ninja", "pkgconf", "xcb-proto", "xorgproto", "zlib"]
+cflags = "-O3 -march=x86-64-v3 -flto=auto"
+cxxflags = "-O3 -march=x86-64-v3 -flto=auto"
+steps = [
+  '''
+  # With pytest, this builds a unit test that needs C23 and so GCC 15.
+  sed -i "s/^pytest = .*/pytest = disabler()/" meson.build
+  ''',
+  '''
+  meson setup build --prefix=/usr --libdir=lib --sbindir=bin --libexecdir=lib \
+    --sysconfdir=/etc --localstatedir=/var --buildtype=plain --wrap-mode=nodownload
+  ''',
+  'ninja -C build',
+  'DESTDIR="$PKGDIR" ninja -C build install',
+  'rm -rf "$PKGDIR"/usr/share/{doc,gtk-doc,man,info}',
+  'grep -rlZP "\A\x7fELF" "$PKGDIR/usr" | xargs -0 strip --strip-unneeded',
+  'install -Dm644 COPYING "$PKGDIR/usr/share/licenses/libfontenc/COPYING"',
+]

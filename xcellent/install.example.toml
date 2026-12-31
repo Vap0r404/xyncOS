@@ -23,7 +23,7 @@ root-password = "change this"
 # kernel-options = "console=ttyS0,115200"
 # repository = "https://github.com/Vap0r404/xyncOS/releases/download/x86_64_v3-rolling"
 
-# This user can run commands as root with `doas`.
 [user]
 name = "ada"
 password = "change this too"
+# superuser = false         # do not allow running commands as root with `doas`

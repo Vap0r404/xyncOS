@@ -1,0 +1,25 @@
+[package]
+name = "libxkbfile"
+version = "1.2.0"
+release = 1
+description = "Library for X11 keyboard files"
+license = "MIT"
+source = "https://www.x.org/releases/individual/lib/libxkbfile-1.2.0.tar.xz"
+sha256 = "7f71884e5faf56fb0e823f3848599cf9b5a9afce51c90982baeb64f635233ebf"
+depends = ["glibc", "libx11"]
+
+[build]
+depends = ["gcc", "libx11", "meson", "ninja", "pkgconf", "xcb-proto", "xorgproto"]
+cflags = "-O3 -march=x86-64-v3 -flto=auto"
+cxxflags = "-O3 -march=x86-64-v3 -flto=auto"
+steps = [
+  '''
+  meson setup build --prefix=/usr --libdir=lib --sbindir=bin --libexecdir=lib \
+    --sysconfdir=/etc --localstatedir=/var --buildtype=plain --wrap-mode=nodownload
+  ''',
+  'ninja -C build',
+  'DESTDIR="$PKGDIR" ninja -C build install',
+  'rm -rf "$PKGDIR"/usr/share/{doc,gtk-doc,man,info}',
+  'grep -rlZP "\A\x7fELF" "$PKGDIR/usr" | xargs -0 strip --strip-unneeded',
+  'install -Dm644 COPYING "$PKGDIR/usr/share/licenses/libxkbfile/COPYING"',
+]

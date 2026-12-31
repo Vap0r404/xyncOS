@@ -1,0 +1,27 @@
+[package]
+name = "at-spi2-core"
+version = "2.62.2"
+release = 1
+description = "Accessibility interface of GTK"
+license = "LGPL-2.1-or-later"
+source = "https://download.gnome.org/sources/at-spi2-core/2.62/at-spi2-core-2.62.2.tar.xz"
+sha256 = "7ce81820ddf873b8d930177e0790f730f60d22d8e0acee9ba8f75d8202598de3"
+depends = ["dbus", "glib", "glibc", "libxml2"]
+
+[build]
+depends = ["dbus", "gcc", "glib", "libxml2", "meson", "ninja", "pkgconf"]
+cflags = "-O3 -march=x86-64-v3 -flto=auto"
+cxxflags = "-O3 -march=x86-64-v3 -flto=auto"
+steps = [
+  '''
+  meson setup build --prefix=/usr --libdir=lib --sbindir=bin --libexecdir=lib \
+    --sysconfdir=/etc --localstatedir=/var --buildtype=plain --wrap-mode=nodownload \
+    -Dintrospection=disabled -Dx11=disabled -Duse_systemd=false -Dgtk2_atk_adaptor=false \
+    -Ddefault_bus=dbus-daemon -Ddbus_daemon=/usr/bin/dbus-daemon
+  ''',
+  'ninja -C build',
+  'DESTDIR="$PKGDIR" ninja -C build install',
+  'rm -rf "$PKGDIR"/usr/share/{doc,gtk-doc,man,info}',
+  'grep -rlZP "\A\x7fELF" "$PKGDIR/usr" | xargs -0 strip --strip-unneeded',
+  'install -Dm644 COPYING "$PKGDIR/usr/share/licenses/at-spi2-core/COPYING"',
+]

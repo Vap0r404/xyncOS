@@ -1,0 +1,29 @@
+[package]
+name = "vulkan-loader"
+version = "1.4.372"
+release = 1
+description = "Library that finds the Vulkan driver"
+license = "Apache-2.0"
+source = "https://github.com/KhronosGroup/Vulkan-Loader/archive/refs/tags/v1.4.372.tar.gz"
+sha256 = "0a400b745d61499acf28d91094ecd6123bbc893df5dcee835284d9a9eea17880"
+depends = ["glibc", "libx11", "libxrandr", "wayland"]
+
+[build]
+# No LTO: the loader has parts in assembler.
+depends = [
+  "cmake", "gcc", "libx11", "libxrandr", "ninja", "vulkan-headers", "wayland", "xcb-proto",
+  "xorgproto",
+]
+cflags = "-O3 -march=x86-64-v3"
+cxxflags = "-O3 -march=x86-64-v3"
+steps = [
+  '''
+  cmake -B build -G Ninja -DCMAKE_INSTALL_PREFIX=/usr -DCMAKE_INSTALL_LIBDIR=lib \
+    -DCMAKE_BUILD_TYPE=None -DBUILD_TESTS=OFF
+  ''',
+  'ninja -C build',
+  'DESTDIR="$PKGDIR" ninja -C build install',
+  'rm -rf "$PKGDIR"/usr/share/{doc,gtk-doc,man,info}',
+  'grep -rlZP "\A\x7fELF" "$PKGDIR/usr" | xargs -0 strip --strip-unneeded',
+  'install -Dm644 LICENSE.txt "$PKGDIR/usr/share/licenses/vulkan-loader/LICENSE.txt"',
+]

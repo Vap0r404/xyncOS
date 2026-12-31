@@ -1,0 +1,28 @@
+[package]
+name = "libxrandr"
+version = "1.5.5"
+release = 1
+description = "Library for the RANDR extension of X11"
+license = "MIT"
+source = "https://www.x.org/releases/individual/lib/libXrandr-1.5.5.tar.xz"
+sha256 = "72b922c2e765434e9e9f0960148070bd4504b288263e2868a4ccce1b7cf2767a"
+depends = ["glibc", "libx11", "libxext", "libxrender"]
+
+[build]
+depends = [
+  "gcc", "libx11", "libxext", "libxrender", "make", "pkgconf", "xcb-proto", "xorgproto",
+]
+cflags = "-O3 -march=x86-64-v3 -flto=auto"
+cxxflags = "-O3 -march=x86-64-v3 -flto=auto"
+steps = [
+  '''
+  ./configure --prefix=/usr --libdir=/usr/lib --sbindir=/usr/bin \
+    --sysconfdir=/etc --localstatedir=/var --disable-static
+  ''',
+  'make -j"$(nproc)"',
+  'make DESTDIR="$PKGDIR" install',
+  '''find "$PKGDIR" -name '*.la' -delete''',
+  'rm -rf "$PKGDIR"/usr/share/{doc,gtk-doc,man,info}',
+  'grep -rlZP "\A\x7fELF" "$PKGDIR/usr" | xargs -0 strip --strip-unneeded',
+  'install -Dm644 COPYING "$PKGDIR/usr/share/licenses/libxrandr/COPYING"',
+]

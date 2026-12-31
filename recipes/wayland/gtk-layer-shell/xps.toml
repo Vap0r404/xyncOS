@@ -1,0 +1,28 @@
+[package]
+name = "gtk-layer-shell"
+version = "0.10.1"
+release = 1
+description = "Library for panels and other parts of a desktop with GTK 3"
+license = "LGPL-3.0-or-later AND MIT"
+source = "https://github.com/wmww/gtk-layer-shell/archive/refs/tags/v0.10.1.tar.gz"
+sha256 = "88c3a3e0a5300532f3d368d5df64838a87f1fb85273f22d41df0a6b8d0ec59c6"
+depends = ["glibc", "gtk3", "wayland"]
+
+[build]
+depends = [
+  "gcc", "gtk3", "meson", "ninja", "pkgconf", "wayland", "wayland-protocols", "xorgproto",
+]
+cflags = "-O3 -march=x86-64-v3 -flto=auto"
+cxxflags = "-O3 -march=x86-64-v3 -flto=auto"
+steps = [
+  '''
+  meson setup build --prefix=/usr --libdir=lib --sbindir=bin --libexecdir=lib \
+    --sysconfdir=/etc --localstatedir=/var --buildtype=plain --wrap-mode=nodownload \
+    -Dintrospection=false -Dvapi=false
+  ''',
+  'ninja -C build',
+  'DESTDIR="$PKGDIR" ninja -C build install',
+  'rm -rf "$PKGDIR"/usr/share/{doc,gtk-doc,man,info}',
+  'grep -rlZP "\A\x7fELF" "$PKGDIR/usr" | xargs -0 strip --strip-unneeded',
+  'install -Dm644 LICENSE_LGPL.txt "$PKGDIR/usr/share/licenses/gtk-layer-shell/LICENSE_LGPL.txt"',
+]

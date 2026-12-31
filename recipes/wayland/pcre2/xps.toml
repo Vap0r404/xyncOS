@@ -1,0 +1,27 @@
+[package]
+name = "pcre2"
+version = "10.50"
+release = 1
+description = "Library for regular expressions"
+license = "BSD-3-Clause"
+source = "https://github.com/PCRE2Project/pcre2/releases/download/pcre2-10.50/pcre2-10.50.tar.bz2"
+sha256 = "7fab184d17d8f24f52deb4eb3782af7484541913cbc75295c5d292b1cf9e1a1d"
+depends = ["glibc"]
+
+[build]
+depends = ["gcc", "make", "pkgconf"]
+cflags = "-O3 -march=x86-64-v3 -flto=auto"
+cxxflags = "-O3 -march=x86-64-v3 -flto=auto"
+steps = [
+  '''
+  ./configure --prefix=/usr --libdir=/usr/lib --sbindir=/usr/bin \
+    --sysconfdir=/etc --localstatedir=/var --disable-static --enable-jit --enable-pcre2-16 \
+    --enable-pcre2-32 --enable-unicode
+  ''',
+  'make -j"$(nproc)"',
+  'make DESTDIR="$PKGDIR" install',
+  '''find "$PKGDIR" -name '*.la' -delete''',
+  'rm -rf "$PKGDIR"/usr/share/{doc,gtk-doc,man,info}',
+  'grep -rlZP "\A\x7fELF" "$PKGDIR/usr" | xargs -0 strip --strip-unneeded',
+  'install -Dm644 LICENCE.md "$PKGDIR/usr/share/licenses/pcre2/LICENCE.md"',
+]

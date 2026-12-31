@@ -1,0 +1,28 @@
+[package]
+name = "shared-mime-info"
+version = "2.5.1"
+release = 1
+description = "List of file types"
+license = "GPL-2.0-or-later"
+source = "https://gitlab.freedesktop.org/xdg/shared-mime-info.git"
+commit = "fd8ab89c20093f1bfba8fa9e302ba584fffd0fd7"
+sha256 = "473a3aad1ab1651ae0ea0b3577eace45b235508368c5a4e2c8d0f1a2e55301f3"
+depends = ["gcc-libs", "glib", "glibc", "libxml2"]
+
+[build]
+depends = ["gcc", "gettext", "glib", "libxml2", "meson", "ninja", "pkgconf"]
+cflags = "-O3 -march=x86-64-v3 -flto=auto"
+cxxflags = "-O3 -march=x86-64-v3 -flto=auto"
+steps = [
+  '''
+  meson setup build --prefix=/usr --libdir=lib --sbindir=bin --libexecdir=lib \
+    --sysconfdir=/etc --localstatedir=/var --buildtype=plain --wrap-mode=nodownload \
+    -Dbuild-tests=false -Dbuild-spec=false -Dbuild-translations=false -Dupdate-mimedb=false
+  ''',
+  'ninja -C build',
+  'DESTDIR="$PKGDIR" ninja -C build install',
+  '"$PKGDIR/usr/bin/update-mime-database" "$PKGDIR/usr/share/mime"',
+  'strip --strip-unneeded "$PKGDIR/usr/bin/update-mime-database"',
+  'rm -rf "$PKGDIR"/usr/share/{doc,gtk-doc,man,info}',
+  'install -Dm644 COPYING "$PKGDIR/usr/share/licenses/shared-mime-info/COPYING"',
+]

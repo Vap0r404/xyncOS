@@ -1,0 +1,5 @@
+# Sound and screen sharing for one user.
+
+type = process
+command = /usr/bin/pipewire
+restart = true

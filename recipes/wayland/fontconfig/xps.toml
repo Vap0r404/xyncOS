@@ -1,0 +1,28 @@
+[package]
+name = "fontconfig"
+version = "2.19.0"
+release = 1
+description = "Library to find fonts"
+license = "HPND-sell-variant"
+source = "https://gitlab.freedesktop.org/fontconfig/fontconfig.git"
+commit = "bf88a6f08347bb60d08c13d4d445d5191f8b87fb"
+sha256 = "e93b42f7ee5d43b6001946fbecb2a5749170de6644c4336690e20404be95d685"
+depends = ["expat", "freetype", "glibc"]
+
+[build]
+depends = ["expat", "freetype", "gcc", "gperf", "meson", "ninja", "pkgconf"]
+cflags = "-O3 -march=x86-64-v3 -flto=auto"
+cxxflags = "-O3 -march=x86-64-v3 -flto=auto"
+steps = [
+  '''
+  meson setup build --prefix=/usr --libdir=lib --sbindir=bin --libexecdir=lib \
+    --sysconfdir=/etc --localstatedir=/var --buildtype=plain --wrap-mode=nodownload \
+    -Ddoc=disabled -Dtests=disabled -Dnls=disabled -Dxml-backend=expat \
+    -Dcache-build=disabled -Dwoff=disabled -Dwoff2=disabled
+  ''',
+  'ninja -C build',
+  'DESTDIR="$PKGDIR" ninja -C build install',
+  'rm -rf "$PKGDIR"/usr/share/{doc,gtk-doc,man,info}',
+  'grep -rlZP "\A\x7fELF" "$PKGDIR/usr" | xargs -0 strip --strip-unneeded',
+  'install -Dm644 COPYING "$PKGDIR/usr/share/licenses/fontconfig/COPYING"',
+]

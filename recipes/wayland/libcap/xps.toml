@@ -1,0 +1,24 @@
+[package]
+name = "libcap"
+version = "2.78"
+release = 1
+description = "Library to give programs single rights of root"
+license = "BSD-3-Clause OR GPL-2.0-only"
+source = "https://www.kernel.org/pub/linux/libs/security/linux-privs/libcap2/libcap-2.78.tar.xz"
+sha256 = "0d621e562fd932ccf67b9660fb018e468a683d7b827541df27813228c996bb11"
+depends = ["glibc"]
+
+[build]
+depends = ["gcc", "make"]
+cflags = "-O3 -march=x86-64-v3"
+cxxflags = "-O3 -march=x86-64-v3"
+steps = [
+  '''
+  make -C libcap prefix=/usr lib=lib RAISE_SETFCAP=no GPERF= COPTS="$CFLAGS" \
+    LDFLAGS="$LDFLAGS" DESTDIR="$PKGDIR" install
+  ''',
+  'rm -f "$PKGDIR"/usr/lib/*.a',
+  'rm -rf "$PKGDIR"/usr/share/{doc,gtk-doc,man,info}',
+  'grep -rlZP "\A\x7fELF" "$PKGDIR/usr" | xargs -0 strip --strip-unneeded',
+  'install -Dm644 License "$PKGDIR/usr/share/licenses/libcap/License"',
+]

@@ -1,0 +1,23 @@
+[package]
+name = "xorgproto"
+version = "2026.1"
+release = 1
+description = "Headers of the X11 protocol"
+license = "MIT AND X11"
+source = "https://www.x.org/releases/individual/proto/xorgproto-2026.1.tar.xz"
+sha256 = "f9bfe4a9ed8c8ab9d2a3b0d49797f046052dadd06b7a8b45dbffaffb137e8290"
+
+[build]
+depends = ["gcc", "meson", "ninja", "pkgconf"]
+cflags = "-O3 -march=x86-64-v3 -flto=auto"
+cxxflags = "-O3 -march=x86-64-v3 -flto=auto"
+steps = [
+  '''
+  meson setup build --prefix=/usr --libdir=lib --sbindir=bin --libexecdir=lib \
+    --sysconfdir=/etc --localstatedir=/var --buildtype=plain --wrap-mode=nodownload
+  ''',
+  'ninja -C build',
+  'DESTDIR="$PKGDIR" ninja -C build install',
+  'rm -rf "$PKGDIR"/usr/share/{doc,gtk-doc,man,info}',
+  'install -Dm644 COPYING-x11proto "$PKGDIR/usr/share/licenses/xorgproto/COPYING-x11proto"',
+]

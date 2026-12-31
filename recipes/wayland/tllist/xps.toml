@@ -1,0 +1,23 @@
+[package]
+name = "tllist"
+version = "1.1.0"
+release = 1
+description = "Lists for C, which foot and fuzzel include"
+license = "MIT"
+source = "https://codeberg.org/dnkl/tllist/archive/1.1.0.tar.gz"
+sha256 = "0e7b7094a02550dd80b7243bcffc3671550b0f1d8ba625e4dff52517827d5d23"
+
+[build]
+depends = ["gcc", "meson", "ninja", "pkgconf"]
+cflags = "-O3 -march=x86-64-v3 -flto=auto"
+cxxflags = "-O3 -march=x86-64-v3 -flto=auto"
+steps = [
+  '''
+  meson setup build --prefix=/usr --libdir=lib --sbindir=bin --libexecdir=lib \
+    --sysconfdir=/etc --localstatedir=/var --buildtype=plain --wrap-mode=nodownload
+  ''',
+  'ninja -C build',
+  'DESTDIR="$PKGDIR" ninja -C build install',
+  'rm -rf "$PKGDIR"/usr/share/{doc,gtk-doc,man,info}',
+  'install -Dm644 LICENSE "$PKGDIR/usr/share/licenses/tllist/LICENSE"',
+]

@@ -1,0 +1,34 @@
+[package]
+name = "lua"
+version = "5.4.9"
+release = 1
+description = "Small scripting language, which WirePlumber uses"
+license = "MIT"
+source = "https://www.lua.org/ftp/lua-5.4.9.tar.gz"
+sha256 = "2335b6c582a52654f94612bf10d2f4672805d05329aa6568b1d8cd9e5c6fb8e6"
+depends = ["glibc"]
+
+[build]
+depends = ["gcc", "make"]
+cflags = "-O3 -march=x86-64-v3 -flto=auto"
+cxxflags = "-O3 -march=x86-64-v3 -flto=auto"
+steps = [
+  '''
+  make -C src liblua.a lua MYCFLAGS="$CFLAGS -fPIC -DLUA_USE_LINUX" \
+    MYLDFLAGS="$LDFLAGS -Wl,-E" MYLIBS=-ldl
+  ''',
+  '''
+  gcc -shared $LDFLAGS -Wl,-soname,liblua.so.5.4 -o src/liblua.so.5.4 \
+    -Wl,--whole-archive src/liblua.a -Wl,--no-whole-archive -lm
+  ''',
+  '''
+  install -Dm755 src/lua "$PKGDIR/usr/bin/lua"
+  install -Dm755 src/liblua.so.5.4 "$PKGDIR/usr/lib/liblua.so.5.4"
+  ln -s liblua.so.5.4 "$PKGDIR/usr/lib/liblua.so"
+  install -Dm644 -t "$PKGDIR/usr/include" src/{lua.h,luaconf.h,lualib.h,lauxlib.h,lua.hpp}
+  install -Dm644 "$RECIPE_DIR/lua5.4.pc" "$PKGDIR/usr/lib/pkgconfig/lua5.4.pc"
+  ''',
+  'rm -rf "$PKGDIR"/usr/share/{doc,gtk-doc,man,info}',
+  'grep -rlZP "\A\x7fELF" "$PKGDIR/usr" | xargs -0 strip --strip-unneeded',
+  'install -Dm644 doc/readme.html "$PKGDIR/usr/share/licenses/lua/readme.html"',
+]

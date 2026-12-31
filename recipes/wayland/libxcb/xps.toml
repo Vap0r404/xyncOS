@@ -1,0 +1,28 @@
+[package]
+name = "libxcb"
+version = "1.17.0"
+release = 1
+description = "Library for the X11 protocol"
+license = "MIT"
+source = "https://www.x.org/releases/individual/lib/libxcb-1.17.0.tar.xz"
+sha256 = "599ebf9996710fea71622e6e184f3a8ad5b43d0e5fa8c4e407123c88a59a6d55"
+depends = ["glibc", "libxau", "libxdmcp"]
+
+[build]
+depends = [
+  "gcc", "libxau", "libxdmcp", "make", "pkgconf", "python", "xcb-proto", "xorgproto",
+]
+cflags = "-O3 -march=x86-64-v3 -flto=auto"
+cxxflags = "-O3 -march=x86-64-v3 -flto=auto"
+steps = [
+  '''
+  ./configure --prefix=/usr --libdir=/usr/lib --sbindir=/usr/bin \
+    --sysconfdir=/etc --localstatedir=/var --disable-static --without-doxygen
+  ''',
+  'make -j"$(nproc)"',
+  'make DESTDIR="$PKGDIR" install',
+  '''find "$PKGDIR" -name '*.la' -delete''',
+  'rm -rf "$PKGDIR"/usr/share/{doc,gtk-doc,man,info}',
+  'grep -rlZP "\A\x7fELF" "$PKGDIR/usr" | xargs -0 strip --strip-unneeded',
+  'install -Dm644 COPYING "$PKGDIR/usr/share/licenses/libxcb/COPYING"',
+]

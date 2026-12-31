@@ -1,0 +1,29 @@
+[package]
+name = "libxfont2"
+version = "2.0.10"
+release = 1
+description = "Library for fonts of the X server"
+license = "MIT AND X11"
+source = "https://www.x.org/releases/individual/lib/libXfont2-2.0.10.tar.xz"
+sha256 = "cef1f4ad9cd69f439bb1ac484bdc8f9d7f8e70215b92d8ca86b96e31513e5f9c"
+depends = ["freetype", "glibc", "libfontenc", "zlib"]
+
+[build]
+depends = [
+  "freetype", "gcc", "libfontenc", "make", "pkgconf", "xcb-proto", "xorgproto", "xtrans",
+  "zlib",
+]
+cflags = "-O3 -march=x86-64-v3 -flto=auto"
+cxxflags = "-O3 -march=x86-64-v3 -flto=auto"
+steps = [
+  '''
+  ./configure --prefix=/usr --libdir=/usr/lib --sbindir=/usr/bin \
+    --sysconfdir=/etc --localstatedir=/var --disable-static --disable-devel-docs
+  ''',
+  'make -j"$(nproc)"',
+  'make DESTDIR="$PKGDIR" install',
+  '''find "$PKGDIR" -name '*.la' -delete''',
+  'rm -rf "$PKGDIR"/usr/share/{doc,gtk-doc,man,info}',
+  'grep -rlZP "\A\x7fELF" "$PKGDIR/usr" | xargs -0 strip --strip-unneeded',
+  'install -Dm644 COPYING "$PKGDIR/usr/share/licenses/libxfont2/COPYING"',
+]

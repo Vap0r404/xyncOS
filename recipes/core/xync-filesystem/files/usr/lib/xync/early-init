@@ -12,6 +12,8 @@ mount_once sysfs nosuid,noexec,nodev sysfs /sys
 mount_once devtmpfs nosuid,mode=0755 devtmpfs /dev
 mount_once tmpfs nosuid,nodev,mode=0755 tmpfs /run
 mkdir -p /dev/pts /dev/shm /run/lock
+# Like /tmp: each user makes an own directory here for the sockets of a desktop.
+[ -d /run/user ] || mkdir -m 1777 /run/user
 mount_once devpts nosuid,noexec,gid=5,mode=0620 devpts /dev/pts
 mount_once tmpfs nosuid,nodev,mode=1777 tmpfs /dev/shm
 

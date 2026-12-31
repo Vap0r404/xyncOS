@@ -1,0 +1,37 @@
+[package]
+name = "eudev"
+version = "3.3.2"
+release = 1
+description = "Device manager without systemd, with the database that libinput needs"
+license = "GPL-2.0-or-later AND LGPL-2.1-or-later"
+source = "https://github.com/eudev-project/eudev/releases/download/v3.3.2/eudev-3.3.2.tar.gz"
+sha256 = "ccd413076d331ca0e59a33e6f0e1613fba117af7d8a27d34530e88825ba24579"
+depends = ["dinit", "glibc", "util-linux", "xync-filesystem"]
+
+[build]
+# No LTO: the library uses symbol versions from assembler code.
+depends = ["gcc", "gperf", "make", "pkgconf", "util-linux"]
+cflags = "-O3 -march=x86-64-v3"
+cxxflags = "-O3 -march=x86-64-v3"
+steps = [
+  '''
+  ./configure --prefix=/usr --libdir=/usr/lib --sbindir=/usr/bin \
+    --sysconfdir=/etc --localstatedir=/var --disable-static --with-rootlibdir=/usr/lib \
+    --with-rootlibexecdir=/usr/lib/udev --with-rootrundir=/run --with-rootprefix=/usr \
+    --enable-hwdb --disable-manpages --disable-selinux --disable-introspection \
+    --enable-blkid --disable-kmod
+  ''',
+  'make -j"$(nproc)"',
+  'make DESTDIR="$PKGDIR" install',
+  './src/udev/udevadm hwdb --update --usr --root "$PKGDIR"',
+  '''
+  # Installing a desktop must not rename the network cards.
+  rm "$PKGDIR"/usr/lib/udev/rules.d/80-net-{altnames,name-slot}.rules
+  ''',
+  'rm -rf "$PKGDIR/usr/share/zsh" "$PKGDIR/usr/share/bash-completion"',
+  '''find "$PKGDIR" -name '*.la' -delete''',
+  'rm -rf "$PKGDIR"/usr/share/{doc,gtk-doc,man,info}',
+  'grep -rlZP "\A\x7fELF" "$PKGDIR/usr" | xargs -0 strip --strip-unneeded',
+  'cp -r "$RECIPE_DIR/files/." "$PKGDIR"',
+  'install -Dm644 COPYING "$PKGDIR/usr/share/licenses/eudev/COPYING"',
+]

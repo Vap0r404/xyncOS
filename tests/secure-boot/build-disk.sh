@@ -1,14 +1,16 @@
 #!/usr/bin/env bash
-# Build a disk image of an installed xyncOS, for the tests in secure-boot/ and
-# btrfs-network/.
+# Build a disk image of an installed xyncOS, for the tests in secure-boot/,
+# btrfs-network/ and graphics/.
 #
-# Usage: build-disk.sh [--dry-run] --repository DIR (--old-kernel FILE | --btrfs) --output DIR
+# Usage: build-disk.sh [--dry-run] --repository DIR
+#          (--old-kernel FILE | --btrfs | --graphics) --output DIR
 #   --repository  directory with the xps binary, repo.toml and all packages
 #   --old-kernel  another kernel, older than linux-mainline. It is installed first,
 #                 and the image has linux-mainline in a repository to upgrade to.
 #                 Needs built-in ext4, VFAT and virtio-blk.
 #   --btrfs       install linux-mainline on Btrfs, in the subvolume @, with the network
 #                 packages. The image has a repository with the other packages.
+#   --graphics    like --btrfs, with xync-wayland-base, sway and a user named tester
 #   --output      new directory for disk.img and mok.cer, the certificate to enroll
 #
 # Runs without root. The boot files are made by the hooks in the xync-boot package.
@@ -19,6 +21,7 @@ dry_run=false
 repository=
 old_kernel=
 btrfs=false
+graphics=false
 output=
 esp_mib=256
 root_mib=2048
@@ -41,6 +44,7 @@ while [ $# -gt 0 ]; do
   case $1 in
     --dry-run) dry_run=true ;;
     --btrfs) btrfs=true ;;
+    --graphics) btrfs=true graphics=true ;;
     --repository | --old-kernel | --output)
       [ $# -ge 2 ] || die "$1 needs a value"
       name="${1#--}"
@@ -58,7 +62,7 @@ done
 [ -n "$output" ] || die "--output is missing"
 [ ! -e "$output" ] || die "$output already exists"
 if $btrfs; then
-  [ -z "$old_kernel" ] || die "--old-kernel and --btrfs exclude each other"
+  [ -z "$old_kernel" ] || die "--old-kernel does not go together with --btrfs or --graphics"
 else
   [ -r "$old_kernel" ] || die "cannot read the old kernel: ${old_kernel:-none given}"
 fi
@@ -91,8 +95,14 @@ if $btrfs; then
   mount_options="subvol=@"
   packages+=(btrfs-progs ca-certificates dhcpcd util-linux)
   services+=(dhcpcd)
-  # Something to install in the VM.
-  repository_files=("$repository"/{dbus,expat,iwd,readline,wireless-regdb}-*.xps)
+  if $graphics; then
+    packages+=(sway vulkan-tools xync-wayland-base)
+    repository_files=()
+    root_mib=6144
+  else
+    # Something to install in the VM.
+    repository_files=("$repository"/{dbus,expat,iwd,readline,wireless-regdb}-*.xps)
+  fi
 else
   type=ext4
   options=
@@ -133,6 +143,13 @@ run sed -i 's/^root:!:/root::/' "$rootfs/etc/shadow"
 for service in "${services[@]}"; do
   run ln -s "../$service" "$rootfs/etc/dinit.d/boot.d/$service"
 done
+if $graphics && ! $dry_run; then
+  # The same groups that xcellent adds a user to.
+  echo "tester:x:1000:1000::/home/tester:/bin/sh" >> "$rootfs/etc/passwd"
+  echo "tester:x:1000:" >> "$rootfs/etc/group"
+  echo "tester::19000:0:99999:7:::" >> "$rootfs/etc/shadow"
+  sed -i -E 's/^((audio|power|seat):.*:)$/\1tester/' "$rootfs/etc/group"
+fi
 if ! $dry_run; then
   mkdir -p "$rootfs/etc/kernel" "$rootfs/root/repository"
   echo "root=LABEL=xyncos-root rootfstype=$type ${options}console=tty0 console=ttyS0,115200 lockdown=integrity" \
@@ -171,6 +188,8 @@ truncate -s "${root_mib}M" "$work/root.img"
 if $btrfs; then
   mkdir "$work/top"
   mv "$rootfs" "$work/top/@"
+  # A helper of D-Bus is not readable, not even for a normal user who owns the file.
+  run chmod -R u+r "$work/top/@"
   # Use the packaged mkfs.btrfs with the packaged libraries. Older versions do not have
   # --subvol. The variables are for the shell that fakeroot starts, which sets
   # LD_LIBRARY_PATH for its own library.

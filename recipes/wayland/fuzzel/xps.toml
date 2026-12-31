@@ -1,0 +1,32 @@
+[package]
+name = "fuzzel"
+version = "1.15.1"
+release = 1
+description = "Program launcher for Wayland"
+license = "MIT"
+source = "https://codeberg.org/dnkl/fuzzel/releases/download/1.15.1/fuzzel-1.15.1.tar.gz"
+sha256 = "4e2099d53c9944f0eb2565d61caee028fac4e2e79c049a822d4e2cd67998e912"
+depends = [
+  "cairo", "fcft", "fontconfig", "glibc", "libpng", "libxkbcommon", "pixman", "wayland",
+]
+
+[build]
+depends = [
+  "cairo", "fcft", "fontconfig", "gcc", "libpng", "libxkbcommon", "meson", "ninja",
+  "pixman", "pkgconf", "tllist", "wayland", "wayland-protocols", "xorgproto",
+]
+cflags = "-O3 -march=x86-64-v3 -flto=auto"
+cxxflags = "-O3 -march=x86-64-v3 -flto=auto"
+steps = [
+  '''sed -i "/subdir('doc')/d" meson.build''',
+  '''
+  meson setup build --prefix=/usr --libdir=lib --sbindir=bin --libexecdir=lib \
+    --sysconfdir=/etc --localstatedir=/var --buildtype=plain --wrap-mode=nodownload \
+    -Denable-cairo=enabled -Dpng-backend=libpng -Dsvg-backend=nanosvg
+  ''',
+  'ninja -C build',
+  'DESTDIR="$PKGDIR" ninja -C build install',
+  'rm -rf "$PKGDIR"/usr/share/{doc,gtk-doc,man,info}',
+  'grep -rlZP "\A\x7fELF" "$PKGDIR/usr" | xargs -0 strip --strip-unneeded',
+  'install -Dm644 LICENSE "$PKGDIR/usr/share/licenses/fuzzel/LICENSE"',
+]

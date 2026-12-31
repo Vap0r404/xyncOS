@@ -1,0 +1,28 @@
+[package]
+name = "seatd"
+version = "0.9.3"
+release = 1
+description = "Gives compositors access to graphics and input devices without root"
+license = "MIT"
+source = "https://github.com/kennylevinsen/seatd/archive/refs/tags/0.9.3.tar.gz"
+sha256 = "302564d54d8e28191fadfd734f2675ecb0c9e0615a58011b89ef15dfa4dbaa96"
+depends = ["dinit", "glibc", "xync-filesystem"]
+
+[build]
+depends = ["gcc", "meson", "ninja", "pkgconf"]
+cflags = "-O3 -march=x86-64-v3 -flto=auto"
+cxxflags = "-O3 -march=x86-64-v3 -flto=auto"
+steps = [
+  '''
+  meson setup build --prefix=/usr --libdir=lib --sbindir=bin --libexecdir=lib \
+    --sysconfdir=/etc --localstatedir=/var --buildtype=plain --wrap-mode=nodownload \
+    -Dlibseat-logind=disabled -Dlibseat-builtin=enabled -Dman-pages=disabled \
+    -Dserver=enabled
+  ''',
+  'ninja -C build',
+  'DESTDIR="$PKGDIR" ninja -C build install',
+  'rm -rf "$PKGDIR"/usr/share/{doc,gtk-doc,man,info}',
+  'grep -rlZP "\A\x7fELF" "$PKGDIR/usr" | xargs -0 strip --strip-unneeded',
+  'cp -r "$RECIPE_DIR/files/." "$PKGDIR"',
+  'install -Dm644 LICENSE "$PKGDIR/usr/share/licenses/seatd/LICENSE"',
+]

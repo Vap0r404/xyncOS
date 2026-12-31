@@ -1,0 +1,28 @@
+[package]
+name = "harfbuzz"
+version = "15.2.0"
+release = 1
+description = "Library to arrange the letters of a text"
+license = "MIT-Modern-Variant"
+source = "https://github.com/harfbuzz/harfbuzz/releases/download/15.2.0/harfbuzz-15.2.0.tar.xz"
+sha256 = "e2ec49090744383cdbe7df808c1cedaafba06a97be8dc4211fe546ba585f12cb"
+depends = ["freetype", "gcc-libs", "glib", "glibc"]
+
+[build]
+depends = ["freetype", "gcc", "glib", "meson", "ninja", "pkgconf"]
+cflags = "-O3 -march=x86-64-v3 -flto=auto"
+cxxflags = "-O3 -march=x86-64-v3 -flto=auto"
+steps = [
+  '''
+  meson setup build --prefix=/usr --libdir=lib --sbindir=bin --libexecdir=lib \
+    --sysconfdir=/etc --localstatedir=/var --buildtype=plain --wrap-mode=nodownload \
+    -Dglib=enabled -Dgobject=disabled -Dfreetype=enabled -Dcairo=disabled -Dchafa=disabled \
+    -Dpng=disabled -Dzlib=disabled -Dicu=disabled -Dintrospection=disabled -Ddocs=disabled \
+    -Dtests=disabled -Dutilities=disabled -Dgpu=disabled
+  ''',
+  'ninja -C build',
+  'DESTDIR="$PKGDIR" ninja -C build install',
+  'rm -rf "$PKGDIR"/usr/share/{doc,gtk-doc,man,info}',
+  'grep -rlZP "\A\x7fELF" "$PKGDIR/usr" | xargs -0 strip --strip-unneeded',
+  'install -Dm644 COPYING "$PKGDIR/usr/share/licenses/harfbuzz/COPYING"',
+]

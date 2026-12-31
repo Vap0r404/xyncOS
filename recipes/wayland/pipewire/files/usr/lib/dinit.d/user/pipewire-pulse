@@ -1,0 +1,6 @@
+# Lets programs that were written for PulseAudio use PipeWire.
+
+type = process
+command = /usr/bin/pipewire-pulse
+restart = true
+depends-on = pipewire

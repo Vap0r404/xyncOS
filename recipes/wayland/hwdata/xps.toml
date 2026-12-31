@@ -1,0 +1,24 @@
+[package]
+name = "hwdata"
+version = "0.414"
+release = 1
+description = "Names of hardware vendors and devices"
+license = "GPL-2.0-or-later OR X11"
+source = "https://github.com/vcrhonek/hwdata/archive/refs/tags/v0.414.tar.gz"
+sha256 = "553944a95d4ffedab13745a16a9fa552394f05b273b4a8318b11b0d456b23159"
+
+[build]
+depends = ["gcc", "make", "pkgconf"]
+cflags = "-O3 -march=x86-64-v3 -flto=auto"
+cxxflags = "-O3 -march=x86-64-v3 -flto=auto"
+steps = [
+  '''
+  ./configure --prefix=/usr --libdir=/usr/lib --sbindir=/usr/bin \
+    --sysconfdir=/etc --localstatedir=/var --disable-static
+  ''',
+  'make -j"$(nproc)"',
+  'make DESTDIR="$PKGDIR" install',
+  '''find "$PKGDIR" -name '*.la' -delete''',
+  'rm -rf "$PKGDIR"/usr/share/{doc,gtk-doc,man,info}',
+  'install -Dm644 COPYING "$PKGDIR/usr/share/licenses/hwdata/COPYING"',
+]

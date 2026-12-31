@@ -1,0 +1,39 @@
+[package]
+name = "linux-firmware-graphics"
+version = "20261224"
+release = 1
+description = "Firmware for the AMD and Intel graphics that linux-mainline supports"
+license = "LicenseRef-linux-firmware"
+source = "https://www.kernel.org/pub/linux/kernel/firmware/linux-firmware-20261224.tar.xz"
+sha256 = "c87e3991a53c78308c1eaa96d2ccf546980593eb09831fdba0a100acde37500c"
+depends = ["xync-filesystem"]
+
+[build]
+depends = ["zstd"]
+steps = [
+  './copy-firmware.sh all',
+  'firmware="$PKGDIR/usr/lib/firmware"',
+  'mkdir -p "$firmware"',
+  'cd all',
+  'cp -r -P amdgpu i915 xe "$firmware/"',  # Replace links to files that were not selected with the files.
+  'find "$firmware" -xtype l -printf "%P\0" | xargs -0 -r cp -L --parents --remove-destination -t "$firmware"',
+  'cd ..',
+  # The kernel looks for the name with .zst too, so links need the same change.
+  'find "$firmware" -type f -print0 | xargs -0 -P "$(nproc)" -n 8 zstd -q -19 --rm',
+  '''find "$firmware" -type l -printf '%P\t%l\n' > links''',
+  '''
+  while IFS=$'\t' read -r link target; do
+    rm "$firmware/$link"
+    # Links to a directory keep their name.
+    if [ -d "$firmware/$(dirname "$link")/$target" ]; then
+      ln -s "$target" "$firmware/$link"
+    else
+      ln -s "$target.zst" "$firmware/$link.zst"
+    fi
+  done < links
+  ''',
+  'broken="$(find "$firmware" -xtype l)"',
+  '[ -z "$broken" ] || { echo "error: broken links: $broken" >&2; exit 1; }',
+  'install -Dm644 -t "$PKGDIR/usr/share/licenses/linux-firmware-graphics" WHENCE',
+  'cp -r LICENSES "$PKGDIR/usr/share/licenses/linux-firmware-graphics/"',
+]

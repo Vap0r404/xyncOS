@@ -33,7 +33,7 @@ pub struct Config {
     pub root_password: String,
     pub user: User,
     /// Queue this computer's key for approval at the next start.
-    #[serde(default = "default_secure_boot")]
+    #[serde(default = "default_true")]
     pub secure_boot: bool,
     /// The code to approve the key with. Random if it is missing.
     pub secure_boot_code: Option<String>,
@@ -49,9 +49,12 @@ pub struct Config {
 pub struct User {
     pub name: String,
     pub password: String,
+    /// Whether the user can run commands as root with doas.
+    #[serde(default = "default_true")]
+    pub superuser: bool,
 }
 
-fn default_secure_boot() -> bool {
+fn default_true() -> bool {
     true
 }
 

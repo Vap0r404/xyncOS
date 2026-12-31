@@ -1,0 +1,47 @@
+[package]
+name = "xdg-desktop-portal"
+version = "1.22.2"
+release = 1
+description = "Lets programs open files and share the screen through the desktop"
+license = "LGPL-2.1-or-later"
+source = "https://github.com/flatpak/xdg-desktop-portal/releases/download/1.22.2/xdg-desktop-portal-1.22.2.tar.xz"
+sha256 = "f2e13b816eccca84d3986fc4cd7fd64234fdd2a2d13b45f76e6ccde30a257473"
+depends = [
+  "bubblewrap", "dbus", "fuse3", "gdk-pixbuf", "glib", "glibc", "json-glib", "pipewire",
+]
+
+[build]
+depends = [
+  "bubblewrap", "dbus", "fuse3", "gcc", "gdk-pixbuf", "glib", "json-glib", "meson", "ninja",
+  "pipewire", "pkgconf",
+]
+cflags = "-O3 -march=x86-64-v3 -flto=auto"
+cxxflags = "-O3 -march=x86-64-v3 -flto=auto"
+steps = [
+  '''
+  # The program that checks sounds of notifications needs GStreamer. Without it, the portal
+  # refuses such sounds.
+  sed -i '/^gst_pbutils_dep = /d' meson.build
+  sed -i '/^validate_sound_c_args = /,/^)/d' src/meson.build
+  ''',
+  '''
+  # Not the path in the build directory.
+  sed -i "s/bwrap.full_path()/'\/usr\/bin\/bwrap'/" src/meson.build
+  ''',
+  '''
+  meson setup build --prefix=/usr --libdir=lib --sbindir=bin --libexecdir=lib \
+    --sysconfdir=/etc --localstatedir=/var --buildtype=plain --wrap-mode=nodownload \
+    -Dsystemd=disabled -Dgeoclue=disabled -Dgudev=disabled -Dflatpak-interfaces=disabled \
+    -Ddocumentation=disabled -Dman-pages=disabled -Dtests=disabled \
+    -Dsandboxed-sound-validation=disabled
+  ''',
+  'ninja -C build',
+  'DESTDIR="$PKGDIR" ninja -C build install',
+  '''
+  # Units, which some build hosts cause. xyncOS has no systemd.
+  rm -rf "$PKGDIR/usr/lib/systemd"
+  ''',
+  'rm -rf "$PKGDIR"/usr/share/{doc,gtk-doc,man,info}',
+  'grep -rlZP "\A\x7fELF" "$PKGDIR/usr" | xargs -0 strip --strip-unneeded',
+  'install -Dm644 COPYING "$PKGDIR/usr/share/licenses/xdg-desktop-portal/COPYING"',
+]

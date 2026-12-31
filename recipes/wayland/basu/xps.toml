@@ -1,0 +1,27 @@
+[package]
+name = "basu"
+version = "0.2.0"
+release = 1
+description = "D-Bus library that was taken out of systemd"
+license = "LGPL-2.1-or-later"
+source = "https://github.com/emersion/basu/releases/download/v0.2.0/basu-0.2.0.tar.gz"
+sha256 = "e2fda9b69fc6c4530173fcf8db94c29aa5f3ed932d948cc6a31892623cde5e4b"
+depends = ["glibc", "libcap"]
+
+[build]
+# No LTO: it breaks the symbol versions.
+depends = ["gcc", "gperf", "libcap", "meson", "ninja", "pkgconf", "python"]
+cflags = "-O3 -march=x86-64-v3"
+cxxflags = "-O3 -march=x86-64-v3"
+steps = [
+  '''
+  meson setup build --prefix=/usr --libdir=lib --sbindir=bin --libexecdir=lib \
+    --sysconfdir=/etc --localstatedir=/var --buildtype=plain --wrap-mode=nodownload \
+    -Daudit=false
+  ''',
+  'ninja -C build',
+  'DESTDIR="$PKGDIR" ninja -C build install',
+  'rm -rf "$PKGDIR"/usr/share/{doc,gtk-doc,man,info}',
+  'grep -rlZP "\A\x7fELF" "$PKGDIR/usr" | xargs -0 strip --strip-unneeded',
+  'install -Dm644 LICENSE.LGPL2.1 "$PKGDIR/usr/share/licenses/basu/LICENSE.LGPL2.1"',
+]

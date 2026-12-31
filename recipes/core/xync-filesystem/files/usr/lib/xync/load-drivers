@@ -1,14 +1,22 @@
 #!/bin/sh
-# Load the drivers of all hardware that is present at boot. mdev only does this for
-# hardware that appears later. Loading a driver can reveal more devices, which mdev
-# then handles.
+# Load the drivers of all hardware that is present at boot. The device manager only does
+# this for hardware that appears later. Loading a driver can reveal more devices, which
+# it then handles.
 set -eu
 
 # There is nothing to load without the modules of the running kernel.
-[ -d "/usr/lib/modules/$(uname -r)" ] || exit 0
+if [ -d "/usr/lib/modules/$(uname -r)" ]; then
+  find /sys/devices -name modalias -exec cat {} + 2> /dev/null | sort -u |
+    while IFS= read -r alias; do
+      # Most devices have no module, because their driver is built in or not needed.
+      modprobe -bq "$alias" 2> /dev/null || true
+    done
+fi
 
-find /sys/devices -name modalias -exec cat {} + 2> /dev/null | sort -u |
-  while IFS= read -r alias; do
-    # Most devices have no module, because their driver is built in or not needed.
-    modprobe -bq "$alias" 2> /dev/null || true
-  done
+# udevd only knows the devices that appeared after it started. Announce all again, and
+# wait until its database has them.
+if [ -x /usr/bin/udevd ]; then
+  udevadm trigger --type=subsystems --action=add
+  udevadm trigger --type=devices --action=add
+  udevadm settle --timeout=30
+fi
