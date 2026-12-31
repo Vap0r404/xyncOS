@@ -141,7 +141,11 @@ class Test:
         output = vm.run(f"xcellent --config /run/packages/{self.name}.toml", 3000)
         check("xyncOS is installed." in output, f"no closing text:\n{output}")
         check(f"type this code:   {CODE}" in output, "the code is not in the closing text")
-        check("grep" not in output and "warning" not in output, f"warnings:\n{output}")
+        # One of the packages is called grep.
+        lines = [line for line in output.splitlines()
+                 if not line.startswith(("Fetching ", "Installing "))]
+        messages = [line for line in lines if "grep" in line or "warning" in line]
+        check(not messages, "warnings:\n" + "\n".join(messages))
         self.passed(f"xcellent installed xyncOS in {time.monotonic() - started:.0f} s")
         check(not vm.run("grep ' /mnt' /proc/mounts || true"), "/mnt is still mounted")
         vm.power_off()
