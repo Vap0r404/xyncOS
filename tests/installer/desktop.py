@@ -38,13 +38,14 @@ def wait(vm, command, message, timeout=120):
         raise Failure(f"{message}\n{failure}") from None
 
 
-def user(command, program=None):
-    """Return a command that runs as the user in the session of `program`."""
+def user(command, bus=False):
+    """Return a command that runs as the user, with the session's bus if `bus` is set."""
     environment = f"HOME=/home/ada XDG_RUNTIME_DIR={RUNTIME} WAYLAND_DISPLAY=wayland-1"
-    if program:
-        # The bus is private to the session, so take its address from there.
+    if bus:
+        # It is private to the session, so take its address from a program there. mako is only
+        # one process, but niri starts others that have its name for a moment.
         environment += (
-            f' $(tr "\\0" "\\n" < /proc/$(pidof {program})/environ'
+            ' $(tr "\\0" "\\n" < /proc/$(pidof mako)/environ'
             " | grep ^DBUS_SESSION_BUS_ADDRESS=)"
         )
     return f"su ada -c 'export {environment}; {command}'"
@@ -137,7 +138,7 @@ def session(test, vm, name, logs):
                 " --object-path /org/freedesktop/Notifications"
                 " --method org.freedesktop.Notifications.Notify"
                 ' test 0 "" "It works" "A notification of mako" [] {} 30000',
-                program,
+                bus=True,
             ),
             120,
         )
@@ -148,7 +149,7 @@ def session(test, vm, name, logs):
         vm.key("esc")
         test.passed(f"{name}: the keys open the terminal and the launcher, and mako takes messages")
 
-        portal(vm, program)
+        portal(vm)
         test.passed(f"{name}: the desktop portal offers to share the screen")
 
         vm.key("meta_l-shift-e")
@@ -162,14 +163,14 @@ def session(test, vm, name, logs):
         raise
 
 
-def portal(vm, program):
+def portal(vm):
     reply = vm.run(
         user(
             "dbus-send --session --print-reply --reply-timeout=90000"
             " --dest=org.freedesktop.portal.Desktop /org/freedesktop/portal/desktop"
             " org.freedesktop.DBus.Properties.Get string:org.freedesktop.portal.ScreenCast"
             " string:AvailableSourceTypes 2>&1",
-            program,
+            bus=True,
         ),
         180,
     )
