@@ -4,7 +4,7 @@ use std::ffi::OsString;
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::thread::sleep;
-use std::time::Duration;
+use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use anyhow::{Context, Result, ensure};
 use sha_crypt::{Sha512Params, sha512_crypt_b64};
@@ -427,6 +427,23 @@ fn accounts(passwd: &str, user: &str) -> Result<String> {
     Ok(format!("{passwd}{user}:x:1000:1000:{user}:/home/{user}:{SHELL}\n"))
 }
 
+/// Set the password of root and add the user. The date of a password must not be 0, which means
+/// that it has to be changed at the next login.
+fn shadow(text: &str, root_hash: &str, user: &str, user_hash: &str, day: u64) -> Result<String> {
+    let mut lines: Vec<_> = text.lines().map(str::to_owned).collect();
+    let root = lines.iter_mut().find(|line| line.starts_with("root:!:"));
+    *root.context("/etc/shadow has no locked root account")? =
+        format!("root:{root_hash}:{day}::::::");
+    lines.push(format!("{user}:{user_hash}:{day}::::::\n"));
+    Ok(lines.join("\n"))
+}
+
+/// Days since 1970, but never 0, even if the clock is wrong.
+fn today() -> u64 {
+    let now = SystemTime::now().duration_since(UNIX_EPOCH).unwrap_or_default();
+    (now.as_secs() / 86400).max(1)
+}
+
 fn configure(
     system: &System,
     config: &Config,
@@ -460,13 +477,11 @@ fn configure(
     let user = &config.user.name;
     let root_hash = hash(&config.root_password)?;
     let user_hash = hash(&config.user.password)?;
+    let today = today();
     system.edit(&target("/etc/passwd"), |text| accounts(text, user))?;
     system.edit(&target("/etc/group"), |text| add_to_groups(text, &config.user))?;
-    system.edit(&target("/etc/shadow"), |text| {
-        ensure!(text.contains("root:!:"), "/etc/shadow has no locked root account");
-        let text = text.replacen("root:!:", &format!("root:{root_hash}:"), 1);
-        Ok(format!("{text}{user}:{user_hash}:::::::\n"))
-    })?;
+    system
+        .edit(&target("/etc/shadow"), |text| shadow(text, &root_hash, user, &user_hash, today))?;
     let home = target(&format!("/home/{user}"));
     system.create_dir(&home, 0o700, 1000)?;
     if let Some(command) = config.desktop.command() {
@@ -637,8 +652,12 @@ mod tests {
         assert!(add_to_groups(&changed, &user).is_err());
         user.superuser = false;
         assert!(add_to_groups(group, &user).unwrap().contains("\nwheel:x:10:\n"));
-        let shadow = include_str!("../../recipes/core/xync-filesystem/files/etc/shadow");
-        assert!(shadow.contains("root:!:"));
+        let text = include_str!("../../recipes/core/xync-filesystem/files/etc/shadow");
+        let changed = shadow(text, "HASH", "ada", "OTHER", 20818).unwrap();
+        assert!(changed.starts_with("root:HASH:20818::::::\nmessagebus:!:"));
+        assert!(changed.ends_with("::::::\nada:OTHER:20818::::::\n"));
+        assert!(changed.lines().all(|line| line.split(':').count() == 9 && !line.contains(":0:")));
+        assert!(shadow(&changed, "HASH", "ada", "OTHER", 1).is_err());
         let hosts = include_str!("../../recipes/core/xync-filesystem/files/etc/hosts");
         assert!(hosts.contains("127.0.1.1\txyncos\n"));
     }
