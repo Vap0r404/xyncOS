@@ -13,7 +13,7 @@ depends = ["xync-filesystem"]
 depends = ["gcc", "make"]
 cflags = "-O2"
 steps = [
-  'make VERSION="$VERSION" DESTDIR="$PKGDIR" TOPDIR=/usr TZDIR=/usr/share/zoneinfo install',
+  'make VERSION="$VERSION" DESTDIR="$PKGDIR" install',
   # The C library has zic, zdump and tzselect. The time zone is a setting of each system.
   'rm -rf "$PKGDIR"/usr/{bin,sbin,lib,etc,share/man}',
   'rm -rf "$PKGDIR"/usr/share/{doc,info}',

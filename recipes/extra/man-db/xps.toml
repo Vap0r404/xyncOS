@@ -6,10 +6,10 @@ description = "Shows the manual pages"
 license = "GPL-2.0-or-later AND LGPL-2.1-or-later"
 source = "https://download.savannah.nongnu.org/releases/man-db/man-db-2.13.3.tar.xz"
 sha256 = "7c10ac705433c740af91264fc29eee471090ead63a408541ab9736284a8c9deb"
-depends = ["gdbm", "glibc", "groff", "gzip", "less", "libpipeline"]
+depends = ["gdbm", "glibc", "groff", "gzip", "less", "libpipeline", "zlib"]
 
 [build]
-depends = ["gcc", "gdbm", "groff", "less", "libpipeline", "make", "pkgconf"]
+depends = ["gcc", "gdbm", "groff", "less", "libpipeline", "make", "pkgconf", "zlib"]
 cflags = "-O3 -march=x86-64-v3 -flto=auto"
 steps = [
   '''

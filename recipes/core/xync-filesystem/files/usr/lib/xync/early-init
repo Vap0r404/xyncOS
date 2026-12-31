@@ -25,7 +25,10 @@ if [ -d /sys/firmware/efi/efivars ]; then
   mount_once efivarfs nosuid,noexec,nodev efivarfs /sys/firmware/efi/efivars
 fi
 
-mount -o remount,rw /
+# With the options from /etc/fstab. The overlay of the live system cannot change them, and is
+# writable from the start.
+type="$(awk '$2 == "/" { type = $3 } END { print type }' /proc/mounts)"
+[ "$type" = overlay ] || mount -o remount,rw /
 # A missing data disk must not keep the system from starting.
 mount -a || echo "early-init: some filesystems in /etc/fstab were not mounted" >&2
 

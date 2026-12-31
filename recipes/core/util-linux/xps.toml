@@ -6,10 +6,10 @@ description = "Basic system tools and their libraries, such as mount, lsblk, fdi
 license = "GPL-2.0-or-later AND LGPL-2.1-or-later AND BSD-3-Clause"
 source = "https://www.kernel.org/pub/linux/utils/util-linux/v2.42/util-linux-2.42.4.tar.xz"
 sha256 = "fbd62a100ab7bb8746ba0661255c3c48185b1e9021507c624da01fbc696330ec"
-depends = ["glibc", "ncurses"]
+depends = ["glibc", "ncurses", "zlib"]
 
 [build]
-depends = ["gcc", "make", "ncurses"]
+depends = ["gcc", "make", "ncurses", "zlib"]
 cflags = "-O3 -march=x86-64-v3 -flto=auto"
 # The package shadow has the programs for accounts, except for nologin, vipw and vigr.
 # mount is not set-user-ID: normal users become root with doas instead.

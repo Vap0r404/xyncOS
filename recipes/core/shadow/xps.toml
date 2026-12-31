@@ -14,7 +14,7 @@ cflags = "-O3 -march=x86-64-v3 -flto=auto"
 steps = [
   '''
   ./configure --prefix=/usr --libdir=/usr/lib --bindir=/usr/bin --sbindir=/usr/bin \
-    --sysconfdir=/etc --disable-static --disable-nls --without-libpam --without-selinux \
+    --sysconfdir=/etc --disable-static --disable-nls --disable-logind --without-libpam --without-selinux \
     --without-audit --without-libbsd --without-acl --without-attr --without-nscd --without-sssd \
     --with-yescrypt --without-group-name-max-length
   ''',
