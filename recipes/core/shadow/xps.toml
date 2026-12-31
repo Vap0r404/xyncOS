@@ -26,8 +26,9 @@ steps = [
   'rm -f "$PKGDIR"/usr/bin/{groups,nologin,vipw,vigr,logoutd,newgrp,sg} "$PKGDIR"/usr/lib/*.{la,so}',
   'rm -rf "$PKGDIR/usr/include" "$PKGDIR/etc"',
   # The manual pages are ready in the source, but only installed if they are made again.
+  '[ -e man/man5/passwd.5 ]',
   '''
-  for page in man/*.[1-8]; do
+  for page in man/man[1-8]/*; do
     name=$(basename "${page%.*}")
     if [ -e "$PKGDIR/usr/bin/$name" ] || [ "${page##*.}" = 5 ]; then
       install -Dm644 "$page" "$PKGDIR/usr/share/man/man${page##*.}/${page##*/}"

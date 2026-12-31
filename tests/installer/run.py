@@ -295,9 +295,9 @@ class Test:
         # In July, so that it does not depend on the day of the test.
         time_ = vm.run("date -d '2026-07-01 12:00 UTC' '+%H:%M %Z %B'")
         check(time_ == ("14:00 CEST lipca" if polish else "12:00 UTC July"), f"wrong: {time_}")
-        # The number that the key next to the left Shift, and AltGr with A, give.
-        letter = vm.run("dumpkeys | grep -E 'altgr +keycode +30 ' | head -n 1")
-        check((re.search("aogonek|105", letter) is not None) == polish, f"wrong keyboard: {letter}")
+        # What the key of A gives, alone, with Shift, with AltGr and so on.
+        key = vm.run("dumpkeys | grep -E '^keycode +30 '")
+        check((re.search(r"aogonek|U\+0105", key) is not None) == polish, f"wrong keyboard: {key}")
         vm.run("dinitctl status console-setup | grep -q 'State: STARTED'")
         self.passed(f"language, time zone and keyboard are {' '.join(expected)}")
 
