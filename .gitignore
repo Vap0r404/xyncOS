@@ -1,4 +1,6 @@
 /dist/
+# Notes that Claude keeps for itself.
+/.claude/notes/
 /xps/target/
 __pycache__/
 /xcellent/target/

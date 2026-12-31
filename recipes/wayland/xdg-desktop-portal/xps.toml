@@ -37,6 +37,10 @@ steps = [
   ''',
   'ninja -C build',
   'DESTDIR="$PKGDIR" ninja -C build install',
+  '''
+  # xyncOS has no systemd.
+  rm -r "$PKGDIR/usr/lib/systemd"
+  ''',
   'rm -rf "$PKGDIR"/usr/share/{doc,gtk-doc,man,info}',
   'grep -rlZP "\A\x7fELF" "$PKGDIR/usr" | xargs -0 strip --strip-unneeded',
   'install -Dm644 COPYING "$PKGDIR/usr/share/licenses/xdg-desktop-portal/COPYING"',

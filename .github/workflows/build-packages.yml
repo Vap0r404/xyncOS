@@ -12,6 +12,7 @@ on:
       - "recipes/**"
       - scripts/build-packages.py
       - scripts/build-recipe.py
+      - scripts/build-requirements.txt
       - scripts/check-packages.py
       - "tests/graphics/**"
       - tests/get-packages.py
@@ -143,6 +144,8 @@ jobs:
           persist-credentials: false
 
       - name: Install build dependencies
+        # The package servers sometimes hang.
+        timeout-minutes: 20
         run: |
           sudo apt-get update
           # shellcheck disable=SC2086 # A list of package names.
@@ -177,13 +180,16 @@ jobs:
           persist-credentials: false
 
       - name: Install build dependencies
+        # The package servers sometimes hang.
+        timeout-minutes: 20
         run: |
           sudo apt-get update
           # shellcheck disable=SC2086 # A list of package names.
           sudo apt-get install -y --no-install-recommends $BUILD_DEPENDENCIES
           # Mesa and others need a newer Meson, with these modules in its Python.
           python3 -m venv "$HOME/meson"
-          "$HOME/meson/bin/pip" install meson==1.13.1 Mako==1.4.3 PyYAML==6.0.5 packaging==26.4
+          "$HOME/meson/bin/pip" install --only-binary :all: --require-hashes \
+            -r scripts/build-requirements.txt
           echo "$HOME/meson/bin" >> "$GITHUB_PATH"
 
       - name: Look for the same build
@@ -217,13 +223,16 @@ jobs:
           persist-credentials: false
 
       - name: Install build dependencies
+        # The package servers sometimes hang.
+        timeout-minutes: 20
         run: |
           sudo apt-get update
           # shellcheck disable=SC2086 # A list of package names.
           sudo apt-get install -y --no-install-recommends $BUILD_DEPENDENCIES
           # Mesa and others need a newer Meson, with these modules in its Python.
           python3 -m venv "$HOME/meson"
-          "$HOME/meson/bin/pip" install meson==1.13.1 Mako==1.4.3 PyYAML==6.0.5 packaging==26.4
+          "$HOME/meson/bin/pip" install --only-binary :all: --require-hashes \
+            -r scripts/build-requirements.txt
           echo "$HOME/meson/bin" >> "$GITHUB_PATH"
 
       - name: Get LLVM
@@ -280,6 +289,7 @@ jobs:
           persist-credentials: false
 
       - name: Install tools
+        timeout-minutes: 20
         run: |
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends \
@@ -322,9 +332,10 @@ jobs:
   publish:
     name: Publish to rolling release
     needs: [select, build, desktop, test-graphics]
-    # Publish nothing if a job failed. Jobs without work are skipped.
+    # Publish nothing if a job failed. Jobs without work are skipped. A job that runs out of
+    # time counts as cancelled, not as failed.
     if: >-
-      !cancelled() && !failure() && github.event_name != 'pull_request' &&
+      !cancelled() && !failure() && !contains(needs.*.result, 'cancelled') && github.event_name != 'pull_request' &&
       github.ref == 'refs/heads/main' &&
       (needs.build.result == 'success' || needs.select.outputs.desktop != '')
     runs-on: ubuntu-latest

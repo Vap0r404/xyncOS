@@ -66,6 +66,11 @@ A task is not done until, for everything you changed:
    run (missing tool, blocked host, no dry-run mode yet), say which and why.
    Never describe a skipped check as passed.
 
+Before you call a pull request or a batch of changes ready, audit all of it for security
+problems and bugs, including the parts that tests do not reach: permissions, set-user-ID
+files, services, what runs as root, untrusted input, downloads, workflow permissions, and
+what happens if a step fails halfway. Fix what you find, or name it in the pull request.
+
 When a numbered step of the project is merged, published and checked, give the user a
 report of it in the chat, as plain text in one code block. Cover what was asked for and
 its result, extras, what went wrong, changes from the request, known limits, published

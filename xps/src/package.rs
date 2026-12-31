@@ -218,8 +218,9 @@ fn add_accounts(host: &Path, new: &str) -> Result<()> {
 pub fn add_saved_accounts(root: &Root) -> Result<()> {
     for path in ACCOUNT_FILES {
         let (host, saved) = (root.resolve(path)?, root.resolve(format!("{path}.xpsnew"))?);
-        if host.is_file() && saved.is_file() {
-            add_accounts(&host, &fs::read_to_string(&saved)?)?;
+        // Files in another encoding are left for the user.
+        if let (Ok(_), Ok(new)) = (fs::read_to_string(&host), fs::read_to_string(&saved)) {
+            add_accounts(&host, &new)?;
             fs::remove_file(&saved)?;
         }
     }
@@ -277,7 +278,9 @@ fn extract_entry(
 
     let mut host = root.resolve(path)?;
     let keep = kind != EntryType::Symlink && keep(path)?;
-    if keep && kind == EntryType::Regular && ACCOUNT_FILES.contains(&path) {
+    // Other encodings are saved like any other file: it is too late to stop here.
+    let can_merge = || fs::read_to_string(&host).is_ok();
+    if keep && kind == EntryType::Regular && ACCOUNT_FILES.contains(&path) && can_merge() {
         let mut new = String::new();
         entry.read_to_string(&mut new)?;
         return add_accounts(&host, &new);

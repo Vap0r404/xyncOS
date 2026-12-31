@@ -231,6 +231,25 @@ fn upgrade_replaces_files_and_keeps_changed_configuration() {
 }
 
 #[test]
+fn keeps_account_files_in_other_encodings() {
+    let mut fixture = Fixture::new();
+    let spec = |version, text| Spec { version, files: text, ..Default::default() };
+    fixture.publish("app", &spec("1", &[("etc/passwd", "a:x:1:\n"), ("usr/x", "1")]));
+    fixture.xps(&["install", "app"]);
+    let old = b"a:x:1:\nb:x:2:2:Ren\xe9:\n";
+    fs::write(fixture.root("etc/passwd"), old).unwrap();
+    fixture.publish("app", &spec("2", &[("etc/passwd", "a:x:1:\nc:x:3:\n"), ("usr/x", "2")]));
+    // The second time, there is a saved file as well.
+    for _ in 0..2 {
+        fixture.xps(&["install", "app"]);
+        assert_eq!(fs::read(fixture.root("etc/passwd")).unwrap(), old);
+        assert_eq!(fixture.read("etc/passwd.xpsnew"), "a:x:1:\nc:x:3:\n");
+        assert_eq!(fixture.read("usr/x"), "2");
+        fixture.publish("app", &spec("3", &[("etc/passwd", "a:x:1:\nc:x:3:\n"), ("usr/x", "2")]));
+    }
+}
+
+#[test]
 fn upgrade_keeps_one_previous_kernel() {
     let mut fixture = Fixture::new();
     for version in ["1", "2", "3"] {
