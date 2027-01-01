@@ -17,5 +17,5 @@ steps = [
   'make -C src LIBSUBDIR=lib PREFIX=/usr LIBDIR=/usr/lib DESTDIR="$PKGDIR" install',
   'rm "$PKGDIR/usr/lib/libbpf.a"',
   'strip --strip-unneeded "$PKGDIR"/usr/lib/libbpf.so.*.*.*',
-  'install -Dm644 -t "$PKGDIR/usr/share/licenses/libbpf" LICENSE LICENSE.BSD-2-Clause LICENSE.LGPL-2.1',
+  'install -Dm644 -t "$PKGDIR/usr/share/licenses/libbpf" LICENSE LICENSE.BSD-2-Clause LICENSE.LGPL-2.1-only',
 ]

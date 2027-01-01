@@ -15,7 +15,7 @@ cflags = "-O3 -march=x86-64-v3 -flto=auto"
 steps = [
   '''
   meson setup build --prefix=/usr --libdir=lib --sysconfdir=/etc --localstatedir=/var \
-    --buildtype=plain --wrap-mode=nodownload -Dtests=disabled \
+    --buildtype=plain --wrap-mode=nodownload \
     -Dwith-pkg-config-dir=/usr/lib/pkgconfig:/usr/share/pkgconfig \
     -Dwith-system-libdir=/usr/lib -Dwith-system-includedir=/usr/include
   ''',
