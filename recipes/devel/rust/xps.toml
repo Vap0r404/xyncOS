@@ -1,0 +1,24 @@
+[package]
+name = "rust"
+version = "1.101.0"
+release = 1
+description = "Rust compiler, its standard library and Cargo"
+license = "Apache-2.0 OR MIT"
+# The official build of the Rust project, which is signed with its key. Compiling it takes
+# hours, because it needs its own LLVM.
+source = "https://static.rust-lang.org/dist/rust-1.101.0-x86_64-unknown-linux-gnu.tar.xz"
+sha256 = "1ca5a637c974ee38f38baf6d2bc697d87dc9c221579982d00b44a179f67a8858"
+depends = ["gcc", "gcc-libs", "glibc", "zlib"]
+
+[build]
+steps = [
+  '''
+  ./install.sh --prefix=/usr --destdir="$PKGDIR" --disable-ldconfig \
+    --components=rustc,cargo,rust-std-x86_64-unknown-linux-gnu,clippy-preview,rustfmt-preview
+  ''',
+  # These are for its uninstaller, and have the path of the build.
+  'rm "$PKGDIR"/usr/lib/rustlib/{components,install.log,manifest-*,rust-installer-version,uninstall.sh}',
+  'install -Dm644 -t "$PKGDIR/usr/share/bash-completion/completions" "$PKGDIR/usr/etc/bash_completion.d/cargo"',
+  'rm -rf "$PKGDIR/usr/share/doc" "$PKGDIR/usr/etc"',
+  'install -Dm644 -t "$PKGDIR/usr/share/licenses/rust" COPYRIGHT LICENSE-APACHE LICENSE-MIT',
+]

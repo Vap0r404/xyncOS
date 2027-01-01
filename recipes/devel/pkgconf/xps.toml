@@ -1,0 +1,28 @@
+[package]
+name = "pkgconf"
+version = "3.0.12"
+release = 1
+description = "Finds libraries for compilers, as pkg-config does"
+license = "ISC"
+source = "https://github.com/pkgconf/pkgconf.git"
+commit = "7790706a2a0125f8e56758562ca7823b3b3dafcb"
+sha256 = "c15b58850685f411cd0fb7c13cadd3a35e678082c6bfd9f9dce90d9fc66f881f"
+depends = ["glibc"]
+
+[build]
+depends = ["gcc", "meson", "ninja"]
+cflags = "-O3 -march=x86-64-v3 -flto=auto"
+steps = [
+  '''
+  meson setup build --prefix=/usr --libdir=lib --sysconfdir=/etc --localstatedir=/var \
+    --buildtype=plain --wrap-mode=nodownload \
+    -Dwith-pkg-config-dir=/usr/lib/pkgconfig:/usr/share/pkgconfig \
+    -Dwith-system-libdir=/usr/lib -Dwith-system-includedir=/usr/include
+  ''',
+  'ninja -C build',
+  'DESTDIR="$PKGDIR" ninja -C build install',
+  'ln -sf pkgconf "$PKGDIR/usr/bin/pkg-config"',
+  'rm -rf "$PKGDIR/usr/share/doc"',
+  'grep -rlZP "\A\x7fELF" "$PKGDIR/usr" | xargs -0 strip --strip-unneeded',
+  'install -Dm644 COPYING "$PKGDIR/usr/share/licenses/pkgconf/COPYING"',
+]

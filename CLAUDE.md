@@ -10,7 +10,7 @@ Look at the tree before relying on a tool.
 | --- | --- | --- |
 | `xps/` | the `xps` package manager, in Rust | working |
 | `xcellent/` | `xcellent`, the installer, in Rust | working |
-| `recipes/<category>/<name>/xps.toml` | package recipes (`core`, `desktop`, `extra`, `wayland`) | `core` has the base system, `extra` the everyday tools, the firewall and encryption, `wayland` the graphics, sound and desktops, `desktop` is empty |
+| `recipes/<category>/<name>/xps.toml` | package recipes (`core`, `desktop`, `devel`, `extra`, `wayland`) | `core` has the base system, `devel` the compilers and build tools, `extra` the everyday tools, the firewall and encryption, `wayland` the graphics, sound and desktops, `desktop` is empty |
 | `scripts/build-dependencies.txt` | the Ubuntu packages that building all recipes needs | working |
 | `scripts/install-tools.sh` | installs Ubuntu packages in the workflows, and avoids slow servers | working |
 | `scripts/build-recipe.py` | builds an `.xps` package from a recipe | working |
@@ -23,6 +23,7 @@ Look at the tree before relying on a tool.
 | `tests/btrfs-network/` | tests the network, snapshots and rollback on Btrfs | working |
 | `tests/graphics/` | starts a Wayland desktop from the packages in QEMU | working |
 | `tests/installer/` | installs from the live ISO: alone, next to Windows, and with each desktop | working |
+| `tests/self-hosting/` | builds and installs packages with `xps build` on an installed system | working |
 | `tests/xync-stub/` | runs the EFI stub on the build host with broken images | working |
 | `iso-builder/` | builds the signed live ISO and boots it in QEMU | working |
 
@@ -49,7 +50,7 @@ for it. The order of the steps:
 | Step | What |
 | --- | --- |
 | 10 | done: signed package index, and automatic deletion of old snapshots |
-| 11 | terminal system. Part A, done: the full GNU tools, manual pages, everyday tools, time zones, languages, keyboard layouts, firewall and encryption. Part B: the tools to build software, like `base-devel` of Arch |
+| 11 | terminal system. Part A, done: the full GNU tools, manual pages, everyday tools, time zones, languages, keyboard layouts, firewall and encryption. Part B, done: the tools to build software, and `xps build` |
 | 12 | one `xps` for every source of software |
 | 13 and later | our own graphical environment, everywhere |
 
@@ -61,6 +62,16 @@ source, and `xps upgrade --all` updates all of them.
 - These tools run as the user, not as root. For the AUR, it first shows a warning and the recipe.
 - Snapshots do not cover what these tools keep in home directories.
 - Flatpak and Distrobox need user namespaces, which the kernel has turned off for security.
+- `xps list [PACKAGE]` shows every source that has a program, `[xyncOS]`, `[Arch]`, `[Nix]`,
+  `[Debian]` and `[Flathub]`: whether it is installed, its version, and which one starts by
+  default. Without a name, it lists what is installed. Names differ between sources, so xps
+  needs a list of what belongs together.
+- The same program can be installed from several sources. Ours starts by default, and the user
+  can choose another one for each program. Scripts of the system always use ours.
+- `xps run SOURCE:PACKAGE` starts the one of a source directly, for example `xps run arch:git`.
+- xps says so and asks before it installs a second one. To remove one, its prefix is needed.
+- Programs that are in the launcher twice get a label in their `.desktop` file, for example
+  "Firefox (Arch)".
 
 **Step 13 and later**, in this order:
 
@@ -139,6 +150,7 @@ shellcheck -x path/to/script.sh  # add -s bash if the file has no shebang
   SHA-256 is then the one of the `git archive` tar, as described in `build-recipe.py`.
 - Steps run in order in one `bash` shell, from the unpacked source tree, with
   `CFLAGS`, `CXXFLAGS`, `LDFLAGS`, `PKGDIR`, `RECIPE_DIR` and `VERSION` set.
+  Of the environment, they only see where the tools are and how to reach the network.
 - Install into `$PKGDIR` only, never the build host's `/`.
 - Declare runtime dependencies in `package.depends` and build dependencies in
   `build.depends`. Target glibc and dinit: do
@@ -149,7 +161,14 @@ shellcheck -x path/to/script.sh  # add -s bash if the file has no shebang
   one in `recipes/core/glibc`, and each library must have the same soname in both.
 - Recipes outside of `recipes/core/` build against our own packages, not the build host's:
   `--packages DIR` unpacks what `build.depends` names into a temporary directory. List all
-  needed recipes there. glibc and everything else in `recipes/core/` is the build host's.
+  needed recipes there. glibc and everything else in `recipes/core/` is the build host's, and so
+  are the compilers and tools in `recipes/devel/`.
+- `recipes/devel/` has the tools to build with, and `base-devel` pulls in most of them. Put
+  libraries into `recipes/extra/`, so that packages use ours.
+- A package of a library has its headers, its `.so` link and its `pkg-config` file. There are no
+  `-devel` packages: in `build.depends`, `NAME-devel` means the library of the build host.
+- `gcc` and `gcc-libs` are built from the same source, so update them together. The same goes for
+  `elfutils` and `libelf`. Increase the `release` of `meson` if `python` gets a new minor version.
 - A package must not contain the path of that directory. The build fails if one does: set
   the path with an option of the package, as `libxkbcommon` does.
 - glibc does not support `-O3` or LTO. Do not use them for it or for `gcc-libs`.
@@ -207,6 +226,13 @@ RUSTFLAGS="-C target-cpu=x86-64-v3" cargo build --release --target x86_64-unknow
 - The release build must be static. It needs `musl-tools` and the musl target
   (`rustup target add x86_64-unknown-linux-musl`). LTO is set in `Cargo.toml`.
 - **Never run `xps` without `--root` on the build host.** The default root is `/`.
+- `xps build` accepts the same recipes as `scripts/build-recipe.py`, and has to make the same
+  packages: change both together. A test in `tests/cli.rs` compares them.
+- The steps of a recipe never run as root. If root starts `xps build`, everything up to the
+  finished package runs as the user `xps-build`. Never give that user, or the environment of a
+  build, anything secret.
+- `xps install ./FILE.xps` needs no repository. If there is a `FILE.xps.sig`, it has to be valid.
+- Run `cargo test` as a normal user: as root, it cannot test builds.
 - Map every path in the target root with `Root::resolve`. Joining paths by hand
   follows symlinks out of the root.
 - Check everything that can fail before the snapshot and the first file change.
@@ -229,6 +255,17 @@ RUSTFLAGS="-C target-cpu=x86-64-v3" cargo build --release --target x86_64-unknow
   to act on in `XPS_ROOT`. Hooks run on the live root only.
 - `.github/workflows/build-xps.yml` checks PRs, and on `main` publishes `xps` and
   `xps.xps` to the rolling release.
+
+- After a change to `xps build`, `recipes/devel/` or a package it builds with, run this as a
+  normal user. It needs internet access. It is a part of `.github/workflows/build-packages.yml`:
+
+```bash
+shellcheck -x tests/secure-boot/build-disk.sh
+python3 -m py_compile tests/vm.py tests/get-packages.py tests/self-hosting/run.py
+tests/get-packages.py --with-depends --release URL --output DIR NAME...
+tests/secure-boot/build-disk.sh --devel --repository DIR --output DISK
+tests/self-hosting/run.py DISK
+```
 
 ## xcellent installer
 

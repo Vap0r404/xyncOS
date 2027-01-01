@@ -4,7 +4,7 @@
 Usage: build-packages.py [--dry-run] [--release URL] [--sources DIR] --output DIR NAME...
 
 Each NAME is a recipe in recipes/. What a build needs from recipes outside of
-recipes/core/ is built first. A package with the version and release of its recipe that is
+recipes/core/ and recipes/devel/ is built first. A package with the version and release of its recipe that is
 already in DIR is kept, and one that is in the release at URL is downloaded. So increase
 `release` in a recipe with every change. --sources is passed on to build-recipe.py. Everything ends up in DIR.
 """

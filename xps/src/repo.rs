@@ -10,15 +10,17 @@ use std::time::Duration;
 use anyhow::{Context, Result, bail, ensure};
 use reqwest::blocking::Client;
 use serde::Deserialize;
+use tempfile::NamedTempFile;
 
 use crate::db;
-use crate::package::{self, PackageInfo};
+use crate::package::{self, Package, PackageInfo};
 use crate::root::{self, Root};
 use crate::sign;
 
 const DEFAULT_REPOSITORY: &str =
     "https://github.com/Vap0r404/xyncOS/releases/download/x86_64_v3-rolling";
 const INDEX: &str = "var/lib/xps/sync/repo.toml";
+const CACHE: &str = "var/cache/xps";
 const MAX_INDEX_SIZE: u64 = 64 << 20;
 const MAX_SIGNATURE_SIZE: u64 = 1024;
 
@@ -53,7 +55,7 @@ impl Config {
 }
 
 /// The parsed repo.toml.
-#[derive(Deserialize)]
+#[derive(Default, Deserialize)]
 pub struct Repo {
     pub packages: BTreeMap<String, Entry>,
 }
@@ -85,6 +87,59 @@ impl Repo {
         Self::parse(&text)
     }
 
+    /// Like `load`, but without an index there are just no packages.
+    pub fn load_optional(root: &Root) -> Result<Self> {
+        match root::read_optional(&root.resolve(INDEX)?)? {
+            Some(text) => Self::parse(&text),
+            None => Ok(Self::default()),
+        }
+    }
+
+    /// Add a package from a file, or replace the one of the repository. The cache gets a copy,
+    /// which nobody can change between the check and the installation.
+    pub fn add_file(&mut self, root: &Root, file: &Path) -> Result<String> {
+        let show = file.display();
+        ensure!(
+            file.metadata().with_context(|| format!("cannot open {show}"))?.is_file(),
+            "{show} is not a file"
+        );
+        let cache = root.create_dir(CACHE, 0o755)?;
+        let mut copy = NamedTempFile::new_in(&cache)?;
+        io::copy(&mut File::open(file)?, &mut copy)
+            .with_context(|| format!("cannot copy {show}"))?;
+
+        let signature = file.with_added_extension("sig");
+        match root::read_optional(&signature)? {
+            Some(signature) => {
+                sign::verify(&fs::read(copy.path())?, &signature, &sign::trusted_keys(root)?)
+                    .with_context(|| {
+                        format!("SECURITY: {show} has a signature that is not valid")
+                    })?;
+                println!("{show} has a valid signature");
+            }
+            None => eprintln!("warning: {show} is not signed, so only its contents were checked"),
+        }
+
+        let info = Package::open(copy.path())
+            .with_context(|| format!("cannot use {show}"))?
+            .metadata
+            .package;
+        ensure!(package::is_valid_name(&info.version), "{show} has an invalid version");
+        let entry = Entry {
+            filename: info.filename(),
+            size: copy.as_file().metadata()?.len(),
+            sha256: package::file_sha256(copy.path())?,
+            version: info.version,
+            release: info.release,
+            description: info.description,
+            license: info.license,
+            depends: info.depends,
+        };
+        copy.persist(cache.join(&entry.filename))?;
+        self.packages.insert(info.name.clone(), entry);
+        Ok(info.name)
+    }
+
     fn parse(text: &str) -> Result<Self> {
         let repo: Self = toml::from_str(text).context("invalid repository index")?;
         for (name, entry) in &repo.packages {
@@ -104,6 +159,29 @@ impl Repo {
     }
 }
 
+fn client() -> Result<Client> {
+    Ok(Client::builder()
+        .https_only(true)
+        .user_agent(concat!("xps/", env!("CARGO_PKG_VERSION")))
+        .connect_timeout(Duration::from_secs(30))
+        .timeout(Duration::from_secs(3600))
+        .build()?)
+}
+
+/// Download any file. The caller has to check it.
+pub fn download(url: &str, output: &Path) -> Result<()> {
+    let mut response = client()?.get(url).send()?.error_for_status()?;
+    io::copy(&mut response, &mut File::create(output)?)
+        .with_context(|| format!("cannot download {url}"))?;
+    Ok(())
+}
+
+/// Whether the server said that there is no such file, so that trying again is useless.
+pub fn is_missing(error: &anyhow::Error) -> bool {
+    let status = error.downcast_ref::<reqwest::Error>().and_then(reqwest::Error::status);
+    status.is_some_and(|status| matches!(status.as_u16(), 403 | 404 | 410))
+}
+
 /// Fetches files from the configured repository.
 pub struct Fetcher {
     base: String,
@@ -117,13 +195,7 @@ impl Fetcher {
             base.starts_with("https://") || base.starts_with("file:///"),
             "the repository must be an https:// or file:/// URL, not {base}"
         );
-        let client = Client::builder()
-            .https_only(true)
-            .user_agent(concat!("xps/", env!("CARGO_PKG_VERSION")))
-            .connect_timeout(Duration::from_secs(30))
-            .timeout(Duration::from_secs(3600))
-            .build()?;
-        Ok(Self { base, client })
+        Ok(Self { base, client: client()? })
     }
 
     fn open(&self, name: &str) -> Result<Box<dyn Read>> {
@@ -159,7 +231,7 @@ impl Fetcher {
     /// Download a package into the cache and verify it, unless a verified copy is
     /// there already.
     pub fn package(&self, root: &Root, entry: &Entry) -> Result<PathBuf> {
-        let path = root.create_dir("var/cache/xps", 0o755)?.join(&entry.filename);
+        let path = root.create_dir(CACHE, 0o755)?.join(&entry.filename);
         if path.is_file() && package::file_sha256(&path)? == entry.sha256 {
             return Ok(path);
         }

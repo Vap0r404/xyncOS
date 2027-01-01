@@ -1,0 +1,30 @@
+[package]
+name = "elfutils"
+version = "0.197"
+release = 1
+description = "Tools and libraries for ELF files and their debugging information"
+license = "GPL-3.0-or-later AND (GPL-2.0-or-later OR LGPL-3.0-or-later)"
+source = "https://sourceware.org/elfutils/ftp/0.197/elfutils-0.197.tar.bz2"
+sha256 = "1fdf525f22dcf796d99a99ba3ea00a1f7b1ae5421bc62e8443a708920b99b904"
+# libelf is built from the same source, so keep the version the same.
+depends = ["bzip2", "gcc-libs", "glibc", "libelf", "xz", "zlib", "zstd"]
+
+[build]
+# No LTO: it breaks the symbol versions.
+depends = ["bzip2", "gcc", "m4", "make", "pkgconf", "xz", "zlib", "zstd"]
+cflags = "-O3 -march=x86-64-v3"
+cxxflags = "-O3 -march=x86-64-v3"
+steps = [
+  '''
+  ./configure --prefix=/usr --libdir=/usr/lib --sysconfdir=/etc --program-prefix=eu- \
+    --disable-debuginfod --disable-libdebuginfod --disable-nls --enable-deterministic-archives \
+    --with-bzlib --with-lzma --with-zstd
+  ''',
+  'make -j"$(nproc)"',
+  'make DESTDIR="$PKGDIR" install',
+  # These are in libelf.
+  'rm "$PKGDIR"/usr/lib/libelf* "$PKGDIR"/usr/lib/pkgconfig/libelf.pc "$PKGDIR"/usr/include/{gelf,libelf,nlist,elfutils/elf-knowledge}.h',
+  'rm -rf "$PKGDIR"/usr/lib/*.a "$PKGDIR"/usr/share/{doc,info,man/man3}',
+  'grep -rlZP "\A\x7fELF" "$PKGDIR/usr" | xargs -0 strip --strip-unneeded',
+  'install -Dm644 -t "$PKGDIR/usr/share/licenses/elfutils" COPYING COPYING-GPLV2 COPYING-LGPLV3',
+]

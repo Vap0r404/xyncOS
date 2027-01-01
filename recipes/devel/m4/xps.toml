@@ -1,0 +1,21 @@
+[package]
+name = "m4"
+version = "1.4.21"
+release = 1
+description = "Macro processor, for Autoconf and Bison"
+license = "GPL-3.0-or-later"
+source = "https://ftp.gnu.org/gnu/m4/m4-1.4.21.tar.xz"
+sha256 = "f25c6ab51548a73a75558742fb031e0625d6485fe5f9155949d6486a2408ab66"
+depends = ["glibc"]
+
+[build]
+depends = ["gcc", "make"]
+cflags = "-O3 -march=x86-64-v3 -flto=auto"
+steps = [
+  './configure --prefix=/usr --libdir=/usr/lib --libexecdir=/usr/lib --disable-nls',
+  'make -j"$(nproc)"',
+  'make DESTDIR="$PKGDIR" install',
+  'rm -rf "$PKGDIR"/usr/share/{doc,info}',
+  'grep -rlZP "\A\x7fELF" "$PKGDIR/usr" | xargs -0 strip --strip-unneeded',
+  'install -Dm644 -t "$PKGDIR/usr/share/licenses/m4" COPYING',
+]

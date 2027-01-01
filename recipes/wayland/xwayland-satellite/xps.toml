@@ -10,7 +10,7 @@ depends = ["gcc-libs", "glibc", "libxcb", "xcb-util-cursor", "xwayland"]
 
 [build]
 depends = [
-  "cargo", "clang", "gcc", "libxcb", "pkgconf", "xcb-proto", "xcb-util-cursor", "xorgproto",
+  "rust", "clang", "gcc", "libxcb", "pkgconf", "xcb-proto", "xcb-util-cursor", "xorgproto",
   "xwayland",
 ]
 cflags = "-O3 -march=x86-64-v3 -flto=auto"

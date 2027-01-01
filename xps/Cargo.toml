@@ -1,6 +1,6 @@
 [package]
 name = "xps"
-version = "0.4.0"
+version = "0.5.0"
 edition = "2024"
 rust-version = "1.91"
 description = "The xync packaging system"
@@ -12,6 +12,8 @@ publish = false
 anyhow = "1"
 clap = { version = "4", features = ["derive"] }
 ed25519-dalek = { version = "3.0.0", default-features = false, features = ["zeroize"] }
+# Compresses manual pages, without a C library.
+flate2 = "1"
 getrandom = "0.4.4"
 # Trust the bundled roots as well as the system store, so that xps works on a
 # root without CA certificates and behind a proxy with its own CA.
@@ -20,14 +22,13 @@ reqwest = { version = "0.12", default-features = false, features = [
     "rustls-tls",
     "rustls-tls-native-roots",
 ] }
+rustix = { version = "1", features = ["fs", "process", "thread"] }
 serde = { version = "1", features = ["derive"] }
 sha2 = "0.11"
 tar = "0.4"
+tempfile = "3"
 toml = "1"
 zstd = "0.14"
-
-[dev-dependencies]
-tempfile = "3"
 
 # LTO is set here because cargo rejects `-C lto` in RUSTFLAGS.
 [profile.release]

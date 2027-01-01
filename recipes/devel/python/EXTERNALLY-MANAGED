@@ -1,0 +1,6 @@
+[externally-managed]
+Error=xps manages the Python of this system, so pip cannot install packages into it.
+ Make a virtual environment for them instead:
+ .
+     python -m venv ~/my-environment
+     ~/my-environment/bin/pip install PACKAGE

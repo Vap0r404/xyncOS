@@ -8,9 +8,9 @@ An .xps file is a zstd-compressed tar holding METADATA.toml and FILES/, the tree
 to install at /. Needs only the Python standard library, bash, GNU tar and zstd, and
 bsdtar if the source is an RPM package or a zip file.
 
-Libraries come from the build host. With --packages, those in `build.depends` that are
-recipes outside of recipes/core/ come from the .xps files in DIR instead, together with
-what they depend on. They are unpacked into a temporary directory, not installed.
+Compilers and libraries come from the build host. With --packages, those in `build.depends`
+that are recipes outside of recipes/core/ and recipes/devel/ come from the .xps files in DIR
+instead, together with what they depend on. They are unpacked into a temporary directory, not installed.
 scripts/build-packages.py builds everything in the right order.
 
 A source can be an archive, a single .txt or .ttf file, or a Git repository
@@ -42,6 +42,8 @@ from pathlib import Path
 
 ARCHITECTURE = "x86_64_v3"
 RECIPES = Path(__file__).resolve().parent.parent / "recipes"
+# What is in these comes from the build host: the base system, and the tools to build with.
+HOST_CATEGORIES = ("core", "devel")
 
 # Allowed keys and their types. Anything else is an error, so that a misspelled
 # or unsupported field cannot be ignored silently.
@@ -239,12 +241,12 @@ def find_recipe(name):
 
 
 def needed_packages(recipe):
-    """Return the recipes that a build needs from --packages: those outside of core."""
+    """Return the recipes that a build needs from --packages, not from the build host."""
     needed, queue = {}, list(recipe["build"].get("depends", []))
     while queue:
         name = queue.pop()
         path = find_recipe(name)
-        if name in needed or path is None or path.parent.parent.name == "core":
+        if name in needed or path is None or path.parent.parent.name in HOST_CATEGORIES:
             continue
         needed[name] = load_recipe(path)
         queue += needed[name]["package"].get("depends", [])
@@ -291,6 +293,22 @@ def sysroot_variables(sysroot):
         name: os.pathsep.join([*map(str, value), *filter(None, [os.environ.get(name)])])
         for name, value in paths.items()
     }
+
+
+# What a build sees of the environment: where the tools are, and how to reach the network.
+# Makefiles use variables such as RELEASE or CC, so others could change the package. xps build
+# does the same.
+KEPT_VARIABLES = {
+    *("PATH", "HOME", "TMPDIR", "TERM", "CARGO_HOME", "RUSTUP_HOME", "RUSTUP_TOOLCHAIN"),
+    *("ALL_PROXY", "HTTPS_PROXY", "HTTP_PROXY", "NO_PROXY"),
+    *("all_proxy", "https_proxy", "http_proxy", "no_proxy"),
+    *("SSL_CERT_FILE", "GIT_SSL_CAINFO", "CARGO_HTTP_CAINFO"),
+}
+
+
+def clean_environment():
+    kept = {name: value for name, value in os.environ.items() if name in KEPT_VARIABLES}
+    return kept | {"LC_ALL": "C.UTF-8", "TZ": "UTC"}
 
 
 def check_paths(files_dir, directory):
@@ -428,7 +446,7 @@ def build(recipe, recipe_dir, output, packages, sources):
         subprocess.run(
             ["bash", "-x", "-c", build_script(recipe)],
             cwd=source,
-            env=os.environ | {"SOURCE_DATE_EPOCH": str(mtime)} | variables,
+            env=clean_environment() | {"SOURCE_DATE_EPOCH": str(mtime)} | variables,
             stdin=subprocess.DEVNULL,
             check=True,
         )

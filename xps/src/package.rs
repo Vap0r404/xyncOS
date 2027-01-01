@@ -14,7 +14,7 @@ use tar::{Archive, Entry, EntryType};
 
 use crate::root::{Root, is_superuser};
 
-const ARCHITECTURE: &str = "x86_64_v3";
+pub const ARCHITECTURE: &str = "x86_64_v3";
 /// Files with one account in each line.
 const ACCOUNT_FILES: [&str; 3] = ["etc/group", "etc/passwd", "etc/shadow"];
 const MAX_METADATA_SIZE: u64 = 64 << 20;
@@ -44,6 +44,10 @@ pub struct PackageInfo {
 impl PackageInfo {
     pub fn full_version(&self) -> String {
         format!("{}-{}", self.version, self.release)
+    }
+
+    pub fn filename(&self) -> String {
+        format!("{}-{}-{ARCHITECTURE}.xps", self.name, self.full_version())
     }
 }
 

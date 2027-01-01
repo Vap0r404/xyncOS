@@ -1,0 +1,21 @@
+[package]
+name = "libbpf"
+version = "1.8.0"
+release = 1
+description = "Library to load BPF programs into the kernel"
+license = "LGPL-2.1-only OR BSD-2-Clause"
+source = "https://github.com/libbpf/libbpf.git"
+commit = "85c0d575a447651bbeb8e2376eacd64c30dce9a6"
+sha256 = "2c84f8dd0f208518d1958f3750089c56b61e94b0f217d916e665f5d66e594290"
+depends = ["glibc", "libelf", "zlib"]
+
+[build]
+depends = ["gcc", "libelf", "make", "pkgconf", "zlib"]
+cflags = "-O3 -march=x86-64-v3"
+steps = [
+  'make -C src -j"$(nproc)" LIBSUBDIR=lib PREFIX=/usr LIBDIR=/usr/lib',
+  'make -C src LIBSUBDIR=lib PREFIX=/usr LIBDIR=/usr/lib DESTDIR="$PKGDIR" install',
+  'rm "$PKGDIR/usr/lib/libbpf.a"',
+  'strip --strip-unneeded "$PKGDIR"/usr/lib/libbpf.so.*.*.*',
+  'install -Dm644 -t "$PKGDIR/usr/share/licenses/libbpf" LICENSE LICENSE.BSD-2-Clause LICENSE.LGPL-2.1-only',
+]

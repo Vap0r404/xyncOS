@@ -1,0 +1,57 @@
+[package]
+name = "gcc"
+version = "16.2.0"
+release = 1
+description = "GNU compilers for C and C++"
+license = "GPL-3.0-or-later WITH GCC-exception-3.1"
+source = "https://ftp.gnu.org/gnu/gcc/gcc-16.2.0/gcc-16.2.0.tar.xz"
+# Keep version, source and checksum the same as in gcc-libs, which has the libraries that
+# compiled programs need to run.
+sha256 = "e6738e29597f733270731aa90600f37ffdc045079dfc27ec7e8192cc81085c3e"
+depends = [
+  "binutils", "gcc-libs", "glibc", "gmp", "linux-headers", "mpc", "mpfr", "zlib", "zstd",
+]
+
+[build]
+depends = ["binutils", "gcc", "gmp", "make", "mpc", "mpfr", "zlib", "zstd"]
+# Like gcc-libs. LTO needs a build in several stages, which takes too long in the workflow.
+cflags = "-O2 -march=x86-64-v3"
+cxxflags = "-O2 -march=x86-64-v3"
+steps = [
+  # Libraries are in /usr/lib, not in lib64.
+  '''sed -i '/m64=/s,lib64,lib,' gcc/config/i386/t-linux64''',
+  'grep -qx "MULTILIB_OSDIRNAMES = m64=../lib.*" gcc/config/i386/t-linux64',
+  'mkdir build',
+  'cd build',
+  # No fixed copies of the headers, because they would be those of the build host.
+  '''
+  ../configure --prefix=/usr --libdir=/usr/lib --libexecdir=/usr/lib \
+    --build=x86_64-pc-linux-gnu --enable-languages=c,c++,lto --disable-bootstrap \
+    --disable-multilib --disable-nls --disable-werror --disable-fixincludes \
+    --disable-libquadmath --disable-libssp --disable-libitm --disable-libstdcxx-pch \
+    --enable-cet --enable-checking=release --enable-default-pie --enable-default-ssp \
+    --enable-linker-build-id --enable-lto --enable-plugin --with-system-zlib --with-zstd \
+    --without-isl --with-pkgversion=xyncOS --with-plugin-ld=ld \
+    CFLAGS_FOR_TARGET="$CFLAGS" CXXFLAGS_FOR_TARGET="$CXXFLAGS"
+  ''',
+  'make -j"$(nproc)"',
+  'make DESTDIR="$PKGDIR" install',
+  'cd "$PKGDIR/usr"',
+  '[ ! -e lib64 ]',
+  # These are in gcc-libs.
+  'rm lib/lib{gcc_s,stdc++,gomp,atomic}.so.[0-9]*',
+  'rm -rf share/info share/gcc-*/python share/gdb lib/*-gdb.py',
+  'find . -name "*.la" -delete',
+  'ln -s gcc bin/cc',
+  'ln -s gcc.1 share/man/man1/cc.1',
+  # So that ar, nm and ranlib can read objects that were compiled with LTO.
+  'install -d lib/bfd-plugins',
+  'ln -s ../gcc/x86_64-pc-linux-gnu/"$VERSION"/liblto_plugin.so lib/bfd-plugins/',
+  'test -e lib/bfd-plugins/liblto_plugin.so',
+  'grep -rlZP "\A\x7fELF" bin lib | xargs -0 strip --strip-unneeded',
+  'find . -name "*.a" -exec strip --strip-debug {} +',
+  # Ubuntu's names of the tools, such as x86_64-linux-gnu-ld, which do not exist on xyncOS.
+  'if grep -r "x86_64-linux-gnu-" bin lib; then exit 1; fi',
+  'cd "$OLDPWD"',
+  'install -Dm644 -t "$PKGDIR/usr/share/licenses/gcc" ../COPYING3 ../COPYING.RUNTIME',
+]

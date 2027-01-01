@@ -21,4 +21,5 @@ clock:x:86:
 sgx:x:87:
 chrony:x:88:
 sshd:x:89:
+xps-build:x:90:
 nobody:x:65534:

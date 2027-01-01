@@ -1,0 +1,12 @@
+# Cannot be built, because one of these is not packaged.
+
+[package]
+name = "missing"
+version = "1"
+release = 1
+description = "Needs a package that does not exist"
+license = "EPL-2.0"
+
+[build]
+depends = ["gcc", "gperf", "zlib-devel"]
+steps = ["false"]

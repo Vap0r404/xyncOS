@@ -1,0 +1,27 @@
+[package]
+name = "libtool"
+version = "2.6.2"
+release = 1
+description = "Helps packages that use Autoconf to build libraries"
+license = "GPL-2.0-or-later WITH Libtool-exception"
+source = "https://ftp.gnu.org/gnu/libtool/libtool-2.6.2.tar.xz"
+sha256 = "2ef1067c16c97db930fd740cc9bc3d3ba9a583804ae5ac42cc3e8719e49e191e"
+# libltdl has the library and its headers.
+depends = ["autoconf", "automake", "bash", "libltdl"]
+
+[build]
+depends = ["autoconf", "automake", "gcc", "m4", "make"]
+steps = [
+  # The script /usr/bin/libtool keeps what configure finds on the build host. CXX=no leaves out
+  # the directories of its C++ compiler, which are different in each version.
+  '''
+  LD=/usr/bin/ld CFLAGS=-O2 CXX=no lt_cv_sys_lib_search_path_spec=/usr/lib \
+    lt_cv_sys_lib_dlsearch_path_spec=/usr/lib \
+    ./configure --prefix=/usr --libdir=/usr/lib --disable-static --disable-ltdl-install
+  ''',
+  'make -j"$(nproc)"',
+  'make DESTDIR="$PKGDIR" install',
+  'rm -rf "$PKGDIR/usr/share/info"',
+  'if grep -q "x86_64-linux-gnu\|/usr/lib/gcc" "$PKGDIR/usr/bin/libtool"; then exit 1; fi',
+  'install -Dm644 COPYING "$PKGDIR/usr/share/licenses/libtool/COPYING"',
+]

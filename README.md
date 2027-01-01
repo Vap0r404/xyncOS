@@ -145,6 +145,22 @@ The shell is `zsh`, with suggestions, colours and completion. Your own settings 
 To run commands as root, use `doas`.
 It remembers your password for 5 minutes in the same shell, until you log out or run `doas -L`.
 
+## Build software
+
+`doas xps install base-devel` adds compilers for C and C++, CMake, Meson, Python and everything
+else that is needed to build most programs. `rust` and `cargo` are in the package `rust`.
+
+You can also make your own packages, as with `makepkg` on Arch. A recipe says where the source
+is and which steps build it, and [`recipes/`](recipes) has many examples:
+
+```bash
+xps build my-program/xps.toml            # makes my-program-1.0-1-x86_64_v3.xps
+doas xps install ./my-program-1.0-1-x86_64_v3.xps
+```
+
+The steps never run as root, and a package from a file is also installed with a snapshot. Only
+build and install what you trust: its programs run with your rights.
+
 ## How it boots
 
 ```mermaid

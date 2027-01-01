@@ -1,0 +1,21 @@
+[package]
+name = "patch"
+version = "2.8.1"
+release = 1
+description = "Applies changes to files"
+license = "GPL-3.0-or-later"
+source = "https://ftp.gnu.org/gnu/patch/patch-2.8.1.tar.xz"
+sha256 = "3240c7959c5347c8ed347e3c4201c0337bf4240d5cf09d68889e58eeaba30e17"
+depends = ["glibc"]
+
+[build]
+depends = ["gcc", "make"]
+cflags = "-O3 -march=x86-64-v3 -flto=auto"
+steps = [
+  './configure --prefix=/usr --libdir=/usr/lib --libexecdir=/usr/lib',
+  'make -j"$(nproc)"',
+  'make DESTDIR="$PKGDIR" install',
+  'rm -rf "$PKGDIR"/usr/share/{doc,info}',
+  'grep -rlZP "\A\x7fELF" "$PKGDIR/usr" | xargs -0 strip --strip-unneeded',
+  'install -Dm644 -t "$PKGDIR/usr/share/licenses/patch" COPYING',
+]

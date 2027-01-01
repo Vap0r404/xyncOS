@@ -1,0 +1,21 @@
+[package]
+name = "bison"
+version = "3.8.2"
+release = 1
+description = "Generates parsers from a grammar"
+license = "GPL-3.0-or-later"
+source = "https://ftp.gnu.org/gnu/bison/bison-3.8.2.tar.xz"
+sha256 = "9bba0214ccf7f1079c5d59210045227bcf619519840ebfa80cd3849cff5a5bf2"
+depends = ["glibc", "m4"]
+
+[build]
+depends = ["gcc", "make", "m4"]
+cflags = "-O3 -march=x86-64-v3 -flto=auto"
+steps = [
+  './configure --prefix=/usr --libdir=/usr/lib --libexecdir=/usr/lib --disable-nls',
+  'make -j"$(nproc)"',
+  'make DESTDIR="$PKGDIR" install',
+  'rm -rf "$PKGDIR"/usr/share/{doc,info}',
+  'grep -rlZP "\A\x7fELF" "$PKGDIR/usr" | xargs -0 strip --strip-unneeded',
+  'install -Dm644 -t "$PKGDIR/usr/share/licenses/bison" COPYING',
+]

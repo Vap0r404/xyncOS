@@ -1,0 +1,22 @@
+[package]
+name = "mpc"
+version = "1.4.1"
+release = 1
+description = "Library for complex numbers of any precision"
+license = "LGPL-3.0-or-later"
+source = "https://ftp.gnu.org/gnu/mpc/mpc-1.4.1.tar.xz"
+sha256 = "91204cd32f164bd3b7c992d4a6a8ce6519511aadab30f78b6982d0bf8d73e931"
+depends = ["glibc", "gmp", "mpfr"]
+
+[build]
+depends = ["gcc", "make", "gmp", "mpfr"]
+cflags = "-O3 -march=x86-64-v3 -flto=auto"
+steps = [
+  './configure --prefix=/usr --libdir=/usr/lib --libexecdir=/usr/lib --disable-static',
+  'make -j"$(nproc)"',
+  'make DESTDIR="$PKGDIR" install',
+  'rm -rf "$PKGDIR"/usr/share/{doc,info}',
+  'find "$PKGDIR" -name "*.la" -delete',
+  'grep -rlZP "\A\x7fELF" "$PKGDIR/usr" | xargs -0 strip --strip-unneeded',
+  'install -Dm644 -t "$PKGDIR/usr/share/licenses/mpc" COPYING.LESSER',
+]

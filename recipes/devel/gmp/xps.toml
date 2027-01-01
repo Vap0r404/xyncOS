@@ -1,0 +1,23 @@
+[package]
+name = "gmp"
+version = "6.3.0"
+release = 1
+description = "Library for numbers of any size"
+license = "LGPL-3.0-or-later OR GPL-2.0-or-later"
+source = "https://ftp.gnu.org/gnu/gmp/gmp-6.3.0.tar.xz"
+sha256 = "a3c2b80201b89e68616f4ad30bc66aee4927c3ce50e33929ca819d5c43538898"
+depends = ["gcc-libs", "glibc"]
+
+[build]
+depends = ["gcc", "make", "m4"]
+# Its tests of the compiler are not valid in C23. LTO does not work with its assembly.
+cflags = "-O3 -march=x86-64-v3 -std=gnu17"
+steps = [
+  './configure --prefix=/usr --libdir=/usr/lib --libexecdir=/usr/lib --enable-cxx --enable-fat --disable-static',
+  'make -j"$(nproc)"',
+  'make DESTDIR="$PKGDIR" install',
+  'rm -rf "$PKGDIR"/usr/share/{doc,info}',
+  'find "$PKGDIR" -name "*.la" -delete',
+  'grep -rlZP "\A\x7fELF" "$PKGDIR/usr" | xargs -0 strip --strip-unneeded',
+  'install -Dm644 -t "$PKGDIR/usr/share/licenses/gmp" COPYING COPYING.LESSERv3 COPYINGv2 COPYINGv3',
+]

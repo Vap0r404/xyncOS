@@ -22,8 +22,10 @@ on:
       - "tests/installer/**"
       - tests/get-packages.py
       - tests/secure-boot/build-disk.sh
+      - "tests/self-hosting/**"
       - tests/vm.py
       - "xcellent/**"
+      - "xps/**"
       - .github/workflows/build-packages.yml
   workflow_dispatch:
     inputs:
@@ -47,10 +49,12 @@ jobs:
     permissions:
       contents: read
     outputs:
-      # Recipes in recipes/core/ by path, which build alone, and the names of the others.
+      # The paths of recipes that build alone, which are those in recipes/core/ and most in
+      # recipes/devel/, and the names of the others.
       recipes: ${{ steps.select.outputs.recipes }}
       desktop: ${{ steps.select.outputs.desktop }}
       test: ${{ steps.select.outputs.test }}
+      devel: ${{ steps.select.outputs.devel }}
     steps:
       - name: Check out repository
         uses: actions/checkout@v7
@@ -104,7 +108,9 @@ jobs:
           core=()
           desktop=()
           for recipe in "${recipes[@]}"; do
-            if [[ "$recipe" == recipes/core/* ]]; then
+            needed="$(python3 scripts/build-recipe.py --dry-run "$recipe" |
+              sed -n 's/^# packages: //p')"
+            if [[ "$recipe" == recipes/core/* || ("$recipe" == recipes/devel/* && -z "$needed") ]]; then
               core+=("$recipe")
             else
               desktop+=("$(basename "$(dirname "$recipe")")")
@@ -113,14 +119,21 @@ jobs:
           json="$(jq -cn '$ARGS.positional' --args "${core[@]}")"
           test=false
           if [ "${#desktop[@]}" -gt 0 ] || grep -qE \
-            '^(iso-builder/|xcellent/|tests/(graphics/|installer/|get-packages|vm|secure-boot/build-disk)|scripts/build-packages|recipes/core/)' \
+            '^(iso-builder/|xcellent/|tests/(graphics/|installer/|get-packages|vm|secure-boot/build-disk)|scripts/build-packages|recipes/(core|devel)/)' \
             <<< "$changed"; then
             test=true
+          fi
+          devel=false
+          if grep -qE \
+            '^(recipes/(core|devel)/|xps/|tests/(self-hosting/|get-packages|vm|secure-boot/build-disk)|scripts/build-recipe)' \
+            <<< "$changed"; then
+            devel=true
           fi
           {
             echo "recipes=$json"
             echo "desktop=${desktop[*]}"
             echo "test=$test"
+            echo "devel=$devel"
           } | tee -a "$GITHUB_OUTPUT"
 
   build:
@@ -407,9 +420,68 @@ jobs:
           path: desktop-logs
           if-no-files-found: ignore
 
+  test-self-hosting:
+    name: Build packages on xyncOS
+    needs: [select, build, desktop]
+    # Both are skipped if only xps or the test changed.
+    if: >-
+      !cancelled() && needs.select.outputs.devel == 'true' &&
+      contains(fromJSON('["success", "skipped"]'), needs.build.result) &&
+      contains(fromJSON('["success", "skipped"]'), needs.desktop.result)
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    permissions:
+      contents: read
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - name: Install tools
+        timeout-minutes: 20
+        run: |
+          scripts/install-tools.sh \
+            binutils dosfstools e2fsprogs fakeroot fdisk mtools musl-tools ovmf \
+            python3-virt-firmware qemu-system-x86 zstd
+          rustup target add x86_64-unknown-linux-musl
+
+      - name: Compile xps
+        working-directory: xps
+        env:
+          RUSTFLAGS: -C target-cpu=x86-64-v3
+        run: cargo build --release --locked --target x86_64-unknown-linux-musl
+
+      - name: Get the packages
+        uses: actions/download-artifact@v8
+        with:
+          pattern: "{package,desktop}-*"
+          path: repository
+          merge-multiple: true
+
+      - name: Get the packages that did not change
+        run: |
+          tests/get-packages.py --release "$RELEASE" --output repository --with-depends \
+            base-devel btrfs-progs busybox ca-certificates dhcpcd linux-mainline opendoas \
+            rust util-linux xync-boot xync-filesystem
+
+      - name: Build the disk image
+        run: tests/secure-boot/build-disk.sh --devel --repository repository --output disk
+
+      - name: Build and install packages in the VM
+        run: tests/self-hosting/run.py --logs self-hosting-logs disk
+
+      - name: Upload logs
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: self-hosting-logs
+          path: self-hosting-logs
+          if-no-files-found: ignore
+
   publish:
     name: Publish to rolling release
-    needs: [select, build, desktop, test-graphics, test-desktops]
+    needs: [select, build, desktop, test-graphics, test-desktops, test-self-hosting]
     # Publish nothing if a job failed. Jobs without work are skipped. A job that runs out of
     # time counts as cancelled, not as failed.
     if: >-

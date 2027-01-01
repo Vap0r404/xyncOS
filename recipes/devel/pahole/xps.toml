@@ -1,0 +1,24 @@
+[package]
+name = "pahole"
+version = "1.32"
+release = 1
+description = "Shows the layout of data structures, and makes type information of the kernel"
+license = "GPL-2.0-only"
+source = "https://github.com/acmel/dwarves.git"
+commit = "fa725d687ce3a712ef296b46bc63ea57ef466014"
+sha256 = "f15c5230f54307e52c7cbfc7bdfffa9df90eeac9fbdbcf56dd15c8750408014e"
+depends = ["elfutils", "glibc", "libbpf", "libelf"]
+
+[build]
+depends = ["cmake", "elfutils", "gcc", "libbpf", "libelf", "ninja", "pkgconf"]
+cflags = "-O3 -march=x86-64-v3 -flto=auto"
+steps = [
+  '''
+  cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=None -DCMAKE_INSTALL_PREFIX=/usr -D__LIB=lib \
+    -DLIBBPF_EMBEDDED=OFF
+  ''',
+  'ninja -C build',
+  'DESTDIR="$PKGDIR" ninja -C build install',
+  'grep -rlZP "\A\x7fELF" "$PKGDIR/usr" | xargs -0 strip --strip-unneeded',
+  'install -Dm644 COPYING "$PKGDIR/usr/share/licenses/pahole/COPYING"',
+]

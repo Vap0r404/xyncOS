@@ -13,7 +13,7 @@ depends = [
 
 [build]
 depends = [
-  "cairo", "cargo", "eudev", "gcc", "glib", "libdisplay-info", "libglvnd", "libinput",
+  "cairo", "rust", "eudev", "gcc", "glib", "libdisplay-info", "libglvnd", "libinput",
   "libxkbcommon", "mesa", "pango", "pixman", "pkgconf", "seatd", "wayland",
 ]
 cflags = "-O3 -march=x86-64-v3 -flto=auto"

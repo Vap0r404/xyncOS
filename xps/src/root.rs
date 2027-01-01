@@ -111,7 +111,11 @@ pub fn read_optional(path: &Path) -> Result<Option<String>> {
 pub fn write_atomic(path: &Path, text: &str) -> Result<()> {
     let partial = path.with_added_extension("part");
     let write = || -> std::io::Result<()> {
-        let mut file = fs::File::create(&partial)?;
+        // Never follow a link that somebody else put there.
+        if partial.symlink_metadata().is_ok() {
+            fs::remove_file(&partial)?;
+        }
+        let mut file = fs::File::create_new(&partial)?;
         std::io::Write::write_all(&mut file, text.as_bytes())?;
         file.sync_all()?;
         fs::rename(&partial, path)

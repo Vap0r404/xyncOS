@@ -3,7 +3,7 @@
 use std::collections::BTreeMap;
 use std::fmt::Write as _;
 use std::fs;
-use std::os::unix::fs::{PermissionsExt, symlink};
+use std::os::unix::fs::{MetadataExt, PermissionsExt, symlink};
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
@@ -142,6 +142,9 @@ impl Fixture {
             .arg("--root")
             .arg(self.root(""))
             .args(args)
+            .current_dir(self.tmp.path())
+            .env("SOURCE_DATE_EPOCH", "1000000000")
+            .env("TEST_SECRET", "secret")
             .output()
             .unwrap();
         let text = [output.stdout, output.stderr].concat();
@@ -478,5 +481,208 @@ fn reads_the_configuration() {
     for line in ["keep_snapshots = 0", "keep_snapshots = -1", "auto_prune = 1", "keep = 1"] {
         fs::write(fixture.root("etc/xps/xps.conf"), line).unwrap();
         fixture.xps_fails(&["sync"], "invalid");
+    }
+}
+
+#[test]
+fn installs_local_files() {
+    let mut fixture = Fixture::new();
+    let lib = Spec { version: "1", files: &[("usr/lib/lib.so", "lib")], ..Default::default() };
+    fixture.publish("lib", &lib);
+    let app = |version, text| Spec {
+        version,
+        depends: &["lib"],
+        files: match text {
+            "old" => &[("usr/bin/app", "old")],
+            _ => &[("usr/bin/app", "new")],
+        },
+        ..Default::default()
+    };
+    fixture.publish("app", &app("1", "old"));
+    fixture.publish("app", &app("2", "new"));
+    let old = "repo/app-1-1-x86_64_v3.xps";
+
+    // The dependency comes from the repository, and the older file replaces the newer package.
+    let output = fixture.xps(&["install", &format!("./{old}")]);
+    assert!(output.contains("is not signed"), "{output}");
+    assert_eq!(
+        (fixture.read("usr/bin/app"), fixture.read("usr/lib/lib.so")),
+        ("old".into(), "lib".into())
+    );
+    fixture.xps(&["upgrade"]);
+    assert_eq!(fixture.read("usr/bin/app"), "new");
+    fixture.xps(&["install", old]);
+    assert_eq!(fixture.read("usr/bin/app"), "old");
+    // The same version again repairs the files. The user keeps the package.
+    fs::write(fixture.root("usr/bin/app"), "broken").unwrap();
+    fixture.xps(&["install", old]);
+    assert_eq!(fixture.read("usr/bin/app"), "old");
+    assert!(fixture.repo("app-1-1-x86_64_v3.xps").exists());
+    assert_eq!(fs::read_dir(fixture.root("var/cache/xps")).unwrap().count(), 0);
+
+    fixture.xps_fails(&["install", "./absent.xps"], "cannot open ./absent.xps");
+    fixture.xps_fails(&["install", "./repo"], "is not a file");
+    fixture.xps_fails(&["install", "./repo/repo.toml"], "cannot use ./repo/repo.toml");
+    fixture.xps_fails(&["install", old, &format!("./{old}")], "two files for the same package");
+}
+
+#[test]
+fn installs_local_files_without_an_index() {
+    let mut fixture = Fixture::new();
+    let spec = Spec { version: "1", files: &[("usr/bin/a", "a")], ..Default::default() };
+    fixture.publish("a", &spec);
+    fixture.publish("bad", &Spec { extra: Some("usr/bin/b"), ..spec });
+    fs::remove_file(fixture.root("var/lib/xps/sync/repo.toml")).unwrap();
+    fixture.xps_fails(&["install", "a"], "xps sync");
+    fixture.xps(&["install", "repo/a-1-1-x86_64_v3.xps"]);
+    assert_eq!(fixture.read("usr/bin/a"), "a");
+    fixture.xps_fails(&["install", "repo/bad-1-1-x86_64_v3.xps"], "do not match the manifest");
+}
+
+#[test]
+fn checks_signatures_of_local_files() {
+    let mut fixture = Fixture::new();
+    let spec = Spec { version: "1", files: &[("usr/bin/a", "a")], ..Default::default() };
+    fixture.publish("a", &spec);
+    let (file, signature) = ("repo/a-1-1-x86_64_v3.xps", "a-1-1-x86_64_v3.xps.sig");
+    let sign = |secret: &str| {
+        fs::write(fixture.repo("key"), secret).unwrap();
+        fixture.xps(&["sign", file, "--key-file", "repo/key"]);
+    };
+    // Not trusted, for other contents, and not a signature at all.
+    sign(&keygen().1);
+    fixture.xps_fails(&["install", file], "SECURITY");
+    fs::copy(fixture.repo("repo.toml.sig"), fixture.repo(signature)).unwrap();
+    fixture.xps_fails(&["install", file], "SECURITY");
+    fs::write(fixture.repo(signature), "").unwrap();
+    fixture.xps_fails(&["install", file], "SECURITY");
+    assert!(!exists(&fixture.root("usr/bin/a")));
+
+    sign(&fixture.secret);
+    assert!(fixture.xps(&["install", file]).contains("has a valid signature"));
+    assert_eq!(fixture.read("usr/bin/a"), "a");
+}
+
+const RECIPE: &str = r#"
+[package]
+name = "hello"
+version = "1.0"
+release = 2
+description = "Says \"hello\""
+license = "MIT"
+depends = ["lib"]
+
+[build]
+depends = ["lib-devel", "absent"]
+cflags = "-O2"
+steps = [
+  'text="$VERSION $CFLAGS ${TEST_SECRET-clean}"',
+  'grep -q "^NoNewPrivs:.*1" /proc/self/status',
+  'mkdir -p "$PKGDIR"/usr/{bin,share/man/man1} "$PKGDIR/etc/empty"',
+  'cp "$RECIPE_DIR/hello.sh" "$PKGDIR/usr/bin/hello"',
+  'chmod 4755 "$PKGDIR/usr/bin/hello"',
+  'echo "$text" > "$PKGDIR/etc/hello"',
+  'ln -s hello "$PKGDIR/usr/bin/hi"',
+  'echo page > "$PKGDIR/usr/share/man/man1/hello.1"',
+  'ln -s hello.1 "$PKGDIR/usr/share/man/man1/hi.1"',
+]
+
+[hooks]
+post_install = ["rebuild-uki"]
+"#;
+
+/// Unpack a package, and return its metadata and the list of its files.
+fn contents(package: &Path) -> (toml::Table, String) {
+    let tar = |args: &[&str]| {
+        let output = Command::new("tar").args(args).arg("-f").arg(package).output().unwrap();
+        assert!(output.status.success(), "{output:?}");
+        String::from_utf8(output.stdout).unwrap()
+    };
+    let mut metadata: toml::Table = tar(&["--zstd", "-xO", "METADATA.toml"]).parse().unwrap();
+    // Python compresses with another library.
+    let files = metadata["files"].as_table_mut().unwrap();
+    files
+        .iter_mut()
+        .filter(|(name, _)| name.ends_with(".gz"))
+        .for_each(|(_, hash)| *hash = "".into());
+    let list = tar(&["--zstd", "-tv", "--numeric-owner"]);
+    // The sizes of the metadata and of compressed files differ.
+    let list = list.lines().filter(|line| !line.contains(".gz") && !line.contains("METADATA"));
+    (metadata, list.map(|line| format!("{line}\n")).collect())
+}
+
+#[test]
+fn builds_packages() {
+    let mut fixture = Fixture::new();
+    let lib = Spec { version: "1", files: &[("usr/lib/lib.so", "lib")], ..Default::default() };
+    fixture.publish("lib", &lib);
+    let recipe = fixture.tmp.path().join("recipe");
+    fs::create_dir(&recipe).unwrap();
+    fs::write(recipe.join("hello.sh"), "#!/bin/sh\necho hello\n").unwrap();
+    fs::write(recipe.join("xps.toml"), RECIPE).unwrap();
+    fs::write(fixture.repo("key"), &fixture.secret).unwrap();
+    let args = ["build", "recipe/xps.toml", "--install", "--sign-key", "repo/key"];
+
+    fixture.xps_fails(&["build"], "cannot find the recipe xps.toml");
+    fixture
+        .xps_fails(&["build", "recipe/xps.toml", "--sign-key", "recipe/hello.sh"], "no secret key");
+    fixture.xps_fails(&args, "\n  lib-devel\n  absent (not in the repository)\nInstall them with: doas xps install lib\n");
+    fixture.xps(&["install", "lib"]);
+    fixture.xps_fails(&args, "not installed:\n  absent (not in the repository)\nUse");
+
+    let args = [&args[..], &["--no-check"]].concat();
+    if fs::metadata("/proc/self").unwrap().uid() == 0 {
+        // Root needs the user of xync-filesystem. The test in tests/self-hosting/ covers that.
+        fixture.xps_fails(&args, "there is no user xps-build");
+        return;
+    }
+    let output = fixture.xps(&args);
+    assert!(output.contains("has a valid signature"), "{output}");
+    assert_eq!(fixture.read("etc/hello"), "1.0 -O2 clean\n");
+    assert_eq!(fixture.read("usr/bin/hi"), "#!/bin/sh\necho hello\n");
+    assert!(exists(&fixture.root("usr/share/man/man1/hi.1.gz")));
+
+    // The signature of an older build does not stay.
+    let args = ["build", "recipe/xps.toml", "--install", "--no-check"];
+    assert!(fixture.xps(&args).contains("is not signed"));
+
+    // The other program that builds packages makes the same one.
+    let script = Path::new(env!("CARGO_MANIFEST_DIR")).join("../scripts/build-recipe.py");
+    let text =
+        RECIPE.replace("${TEST_SECRET-clean}", "clean").replace("grep -q \"^NoNewPrivs", "true \"");
+    fs::write(recipe.join("xps.toml"), text).unwrap();
+    let status = Command::new("python3")
+        .arg(script)
+        .arg("--output")
+        .arg(fixture.repo(""))
+        .arg(recipe.join("xps.toml"))
+        .env("SOURCE_DATE_EPOCH", "1000000000")
+        .status()
+        .unwrap();
+    assert!(status.success());
+    let name = "hello-1.0-2-x86_64_v3.xps";
+    assert_eq!(contents(&fixture.tmp.path().join(name)), contents(&fixture.repo(name)));
+}
+
+#[test]
+fn leaves_no_package_after_a_failed_build() {
+    if fs::metadata("/proc/self").unwrap().uid() == 0 {
+        return;
+    }
+    let fixture = Fixture::new();
+    let path = fixture.tmp.path().join("xps.toml");
+    for (steps, message) in [
+        ("'false', 'echo not here'", "a step of the recipe failed"),
+        ("'echo \"$unset\"'", "unbound variable"),
+        ("'true'", "installed no files"),
+        ("'mkfifo \"$PKGDIR/fifo\"'", "unsupported file type"),
+    ] {
+        let start = RECIPE.find("steps = [").unwrap();
+        fs::write(&path, format!("{}steps = [{steps}]\n", &RECIPE[..start])).unwrap();
+        let (success, output) = fixture.run(&["build", "--no-check", "--install"]);
+        assert!(!success && output.contains(message), "{output}");
+        let kept = output.split("the files are kept in ").nth(1).unwrap().lines().next().unwrap();
+        fs::remove_dir_all(kept.trim_end_matches(':')).unwrap();
+        assert_eq!(fs::read_dir(fixture.tmp.path()).unwrap().count(), 3);
     }
 }

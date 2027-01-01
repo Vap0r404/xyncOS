@@ -1,0 +1,51 @@
+# Uses each of the tools in base-devel, and Rust, on small programs.
+
+[package]
+name = "toolchain"
+version = "1"
+release = 1
+description = "Small programs in several languages"
+license = "EPL-2.0"
+depends = ["gcc-libs", "glibc"]
+
+[build]
+depends = [
+  "autoconf", "automake", "bison", "cmake", "flex", "gcc", "libtool", "make", "meson", "ninja",
+  "openssl-devel", "patch", "perl", "pkgconf", "python", "rust",
+]
+cflags = "-O2 -march=x86-64-v3 -flto=auto"
+cxxflags = "-O2 -march=x86-64-v3 -flto=auto"
+steps = [
+  'bin="$PKGDIR/usr/bin"',
+  'mkdir -p "$bin"',
+  'cp -r "$RECIPE_DIR/files/." .',
+  # C++ with exceptions, threads, OpenMP and a library that pkg-config finds.
+  'cmake -S cxx -B cxx/build -G Ninja',
+  'ninja -C cxx/build',
+  'install -m755 cxx/build/hello-cxx "$bin"',
+  # A scanner and a parser in C.
+  'meson setup c/build c --buildtype=plain',
+  'ninja -C c/build',
+  'install -m755 c/build/hello-c "$bin"',
+  # A shared library and a program, with configure.
+  'cd autotools',
+  'autoreconf --install',
+  './configure --prefix=/usr --libdir=/usr/lib --disable-static',
+  'make -j"$(nproc)"',
+  'make DESTDIR="$PKGDIR" install',
+  'rm "$PKGDIR"/usr/lib/*.la',
+  'cd ..',
+  'cargo build --release --offline --manifest-path rust/Cargo.toml',
+  'install -m755 rust/target/release/hello-rust "$bin"',
+  # Scripts, and modules that are written in C.
+  'perl -MPOSIX -MEncode -MData::Dumper -e "exit(floor(1.5) != 1)"',
+  'python3 -c "import bz2, ctypes, curses, hashlib, lzma, readline, sqlite3, ssl, uuid, zlib"',
+  'python3 -m venv environment',
+  'environment/bin/pip --version',
+  'if python3 -m pip install nothing; then exit 1; fi',
+  # A static library, with objects for LTO.
+  'gcc $CFLAGS -c -o part.o part.c',
+  'ar rcs libpart.a part.o',
+  'gcc $CFLAGS -o main main.c libpart.a',
+  './main',
+]

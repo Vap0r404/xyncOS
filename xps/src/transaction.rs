@@ -16,14 +16,23 @@ use crate::{InstallOptions, btrfs, hooks};
 /// Files here survive one upgrade, so that the previous kernel stays bootable.
 const KERNEL_MODULES: &str = "usr/lib/modules/";
 
+/// Install packages from the repository, or from files: names cannot have a slash or end like one.
 pub fn install(root: &Root, names: &[String], options: &InstallOptions) -> Result<()> {
     check_privileges(root)?;
     let _lock = db::lock(root)?;
-    let repo = Repo::load(root)?;
     let installed = db::load_all(root)?;
+    let (files, names): (Vec<&String>, Vec<&String>) =
+        names.iter().partition(|name| name.contains('/') || name.ends_with(".xps"));
+    let mut repo = if names.is_empty() { Repo::load_optional(root)? } else { Repo::load(root)? };
 
-    let mut targets = Vec::new();
-    for name in names {
+    // A file is installed even if it is not newer.
+    let mut local = BTreeSet::new();
+    for file in files {
+        let name = repo.add_file(root, Path::new(file))?;
+        ensure!(local.insert(name), "there are two files for the same package");
+    }
+    let mut targets: Vec<&str> = local.iter().map(String::as_str).collect();
+    for name in names.into_iter().filter(|name| !local.contains(*name)) {
         let entry = repo.get(name)?;
         match installed.get(name) {
             Some(record) if !entry.is_newer_than(&record.metadata.package) => {

@@ -1,0 +1,22 @@
+[package]
+name = "ninja"
+version = "1.13.2"
+release = 1
+description = "Small and fast build system, for Meson and CMake"
+license = "Apache-2.0"
+source = "https://github.com/ninja-build/ninja.git"
+commit = "3441b633c2fe2c494e958780ba0f4227b1327634"
+sha256 = "146d5abb2cb693fbf171ab1abc1e696b5e03cfe39fbf1267dd65daa6b60f229b"
+depends = ["gcc-libs", "glibc"]
+
+[build]
+depends = ["gcc", "python"]
+cflags = "-O3 -march=x86-64-v3 -flto=auto"
+cxxflags = "-O3 -march=x86-64-v3 -flto=auto"
+steps = [
+  'python3 configure.py --bootstrap',
+  'install -Dm755 -s ninja "$PKGDIR/usr/bin/ninja"',
+  'install -Dm644 misc/bash-completion "$PKGDIR/usr/share/bash-completion/completions/ninja"',
+  'install -Dm644 misc/zsh-completion "$PKGDIR/usr/share/zsh/site-functions/_ninja"',
+  'install -Dm644 COPYING "$PKGDIR/usr/share/licenses/ninja/COPYING"',
+]
