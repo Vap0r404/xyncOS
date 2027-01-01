@@ -484,6 +484,7 @@ class Test:
         desktop.installed(self, vm)
         desktop.providers(self, vm)
         desktop.icons(self, vm)
+        desktop.make_app(self, vm, "/dev/vda")
         desktop.session(self, vm, "hyprland", self.logs)
         desktop.install_others(self, vm, "/dev/vda")
         desktop.session(self, vm, "niri", self.logs)
@@ -605,6 +606,8 @@ def prepare(repository, iso, work):
     source.write_text(desktop.UNKNOWN_CARD)
     library = packages / "unknown-card.so"
     command("gcc", "-shared", "-fPIC", "-nostdlib", "-O2", "-o", library, source)
+    source = Path(__file__).resolve().parent / "ask-file.c"
+    command("gcc", "-static", "-O2", "-D_GNU_SOURCE", "-o", packages / "ask-file", source)
     options = ["-quiet", "-no-progress", "-no-compression"]
     command("mksquashfs", packages, work / "packages.img", *options)
     shim = next(packages.glob("shim-*.xps"))

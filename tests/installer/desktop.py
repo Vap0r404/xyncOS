@@ -82,6 +82,61 @@ def providers(test, vm):
     test.passed("Flatpak, Podman and Nix are ready for the user")
 
 
+def make_app(test, vm, packages_disk):
+    """Install a Flatpak app that asks for a file, see ask-file.c."""
+    vm.run(f"mkdir -p /run/packages && mount -t squashfs -o ro {packages_disk} /run/packages")
+    vm.run("install -m 755 /run/packages/ask-file /tmp/ask-file && umount /run/packages")
+    vm.run("echo 'only for the chosen program' > /home/ada/note && chown ada: /home/ada/note")
+    vm.run(
+        user(
+            "mkdir /tmp/app && cd /tmp/app && mkdir -p platform/files/bin app/files/bin"
+            " && printf \"[Runtime]\\nname=org.xyncos.Platform\\n\" > platform/metadata"
+            " && printf \"[Application]\\nname=org.xyncos.Ask\\nruntime=org.xyncos.Platform/x86_64/1"
+            "\\n\" > app/metadata && cp /tmp/ask-file app/files/bin/"
+            " && flatpak build-export --runtime --files=files repository platform 1"
+            " && flatpak build-finish --command=ask-file app"
+            " && flatpak build-export repository app 1"
+            " && flatpak remote-add --user --no-gpg-verify local repository"
+            " && flatpak install --user -y --noninteractive local org.xyncos.Ask"
+        ),
+        300,
+    )
+    test.passed("a Flatpak app is ready to ask for a file")
+
+
+def file_dialog(test, vm, name, logs):
+    """Open a file with a program in a sandbox, which only sees the file that the user chooses."""
+    scheme = vm.run(
+        user(
+            "gdbus call --session --timeout 90 --dest org.freedesktop.portal.Desktop"
+            " --object-path /org/freedesktop/portal/desktop"
+            " --method org.freedesktop.portal.Settings.ReadOne"
+            " org.freedesktop.appearance color-scheme",
+            bus=True,
+        ),
+        180,
+    )
+    check("uint32 1" in scheme, f"programs do not get told to be dark: {scheme}")
+    vm.run(user("flatpak run org.xyncos.Ask > /tmp/asked 2>&1 &", bus=True))
+    wait(vm, "pidof ask-file > /dev/null", "the app does not start")
+    time.sleep(30)
+    screenshot(vm, logs / f"{name}-dialog.ppm")
+    # A key can arrive twice, as above. So type the whole path again if nothing comes back.
+    for _ in range(5):
+        vm.key("ctrl-a", hold=1)
+        vm.key("slash", *"home", "slash", *"ada", "slash", *"note", hold=1)
+        time.sleep(5)
+        screenshot(vm, logs / f"{name}-dialog-path.ppm")
+        vm.key("ret", hold=1)
+        time.sleep(10)
+        answer = vm.run("cat /tmp/asked")
+        if answer:
+            break
+    check(answer.endswith("/note: only for the chosen program") and "/doc/" in answer,
+          f"the app did not get the file: {answer!r}")
+    test.passed(f"{name}: a Flatpak app can open the file that the user chooses")
+
+
 def screenshot(vm, path):
     """Return the width of the screen and its pixels, and save them as a PPM file."""
     path.unlink(missing_ok=True)
@@ -215,6 +270,8 @@ def session(test, vm, name, logs, unknown_card=False):
 
         portal(vm)
         test.passed(f"{name}: the desktop portal offers to share the screen")
+        if not unknown_card:
+            file_dialog(test, vm, name, logs)
 
         vm.key("meta_l-shift-e")
         if name == "niri":
@@ -222,6 +279,7 @@ def session(test, vm, name, logs, unknown_card=False):
             time.sleep(5)
             vm.key("ret")
         names = f"{program} waybar swaybg mako foot pipewire xdg-desktop-portal Xwayland"
+        names += " xdg-desktop-portal-gtk xdg-document-portal dconf-service"
         wait(vm, f"! pidof {names} > /dev/null", "a program of the session still runs")
         test.passed(f"{name}: everything stops with it")
     except Failure:

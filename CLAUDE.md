@@ -523,6 +523,11 @@ tests/btrfs-network/run.py DISK
 - Mesa's shader compiler for Intel is built with clang and LLVM of the build host. The drivers
   use our `llvm`, which has no clang.
 - GTK 3 is built for Wayland only.
+- `xdg-desktop-portal-gtk` has the file dialogs, the settings and the messages for programs in a
+  sandbox. Which portal does what is in `portals.conf` in `xync-wayland-base`.
+- The compiled list of GSettings schemas is in `gtk3`, because only one package can have it. Our
+  defaults, such as dark mode, are in `recipes/wayland/gsettings-desktop-schemas/`. Increase the
+  `release` of `gtk3` after a change there, or if another package gets schemas.
 - `xync-desktop-hyprland`, `xync-desktop-niri` and `xync-desktop-swayfx` are complete desktops.
   Their settings are in `/etc/skel/.config/`: what they share, such as the colours, is in
   `xync-desktop-common`. `xync-session` copies them for users who do not have any.

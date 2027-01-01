@@ -14,7 +14,7 @@ CPU, and Intel HD audio and VirtIO sound cards. The tests check that:
   - foot, fuzzel, waybar, swaybg and Xwayland run, and the screen really shows a picture
   - keys arrive in foot through libinput
   - PipeWire and WirePlumber find the sound cards
-  - the desktop portal offers screen sharing
+  - the desktop portal offers screen sharing and file dialogs
   - everything of the session stops together with the compositor
 
 Needs QEMU and OVMF. Uses only the Python standard library. Screenshots go to the logs.
@@ -218,6 +218,11 @@ def test_portal(vm):
     # 1 is a whole screen.
     check("uint32" in reply and "uint32 0" not in reply, f"no screen sharing:\n{reply}")
     passed("the desktop portal offers to share the screen")
+    # The dialogs themselves are tested in tests/installer/desktop.py.
+    call = call.replace("ScreenCast", "FileChooser").replace("AvailableSourceTypes", "version")
+    reply = vm.run(user(f"env {address} {call}") + " 2>&1", 180)
+    check("uint32" in reply, f"no file dialogs:\n{reply}")
+    passed("the desktop portal offers file dialogs")
 
 
 def test_end(vm):

@@ -1,14 +1,14 @@
 [package]
 name = "xync-wayland-base"
 version = "0.1.0"
-release = 4
+release = 5
 description = "Everything a Wayland desktop needs except for the compositor"
 license = "EPL-2.0"
 depends = [
   "dbus", "dinit", "foot", "fuzzel", "jetbrains-mono", "libinput", "libxkbcommon",
   "linux-firmware-graphics", "linux-mainline", "mesa", "noto-fonts", "pipewire", "seatd",
   "swaybg", "vulkan-loader", "waybar", "wayland", "wireplumber", "xdg-desktop-portal",
-  "xdg-desktop-portal-wlr", "xwayland", "xync-filesystem",
+  "xdg-desktop-portal-gtk", "xdg-desktop-portal-wlr", "xwayland", "xync-filesystem",
 ]
 
 [build]
