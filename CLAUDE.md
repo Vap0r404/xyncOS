@@ -53,7 +53,7 @@ for it. The order of the steps:
 | --- | --- |
 | 10 | done: signed package index, and automatic deletion of old snapshots |
 | 11 | terminal system. Part A, done: the full GNU tools, manual pages, everyday tools, time zones, languages, keyboard layouts, firewall and encryption. Part B, done: the tools to build software, and `xps build` |
-| 12A | the other sources as packages: user namespaces and FUSE in the kernel, Flatpak, Podman, Distrobox and Nix |
+| 12A | done: the other sources as packages: user namespaces and FUSE in the kernel, Flatpak, Podman, Distrobox and Nix |
 | 12B | one `xps` for every source of software, and a new `README.md` |
 | 13 | `xps craft`, which makes a package out of source code without a recipe |
 | 14 and later | our own graphical environment, everywhere |
