@@ -5,7 +5,12 @@ set -eu
 # xps starts hooks only for the running system.
 [ "${XPS_ROOT:-/}" = / ] || exit 0
 if [ -d /home/.nix ]; then
-  exec /usr/bin/nix-setup "$(stat -c %U /home/.nix)"
+  owner=$(stat -c %U /home/.nix)
+  if ! id -u -- "$owner" > /dev/null 2>&1; then
+    echo "The user that owned Nix is gone. To start again: delete /home/.nix, then nix-setup USER"
+    exit 0
+  fi
+  exec /usr/bin/nix-setup "$owner"
 fi
 users=$(awk -F : '$3 >= 1000 && $3 <= 60000 { print $1 }' /etc/passwd)
 case $users in

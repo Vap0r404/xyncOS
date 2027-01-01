@@ -28,7 +28,11 @@ root=/nix/var/nix/gcroots/xyncos
 unpack() {
   [ "$(readlink "$root" 2> /dev/null)" != "$store" ] || [ ! -x "$store/bin/nix" ] || return 0
   echo "$name: preparing Nix, which is only needed once" >&2
-  rm -rf /nix/var/xyncos/new
+  # Left over if this was interrupted. Its directories are read-only, as in the store.
+  if [ -d /nix/var/xyncos/new ]; then
+    chmod -R u+w /nix/var/xyncos/new
+    rm -rf /nix/var/xyncos/new
+  fi
   mkdir -p /nix/store /nix/var/nix/gcroots /nix/var/xyncos/new
   tar --zstd -xf "$archive" -C /nix/var/xyncos/new --no-same-owner
   for path in /nix/var/xyncos/new/store/*; do
@@ -37,8 +41,8 @@ unpack() {
       # A directory has to be writable to move it.
       [ ! -d "$path" ] || chmod u+w "$path"
       mv "$path" "$target"
-      chmod a-w "$target"
     fi
+    [ -L "$target" ] || chmod a-w "$target"
   done
   "$store/bin/nix-store" --load-db < /nix/var/xyncos/new/.reginfo
   chmod -R u+w /nix/var/xyncos/new
