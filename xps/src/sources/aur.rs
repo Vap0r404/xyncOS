@@ -26,6 +26,8 @@ struct Recipe {
     directory: PathBuf,
     /// What to install of it, because a recipe can make more than one package.
     wanted: Vec<String>,
+    /// The fingerprints of the keys that its sources are signed with.
+    keys: Vec<String>,
 }
 
 fn in_box(user: &User, command: &[&str]) -> Result<String> {
@@ -62,9 +64,45 @@ fn build(user: &User, list: &HashMap<String, Item>, id: &str, ask: &mut Ask) -> 
     Ok(true)
 }
 
+/// Full fingerprints only, because anybody can make another key with the same short one.
+fn signing_keys(info: &str) -> Vec<String> {
+    info.lines()
+        .filter_map(|line| line.split_once('='))
+        .filter(|(key, _)| key.trim() == "validpgpkeys")
+        .map(|(_, value)| value.trim().to_uppercase())
+        .filter(|key| matches!(key.len(), 40 | 64) && key.chars().all(|c| c.is_ascii_hexdigit()))
+        .collect()
+}
+
+/// makepkg refuses signed sources without the key, which it does not get itself. The recipe that
+/// the user has approved names it, and makepkg accepts no other one.
+fn get_key(user: &User, directory: &Path, key: &str) {
+    let gpg = |args: &[&str]| in_box(user, &[&["gpg", "--batch", "--quiet"], args].concat());
+    let is_there = || gpg(&["--list-keys", "--", key]).is_ok();
+    if is_there() {
+        return;
+    }
+    println!("Getting the key {key}, with which the sources are signed");
+    let file = directory.join("keys/pgp").join(format!("{key}.asc"));
+    if let Some(path) = file.to_str()
+        && file.symlink_metadata().is_ok_and(|metadata| metadata.is_file())
+    {
+        let _ = gpg(&["--import", "--", path]);
+    }
+    if !is_there() {
+        let _ = gpg(&["--recv-keys", "--", key]);
+    }
+    if !is_there() {
+        eprintln!("warning: cannot get that key, so the build may refuse the sources");
+    }
+}
+
 /// Build a recipe and install what is wanted of it.
 fn make(user: &User, recipe: &Recipe, is_dependency: bool) -> Result<()> {
     println!("Building {}", recipe.base);
+    for key in &recipe.keys {
+        get_key(user, &recipe.directory, key);
+    }
     let directory = recipe.directory.to_str().context("the path is not UTF-8")?;
     let makepkg = |args: &[&'static str]| {
         let script = "cd -- \"$1\" && shift && exec makepkg \"$@\"";
@@ -147,7 +185,8 @@ fn visit(
             return Ok(false);
         }
     }
-    recipes.push(Recipe { base: base.clone(), directory, wanted: vec![id.to_owned()] });
+    let (wanted, keys) = (vec![id.to_owned()], signing_keys(&info));
+    recipes.push(Recipe { base: base.clone(), directory, wanted, keys });
     Ok(true)
 }
 
@@ -301,6 +340,16 @@ mod tests {
         assert!(show(other.path()).is_err());
         std::os::unix::fs::symlink("/etc/passwd", other.path().join("PKGBUILD")).unwrap();
         assert!(show(other.path()).is_err());
+    }
+
+    #[test]
+    fn finds_full_fingerprints() {
+        let key = "D21461E3DFE2060D7E3A5D7146D62DD9F1DE636E";
+        let info = format!(
+            "\tvalidpgpkeys = {key}\n\tvalidpgpkeys = 46D62DD9F1DE636E\n\
+                            \tvalidpgpkeys = --import\n\tdepends = bash\n"
+        );
+        assert_eq!(signing_keys(&info), [key]);
     }
 
     #[test]

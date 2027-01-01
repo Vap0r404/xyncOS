@@ -161,7 +161,7 @@ def test_default(vm):
     ours = vm.run("htop --version").split()[-1]
     versions = {key: as_user(vm, f"xps run {key}:htop --version", 300).split()[1]
                 for key in ("xyncos", "arch", "debian")}
-    check(versions["xyncos"] == ours.split("-")[0] and versions["debian"] != versions["xyncos"],
+    check(versions["xyncos"] == ours and versions["debian"] != versions["xyncos"],
           f"the versions are {versions}, and ours is {ours}")
     as_user(vm, "xps default htop debian")
     check(as_user(vm, "htop --version", 300).split()[1] == versions["debian"], "wrong default")
@@ -178,13 +178,13 @@ def test_default(vm):
 
 
 def test_aur(vm):
-    output = as_user(vm, "! echo n | xps install arch:neofetch 2>&1", LONG)
-    for text in ("SECURITY WARNING", "----- PKGBUILD -----", "pkgname=neofetch", "[y/N]"):
+    output = as_user(vm, "! echo n | xps install arch:yay-bin 2>&1", LONG)
+    for text in ("SECURITY WARNING", "----- PKGBUILD -----", 'pkgname="yay-bin"', "[y/N]"):
         check(text in output, f"{text!r} is missing: {output}")
-    as_user(vm, "! xps run arch:neofetch 2>&1 && ! command -v neofetch", 300)
-    output = as_user(vm, "echo y | xps install arch:neofetch 2>&1", LONG)
-    check("Installed neofetch from Arch" in output, output)
-    check("Neofetch" in as_user(vm, "neofetch --version || true", 300), "neofetch does not start")
+    as_user(vm, "! xps run arch:yay-bin 2>&1 && ! command -v yay", 300)
+    output = as_user(vm, "echo y | xps install arch:yay-bin 2>&1", LONG)
+    check("Installed yay-bin from Arch" in output, output)
+    check("yay v" in as_user(vm, "yay --version", 300), "yay does not start")
     passed("a recipe of the AUR is shown, and only built if the user agrees")
 
 
@@ -195,7 +195,7 @@ def test_upgrade(vm):
         vm.run(
             "mkdir /root/old && cd /root/old"
             f" && tar --zstd -xf \"$(ls /root/repository/{name}[-.]*xps | head -n 1)\""
-            " && sed -i 's/^version = .*/version = \"0.1\"/' METADATA.toml"
+            " && sed -i 's/^\"version\" = .*/\"version\" = \"0.1\"/' METADATA.toml"
             " && tar --zstd -cf ../old.xps METADATA.toml FILES && cd"
             " && xps install ./old.xps && rm -r old old.xps",
             300,
@@ -222,7 +222,7 @@ def test_restart(vm):
 
     as_user(vm, "xps remove debian:htop 2>&1", 600)
     check_rows(vm, "htop", ["xyncOS", "Arch"], "xyncOS")
-    as_user(vm, "xps remove arch:htop arch:neofetch flathub:hello 2>&1", 900)
+    as_user(vm, "xps remove arch:htop arch:yay-bin flathub:hello 2>&1", 900)
     check_rows(vm, "htop", ["xyncOS"], "xyncOS")
     check_names(vm, {})
     left = as_user(vm, "ls .local/bin; cat .local/share/xps/programs.toml; command -v htop")
