@@ -5,9 +5,13 @@ on:
     branches: [main]
     paths:
       - "xps/**"
+      - .github/workflows/build-xps.yml
   pull_request:
     paths:
       - "xps/**"
+      - scripts/build-recipe.py
+      - scripts/install-tools.sh
+      - .github/workflows/build-xps.yml
 
 permissions: {}
 
@@ -40,7 +44,6 @@ jobs:
   build:
     name: Build static binary
     needs: check
-    if: github.event_name == 'push'
     runs-on: ubuntu-latest
     timeout-minutes: 30
     permissions:
@@ -55,7 +58,7 @@ jobs:
 
       - name: Install musl toolchain
         run: |
-          scripts/install-tools.sh musl-tools zstd
+          ../scripts/install-tools.sh musl-tools zstd
           rustup target add "$TARGET"
 
       - name: Build
@@ -87,6 +90,7 @@ jobs:
   publish:
     name: Publish to rolling release
     needs: build
+    if: github.event_name == 'push'
     runs-on: ubuntu-latest
     timeout-minutes: 15
     # Shared with build-packages.yml. GitHub keeps only the newest waiting run;
