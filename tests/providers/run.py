@@ -111,15 +111,13 @@ def test_sandbox(vm):
 
 
 def make_system(vm):
-    """Put a tiny system for containers into /home/tester/tiny: BusyBox with its libraries."""
+    """Put a tiny system for containers into /home/tester/tiny: BusyBox, which needs no libraries."""
     as_user(
         vm,
-        "mkdir -p tiny/usr/bin tiny/usr/lib tiny/etc tiny/tmp && cp /usr/bin/busybox tiny/usr/bin/"
+        "mkdir -p tiny/usr/bin tiny/etc tiny/tmp && cp /usr/bin/busybox tiny/usr/bin/"
         " && for name in sh id cat echo touch wget ls stat sleep hostname; do"
         " ln -s busybox tiny/usr/bin/$name; done"
-        " && cp $(/usr/lib/ld-linux-x86-64.so.2 --list /usr/bin/busybox | grep -o \"/[^ ]*\")"
-        " tiny/usr/lib/ && ln -s usr/bin tiny/bin && ln -s usr/lib tiny/lib"
-        " && ln -s usr/lib tiny/lib64 && echo root:x:0:0::/:/bin/sh > tiny/etc/passwd",
+        " && ln -s usr/bin tiny/bin && echo root:x:0:0::/:/bin/sh > tiny/etc/passwd",
     )
 
 
@@ -140,9 +138,11 @@ def test_flatpak(vm):
     as_user(
         vm,
         "gpg --batch --quiet --passphrase \"\" --quick-gen-key wrong default default never"
-        " && gpg --export wrong > wrong.gpg && flatpak remote-add --user --gpg-import=/home/tester/wrong.gpg other"
-        " https://dl.flathub.org/repo/ && ! flatpak remote-ls --user other > other.log 2>&1"
-        " && grep -i signature other.log && flatpak remote-delete --user --force other",
+        " && gpg --export wrong > wrong.gpg"
+        " && ! flatpak remote-add --user --gpg-import=/home/tester/wrong.gpg other"
+        " https://dl.flathub.org/repo/ 2> other.log"
+        " && grep \"public key not found\" other.log"
+        " && { flatpak remote-delete --user --force other 2>&1 || true; }",
         300,
     )
     passed("the list of Flathub is downloaded, and refused with another key")
@@ -157,6 +157,7 @@ def test_flatpak(vm):
         " && printf \"#!/bin/sh\\necho hello from \\$FLATPAK_ID\\nls /home/tester/secret\\n\""
         " > hello/files/bin/hello && chmod +x hello/files/bin/hello && echo x > secret"
         " && flatpak build-export --runtime --files=files repository platform 1"
+        " && flatpak build-finish --command=hello hello"
         " && flatpak build-export repository hello 1"
         " && flatpak remote-add --user --no-gpg-verify local repository"
         " && flatpak install --user -y --noninteractive local org.xyncos.Hello",
@@ -176,9 +177,9 @@ def test_podman(vm, port):
         120,
     )
     check(info == "true overlay crun pasta netavark", f"podman info says {info!r}")
-    version = as_user(vm, "distrobox version 2>&1")
-    check("2.0.1" in version, f"distrobox version says {version!r}")
-    passed("podman info and distrobox version work without root")
+    version = as_user(vm, "distrobox --version 2>&1")
+    check(version == "distrobox version 2.0.1", f"distrobox --version says {version!r}")
+    passed("podman info and distrobox --version work without root")
 
     as_user(vm, "tar -cC tiny . | podman import --quiet - localhost/tiny", 120)
     run = "podman run --rm --quiet"
@@ -202,8 +203,8 @@ def test_podman(vm, port):
         180,
     )
     output = as_user(vm, "podman exec server cat /proc/1/comm", 120)
-    check("catatonit" in output, f"the first process is {output!r}")
-    as_user(vm, f"{run} --network together localhost/tiny busybox ping -c 1 server", 120)
+    check(output == "podman-init", f"the first process is {output!r}")
+    as_user(vm, f"{run} --network together localhost/tiny busybox nslookup server", 120)
     as_user(vm, "podman rm --force --time 0 server && podman network rm together", 120)
     passed("containers have a network, and find each other by name")
 

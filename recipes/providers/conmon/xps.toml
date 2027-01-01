@@ -13,7 +13,7 @@ depends = ["gcc", "glib", "libseccomp", "make", "pkgconf"]
 cflags = "-O3 -march=x86-64-v3 -flto=auto"
 cxxflags = "-O3 -march=x86-64-v3 -flto=auto"
 steps = [
-  'make -j"$(nproc)" PREFIX=/usr GIT_COMMIT=',
+  'make -j"$(nproc)" PREFIX=/usr GIT_COMMIT= DISABLE_SYSTEMD=1',
   'install -Dm755 bin/conmon "$PKGDIR/usr/bin/conmon"',
   'grep -rlZP "\A\x7fELF" "$PKGDIR/usr" | xargs -0 strip --strip-unneeded',
   'install -Dm644 LICENSE "$PKGDIR/usr/share/licenses/conmon/LICENSE"',

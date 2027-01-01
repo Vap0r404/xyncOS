@@ -1,21 +1,23 @@
 [package]
 name = "nftables"
 version = "1.1.7"
-release = 1
+release = 2
 description = "Firewall"
 license = "GPL-2.0-only"
 source = "https://www.netfilter.org/pub/nftables/nftables-1.1.7.tar.xz"
 sha256 = "a6fbf060d8d4fff001517a2b94f356bb4366bfbf0ba366366f9d27cc38caa58f"
-depends = ["dinit", "glibc", "libmnl", "libnftnl", "xync-filesystem"]
+depends = ["dinit", "glibc", "jansson", "libmnl", "libnftnl", "xync-filesystem"]
 
 [build]
-depends = ["bison", "flex", "gcc", "libmnl", "libnftnl", "linux-headers", "make", "pkgconf"]
+depends = [
+  "bison", "flex", "gcc", "jansson", "libmnl", "libnftnl", "linux-headers", "make", "pkgconf",
+]
 cflags = "-O3 -march=x86-64-v3 -flto=auto"
 steps = [
   '''
   ./configure --prefix=/usr --libdir=/usr/lib --bindir=/usr/bin --sbindir=/usr/bin \
     --sysconfdir=/etc --disable-static --disable-debug --with-mini-gmp --without-cli \
-    --without-json --without-xtables --disable-man-doc
+    --with-json --without-xtables --disable-man-doc
   ''',
   'make -j"$(nproc)"',
   'make install DESTDIR="$PKGDIR"',

@@ -41,6 +41,8 @@ steps = [
   'ninja -C build',
   'DESTDIR="$PKGDIR" ninja -C build install',
   'rm -rf "$PKGDIR"/usr/lib/{systemd,sysusers.d,tmpfiles.d} "$PKGDIR"/usr/share/{fish,gdm}',
+  # For csh, for systemd's crash reports, and for developers who have Python.
+  'rm -f "$PKGDIR/etc/profile.d/flatpak.csh" "$PKGDIR"/usr/bin/flatpak-{bisect,coredumpctl}',
   'cp -r "$RECIPE_DIR/files/." "$PKGDIR"',
   'rm -rf "$PKGDIR"/usr/share/{doc,info}',
   'grep -rlZP "\A\x7fELF" "$PKGDIR/usr" | xargs -0 strip --strip-unneeded',
