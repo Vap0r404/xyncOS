@@ -10,7 +10,7 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/Vap0r404/xyncOS/releases/download/x86_64_v3-rolling/xyncos-rolling-x86_64_v3.iso"><b>Download the ISO</b></a>
+  <a href="https://github.com/Vap0r404/xyncOS/releases/download/iso-rolling/xyncos-rolling-x86_64_v3.iso"><b>Download the ISO</b></a>
   · <a href="#try-it">Try it</a>
   · <a href="#how-it-boots">How it boots</a>
   · <a href="#build-it-yourself">Build it yourself</a>
@@ -89,7 +89,7 @@ and encryption. For unattended installs, it takes a
 You need a PC or VM with **UEFI**, an **x86-64-v3** processor (most since about 2015), an
 internet connection, and at least 10 GiB of disk space.
 
-1. Download the [ISO](https://github.com/Vap0r404/xyncOS/releases/download/x86_64_v3-rolling/xyncos-rolling-x86_64_v3.iso).
+1. Download the [ISO](https://github.com/Vap0r404/xyncOS/releases/download/iso-rolling/xyncos-rolling-x86_64_v3.iso).
 2. Turn Secure Boot off in the VM or firmware settings, and start the ISO.
 3. Log in as `root`. There is no password.
 4. Run `xcellent`. A network cable works by itself; for Wi-Fi, connect with `iwctl` first.
