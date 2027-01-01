@@ -150,6 +150,7 @@ shellcheck -x path/to/script.sh  # add -s bash if the file has no shebang
   SHA-256 is then the one of the `git archive` tar, as described in `build-recipe.py`.
 - Steps run in order in one `bash` shell, from the unpacked source tree, with
   `CFLAGS`, `CXXFLAGS`, `LDFLAGS`, `PKGDIR`, `RECIPE_DIR` and `VERSION` set.
+  Of the environment, they only see where the tools are and how to reach the network.
 - Install into `$PKGDIR` only, never the build host's `/`.
 - Declare runtime dependencies in `package.depends` and build dependencies in
   `build.depends`. Target glibc and dinit: do
