@@ -1,0 +1,21 @@
+[package]
+name = "bc"
+version = "1.08.2"
+release = 1
+description = "Calculator for any precision, also used to build the kernel"
+license = "GPL-3.0-or-later"
+source = "https://ftp.gnu.org/gnu/bc/bc-1.08.2.tar.gz"
+sha256 = "ae470fec429775653e042015edc928d07c8c3b2fc59765172a330d3d87785f86"
+depends = ["glibc", "ncurses", "readline"]
+
+[build]
+depends = ["gcc", "make"]
+cflags = "-O3 -march=x86-64-v3 -flto=auto"
+steps = [
+  './configure --prefix=/usr --libdir=/usr/lib --libexecdir=/usr/lib --with-readline',
+  'make -j"$(nproc)"',
+  'make DESTDIR="$PKGDIR" install',
+  'rm -rf "$PKGDIR"/usr/share/{doc,info}',
+  'grep -rlZP "\A\x7fELF" "$PKGDIR/usr" | xargs -0 strip --strip-unneeded',
+  'install -Dm644 -t "$PKGDIR/usr/share/licenses/bc" COPYING',
+]

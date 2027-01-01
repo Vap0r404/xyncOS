@@ -1,9 +1,9 @@
 #!/usr/bin/env bash
 # Build a disk image of an installed xyncOS, for the tests in secure-boot/,
-# btrfs-network/ and graphics/.
+# btrfs-network/, graphics/ and self-hosting/.
 #
 # Usage: build-disk.sh [--dry-run] --repository DIR
-#          (--old-kernel FILE | --btrfs | --graphics) --output DIR
+#          (--old-kernel FILE | --btrfs | --graphics | --devel) --output DIR
 #   --repository  directory from get-packages.py, with xps, all packages, and the key that
 #                 their index is signed with
 #   --old-kernel  another kernel, older than linux-mainline. It is installed first,
@@ -12,6 +12,7 @@
 #   --btrfs       install linux-mainline on Btrfs, in the subvolume @, with the network
 #                 packages. The image has a repository with the other packages.
 #   --graphics    like --btrfs, with xync-wayland-base, sway and a user named tester
+#   --devel       like --btrfs, with base-devel, rust and a user named tester
 #   --output      new directory for disk.img and mok.cer, the certificate to enroll
 #
 # Runs without root. The boot files are made by the hooks in the xync-boot package.
@@ -23,6 +24,7 @@ repository=
 old_kernel=
 btrfs=false
 graphics=false
+devel=false
 output=
 esp_mib=256
 root_mib=2048
@@ -46,6 +48,7 @@ while [ $# -gt 0 ]; do
     --dry-run) dry_run=true ;;
     --btrfs) btrfs=true ;;
     --graphics) btrfs=true graphics=true ;;
+    --devel) btrfs=true devel=true ;;
     --repository | --old-kernel | --output)
       [ $# -ge 2 ] || die "$1 needs a value"
       name="${1#--}"
@@ -63,7 +66,8 @@ done
 [ -n "$output" ] || die "--output is missing"
 [ ! -e "$output" ] || die "$output already exists"
 if $btrfs; then
-  [ -z "$old_kernel" ] || die "--old-kernel does not go together with --btrfs or --graphics"
+  [ -z "$old_kernel" ] || die "--old-kernel does not go together with the other kinds of images"
+  if $graphics && $devel; then die "--graphics and --devel do not go together"; fi
 else
   [ -r "$old_kernel" ] || die "cannot read the old kernel: ${old_kernel:-none given}"
 fi
@@ -102,6 +106,10 @@ if $btrfs; then
     packages+=(sway vulkan-tools xync-wayland-base)
     repository_files=()
     root_mib=6144
+  elif $devel; then
+    packages+=(base-devel opendoas rust)
+    repository_files=()
+    root_mib=8192
   else
     # Something to install in the VM.
     repository_files=("$repository"/{dbus,expat,iwd,readline,wireless-regdb}-*.xps)
@@ -148,7 +156,7 @@ run sed -i 's/^root:!:/root::/' "$rootfs/etc/shadow"
 for service in "${services[@]}"; do
   run ln -s "../$service" "$rootfs/etc/dinit.d/boot.d/$service"
 done
-if $graphics && ! $dry_run; then
+if { $graphics || $devel; } && ! $dry_run; then
   # The same groups that xcellent adds a user to.
   echo "tester:x:1000:1000::/home/tester:/bin/sh" >> "$rootfs/etc/passwd"
   echo "tester:x:1000:" >> "$rootfs/etc/group"

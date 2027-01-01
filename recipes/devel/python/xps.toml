@@ -1,0 +1,46 @@
+[package]
+name = "python"
+version = "3.15.3"
+release = 1
+description = "Python programming language"
+license = "PSF-2.0"
+source = "https://github.com/python/cpython.git"
+commit = "3c3c05ec04b647b404a16fc93ec6ab8bd2e1e2d3"
+sha256 = "ca97cf456bd01bd677dc08ee927807b8b9b3f6f3e73c452602ccd0f2f3f7a8a0"
+depends = [
+  "bzip2", "expat", "glibc", "libffi", "ncurses", "openssl", "readline", "sqlite",
+  "util-linux", "xz", "zlib", "zstd",
+]
+
+[build]
+depends = [
+  "bzip2", "expat", "gcc", "libffi", "make", "ncurses", "openssl", "pkgconf", "readline",
+  "sqlite", "util-linux", "xz", "zlib", "zstd",
+]
+# LTO is an option of configure, so that it is not used for the modules of users.
+cflags = "-O3 -march=x86-64-v3"
+steps = [
+  '''
+  ./configure --prefix=/usr --libdir=/usr/lib --enable-shared --with-lto \
+    --enable-loadable-sqlite-extensions --with-system-expat --without-ensurepip \
+    --without-static-libpython --with-dbmliborder= \
+    --with-tzpath=/usr/share/zoneinfo
+  ''',
+  'make -j"$(nproc)"',
+  # It compiles the modules too. With SOURCE_DATE_EPOCH these files have a checksum of the
+  # source and not its date, which changes in the package.
+  'make DESTDIR="$PKGDIR" install',
+  'cd "$PKGDIR/usr/lib/python${VERSION%.*}"',
+  # Modules that failed to build are only a warning.
+  'for name in _bz2 _ctypes _curses _hashlib _lzma _sqlite3 _ssl _uuid _zstd pyexpat readline zlib; do compgen -G "lib-dynload/$name.*.so" > /dev/null; done',
+  # Large, and only for the development of Python.
+  'rm -rf test idlelib turtledemo tkinter config-*/libpython*.a',
+  # pip must not change the files of packages. Use python -m venv instead.
+  'install -Dm644 "$RECIPE_DIR/EXTERNALLY-MANAGED" EXTERNALLY-MANAGED',
+  'cd "$OLDPWD"',
+  'rm -f "$PKGDIR"/usr/bin/idle*',
+  'ln -s python3 "$PKGDIR/usr/bin/python"',
+  'chmod -R u+w "$PKGDIR"',
+  'grep -rlZP "\A\x7fELF" "$PKGDIR/usr" | xargs -0 strip --strip-unneeded',
+  'install -Dm644 LICENSE "$PKGDIR/usr/share/licenses/python/LICENSE"',
+]

@@ -1,0 +1,23 @@
+[package]
+name = "linux-headers"
+# The kernel keeps its interface to programs compatible, so this does not need to be the
+# version of linux-mainline.
+version = "7.4.0"
+release = 1
+description = "Headers of the kernel, which the headers of glibc need"
+license = "GPL-2.0-only WITH Linux-syscall-note"
+source = "https://cdn.kernel.org/pub/linux/kernel/v7.x/linux-7.4.tar.xz"
+sha256 = "59e4a4492710120c2bbbb4308a230137d40e5c3addfda656ef443153f02c5db6"
+
+[build]
+depends = ["gcc", "make"]
+steps = [
+  'make mrproper',
+  'make ARCH=x86 headers',
+  'find usr/include -type f ! -name "*.h" -delete',
+  'install -d "$PKGDIR/usr"',
+  'cp -r usr/include "$PKGDIR/usr"',
+  # That one belongs to libdrm, which has its own.
+  'rm -rf "$PKGDIR/usr/include/drm"',
+  'install -Dm644 -t "$PKGDIR/usr/share/licenses/linux-headers" COPYING LICENSES/exceptions/Linux-syscall-note',
+]

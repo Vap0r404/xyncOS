@@ -1,0 +1,22 @@
+[package]
+name = "make"
+version = "4.4.1"
+release = 1
+description = "Runs the steps to build a program"
+license = "GPL-3.0-or-later"
+source = "https://ftp.gnu.org/gnu/make/make-4.4.1.tar.gz"
+sha256 = "dd16fb1d67bfab79a72f5e8390735c49e3e8e70b4945a15ab1f81ddb78658fb3"
+depends = ["glibc"]
+
+[build]
+depends = ["gcc", "make"]
+# Its copy of getopt is not valid in C23, the default of GCC.
+cflags = "-O3 -march=x86-64-v3 -flto=auto -std=gnu17"
+steps = [
+  './configure --prefix=/usr --libdir=/usr/lib --libexecdir=/usr/lib --disable-nls --without-guile',
+  'make -j"$(nproc)"',
+  'make DESTDIR="$PKGDIR" install',
+  'rm -rf "$PKGDIR"/usr/share/{doc,info}',
+  'grep -rlZP "\A\x7fELF" "$PKGDIR/usr" | xargs -0 strip --strip-unneeded',
+  'install -Dm644 -t "$PKGDIR/usr/share/licenses/make" COPYING',
+]

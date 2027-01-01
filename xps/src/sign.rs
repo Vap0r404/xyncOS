@@ -30,8 +30,12 @@ pub fn keygen() -> Result<()> {
     Ok(())
 }
 
-/// Write the signature of a file to FILE.sig.
-pub fn sign(file: &Path, key_env: Option<&str>, key_file: Option<&Path>) -> Result<()> {
+/// Fail if this file has no secret key.
+pub fn check_key(key_file: &Path) -> Result<()> {
+    secret_key(None, Some(key_file)).map(drop)
+}
+
+fn secret_key(key_env: Option<&str>, key_file: Option<&Path>) -> Result<SigningKey> {
     let (secret, source) = match (key_env, key_file) {
         (Some(name), None) => {
             (std::env::var(name).with_context(|| format!("cannot read ${name}"))?, name.to_owned())
@@ -44,8 +48,14 @@ pub fn sign(file: &Path, key_env: Option<&str>, key_file: Option<&Path>) -> Resu
     };
     // Never put the text itself in a message.
     let seed = decode(SECRET, &secret).with_context(|| format!("no secret key in {source}"))?;
+    Ok(SigningKey::from_bytes(&seed))
+}
+
+/// Write the signature of a file to FILE.sig.
+pub fn sign(file: &Path, key_env: Option<&str>, key_file: Option<&Path>) -> Result<()> {
+    let key = secret_key(key_env, key_file)?;
     let data = fs::read(file).with_context(|| format!("cannot read {}", file.display()))?;
-    let signature = SigningKey::from_bytes(&seed).sign(&data);
+    let signature = key.sign(&data);
     let output = file.with_added_extension("sig");
     root::write_atomic(&output, &format!("{}\n", encode(SIGNATURE, &signature.to_bytes())))?;
     println!("Wrote {}", output.display());

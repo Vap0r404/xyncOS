@@ -1,0 +1,40 @@
+[package]
+name = "perl"
+version = "5.44.0"
+release = 1
+description = "Programming language for text, which many build tools are written in"
+license = "Artistic-1.0-Perl OR GPL-1.0-or-later"
+source = "https://www.cpan.org/src/5.0/perl-5.44.0.tar.xz"
+sha256 = "505cf43912e9480495c344c70260452e32aa2a73c546a026b3f100053b23ce91"
+depends = ["glibc", "libxcrypt"]
+
+[build]
+depends = ["gcc", "libxcrypt", "make"]
+# No LTO: modules are compiled with the same options later, on the computer of the user.
+cflags = "-O3 -march=x86-64-v3"
+steps = [
+  # Modules from CPAN that users install go to site_perl, and those of packages to
+  # vendor_perl. The names do not change with a new patch release.
+  '''
+  ./Configure -des -Dprefix=/usr -Dvendorprefix=/usr -Dusethreads -Duseshrplib \
+    -Doptimize="$CFLAGS" -Dcf_by=xyncOS -Dcf_email=root@localhost -Dmyhostname=xyncos \
+    -Dperladmin=root@localhost -Dcf_time="$(date -u -d "@$SOURCE_DATE_EPOCH")" \
+    -Dscriptdir=/usr/bin -Dinc_version_list=none -Dman1ext=1perl -Dman3ext=3perl \
+    -Dprivlib=/usr/share/perl5/core_perl -Darchlib=/usr/lib/perl5/5.44/core_perl \
+    -Dsitelib=/usr/share/perl5/site_perl -Dsitearch=/usr/lib/perl5/5.44/site_perl \
+    -Dvendorlib=/usr/share/perl5/vendor_perl -Dvendorarch=/usr/lib/perl5/5.44/vendor_perl \
+    -Dman1dir=/usr/share/man/man1 -Dman3dir=/usr/share/man/man3 \
+    -Dlibpth="/usr/lib /usr/lib/x86_64-linux-gnu" -Dlocincpth= -Dloclibpth= \
+    -Dlibswanted="pthread dl m crypt util c" \
+    -Dnoextensions="DB_File GDBM_File NDBM_File ODBM_File"
+  ''',
+  'make -j"$(nproc)"',
+  'make DESTDIR="$PKGDIR" install',
+  # Modules of users are linked to these.
+  'grep "^libs=" config.sh | grep -qv "gdbm\|-ldb"',
+  'rm "$PKGDIR/usr/bin/perl$VERSION"',
+  'find "$PKGDIR" -name .packlist -delete',
+  'chmod -R u+w "$PKGDIR"',
+  'grep -rlZP "\A\x7fELF" "$PKGDIR/usr" | xargs -0 strip --strip-unneeded',
+  'install -Dm644 -t "$PKGDIR/usr/share/licenses/perl" Artistic Copying',
+]

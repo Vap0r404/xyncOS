@@ -1,0 +1,25 @@
+[package]
+name = "meson"
+version = "1.13.1"
+release = 1
+description = "Build system that is easy to read"
+license = "Apache-2.0"
+source = "https://github.com/mesonbuild/meson/releases/download/1.13.1/meson-1.13.1.tar.gz"
+sha256 = "5d9174368bcbd90902a8283311ac28f8d8a4aca7e0a01a8da4d547917add3cf2"
+depends = ["ninja", "python"]
+
+[build]
+# The directory has the version of our Python, so increase `release` after an update of it.
+steps = [
+  'python="$(sed -n "s/^version = \"\(3\.[0-9]*\)\..*/\1/p" "$RECIPE_DIR/../python/xps.toml")"',
+  'packages="$PKGDIR/usr/lib/python$python/site-packages"',
+  'install -d "$packages"',
+  'cp -r mesonbuild "$packages/"',
+  'find "$packages" -name __pycache__ -prune -exec rm -r {} +',
+  '''printf '%s\n' '#!/usr/bin/python3' 'import sys' '' 'from mesonbuild.mesonmain import main' '' 'sys.exit(main())' > meson''',
+  'install -Dm755 meson "$PKGDIR/usr/bin/meson"',
+  'install -Dm644 man/meson.1 "$PKGDIR/usr/share/man/man1/meson.1"',
+  'install -Dm644 data/shell-completions/bash/meson "$PKGDIR/usr/share/bash-completion/completions/meson"',
+  'install -Dm644 data/shell-completions/zsh/_meson "$PKGDIR/usr/share/zsh/site-functions/_meson"',
+  'install -Dm644 COPYING "$PKGDIR/usr/share/licenses/meson/COPYING"',
+]

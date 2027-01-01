@@ -1,0 +1,25 @@
+[package]
+name = "sqlite"
+version = "3.55.0"
+release = 1
+description = "Database in a single file, as a library and a command"
+license = "blessing"
+source = "https://github.com/sqlite/sqlite.git"
+commit = "65ceee7c97b1ec3db2c2e76a78f3c254abc1d473"
+sha256 = "eceaf4754cfc2e377613c03c04729c0d980bf6e55771a6d616e2a613566b26ce"
+depends = ["glibc", "ncurses", "readline", "zlib"]
+
+[build]
+depends = ["gcc", "make", "ncurses", "readline", "zlib"]
+cflags = "-O3 -march=x86-64-v3 -flto=auto -DSQLITE_ENABLE_COLUMN_METADATA=1 -DSQLITE_ENABLE_UNLOCK_NOTIFY -DSQLITE_ENABLE_DBSTAT_VTAB=1 -DSQLITE_SECURE_DELETE"
+steps = [
+  '''
+  ./configure --prefix=/usr --libdir=/usr/lib --disable-static --disable-tcl --enable-fts4 \
+    --enable-fts5 --enable-rtree --enable-session --soname=legacy
+  ''',
+  'make -j"$(nproc)"',
+  'make DESTDIR="$PKGDIR" install',
+  'install -Dm644 sqlite3.1 "$PKGDIR/usr/share/man/man1/sqlite3.1"',
+  'grep -rlZP "\A\x7fELF" "$PKGDIR/usr" | xargs -0 strip --strip-unneeded',
+  'install -Dm644 LICENSE.md "$PKGDIR/usr/share/licenses/sqlite/LICENSE.md"',
+]

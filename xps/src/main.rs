@@ -1,6 +1,7 @@
 //! xps, the xync packaging system.
 
 mod btrfs;
+mod build;
 mod db;
 mod hooks;
 mod package;
@@ -29,7 +30,7 @@ struct Cli {
     command: Command,
 }
 
-#[derive(Args)]
+#[derive(Args, Default)]
 pub struct InstallOptions {
     /// Replace existing files that no package owns
     #[arg(long)]
@@ -50,6 +51,7 @@ enum Command {
     Info { package: String },
     /// Install packages and their dependencies
     Install {
+        /// Names of packages in the repository, or paths of .xps files
         #[arg(required = true)]
         packages: Vec<String>,
         #[command(flatten)]
@@ -75,6 +77,21 @@ enum Command {
         /// Only show what would be deleted
         #[arg(long)]
         dry_run: bool,
+    },
+    /// Build a package from a recipe, into the current directory
+    Build {
+        /// The recipe
+        #[arg(default_value = "xps.toml")]
+        recipe: PathBuf,
+        /// Install the package too
+        #[arg(long)]
+        install: bool,
+        /// Do not check that what the build needs is installed
+        #[arg(long)]
+        no_check: bool,
+        /// Sign the package with the secret key in this file, and write the signature to FILE.sig
+        #[arg(long, value_name = "FILE")]
+        sign_key: Option<PathBuf>,
     },
     /// Print a new pair of keys to sign a repository with
     Keygen,
@@ -109,6 +126,10 @@ fn main() -> Result<()> {
         }
         Command::Prune { .. } if !root.is_live() => bail!("prune only works on the live root"),
         Command::Prune { keep, dry_run } => btrfs::prune(&root, keep, dry_run),
+        Command::Build { recipe, install, no_check, sign_key } => {
+            let options = build::Options { install, no_check, sign_key: sign_key.as_deref() };
+            build::build(&root, &recipe, &options)
+        }
         Command::Keygen => sign::keygen(),
         Command::Sign { file, key_env, key_file } => {
             sign::sign(&file, key_env.as_deref(), key_file.as_deref())

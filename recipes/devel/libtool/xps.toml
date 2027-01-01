@@ -1,0 +1,20 @@
+[package]
+name = "libtool"
+version = "2.6.2"
+release = 1
+description = "Helps packages that use Autoconf to build libraries"
+license = "GPL-2.0-or-later WITH Libtool-exception"
+source = "https://ftp.gnu.org/gnu/libtool/libtool-2.6.2.tar.xz"
+sha256 = "2ef1067c16c97db930fd740cc9bc3d3ba9a583804ae5ac42cc3e8719e49e191e"
+# libltdl has the library and its headers.
+depends = ["autoconf", "automake", "bash", "libltdl"]
+
+[build]
+depends = ["autoconf", "automake", "gcc", "m4", "make"]
+steps = [
+  './configure --prefix=/usr --libdir=/usr/lib --disable-static --disable-ltdl-install',
+  'make -j"$(nproc)"',
+  'make DESTDIR="$PKGDIR" install',
+  'rm -rf "$PKGDIR/usr/share/info"',
+  'install -Dm644 COPYING "$PKGDIR/usr/share/licenses/libtool/COPYING"',
+]
