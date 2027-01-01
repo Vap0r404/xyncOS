@@ -250,7 +250,7 @@ def test_restart(vm):
         found = vm.run(f"findmnt -no OPTIONS {path}").split(",")
         check(set(options.split(",")) <= set(found), f"{path} is mounted with {found}")
     check(as_user(vm, "hello") == "Hello, world!", "hello is gone")
-    as_user(vm, "podman run --rm localhost/tiny true", 120)
+    as_user(vm, "podman run --rm localhost/tiny id", 120)
     passed("everything still works after a restart")
 
     name = vm.run("ls /.snapshots")
