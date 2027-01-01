@@ -37,6 +37,7 @@ import json
 import os
 import re
 import shutil
+import socket
 import subprocess
 import sys
 import tempfile
@@ -83,6 +84,15 @@ def command(*arguments, **options):
 def check(condition, message):
     if not condition:
         raise Failure(message)
+
+
+def answer(port):
+    """Connect to a port of this computer, and return the first 7 bytes, or none after 10 s."""
+    with socket.create_connection(("127.0.0.1", port), timeout=10) as connection:
+        try:
+            return connection.recv(7)
+        except OSError:
+            return b""
 
 
 class Test:
@@ -350,28 +360,24 @@ class Test:
         """Connect to the system over its network, as another computer does."""
         rules = vm.run("nft list chain inet xync input")
         check("policy drop" in rules, f"the firewall is off: {rules}")
-        # A second network namespace is the other computer.
-        vm.run("ip netns add other && ip link add near type veth peer name far netns other")
-        vm.run("ip addr add 10.9.9.1/24 dev near && ip link set near up")
-        vm.run("ip -n other addr add 10.9.9.2/24 dev far && ip -n other link set far up")
         vm.run("dinitctl start sshd", 90)
-        connect = "ip netns exec other timeout 5 bash -c 'head -c 7 < /dev/tcp/10.9.9.1/22'"
-        vm.run("ip netns exec other ping -c 1 -W 10 10.9.9.1")
-        vm.run(f"! {connect}")
+        # It makes its keys first.
+        vm.run("until head -c 7 < /dev/tcp/127.0.0.1/22 | grep -q SSH-2.0; do sleep 1; done", 90)
+        port = vm.forward(22)
+        check(answer(port) == b"", "the SSH server is reachable")
         vm.run("ln -s ../nftables.available/ssh.nft /etc/nftables.d/ && dinitctl restart nftables")
-        check(vm.run(connect) == "SSH-2.0", "the SSH server is not reachable")
+        check(answer(port) == b"SSH-2.0", "the SSH server is not reachable")
         # Connections from here still work.
         vm.run("curl -fsSI https://github.com > /dev/null", 60)
         # With a mistake in one file, nothing is allowed, instead of everything.
-        vm.run("echo 'add rule inet xync allowed tcp dport nonsense accept' > /etc/nftables.d/x.nft")
+        broken = "add rule inet xync allowed tcp dport nonsense accept"
+        vm.run(f"echo '{broken}' > /etc/nftables.d/x.nft")
         vm.run("! dinitctl restart nftables")
-        vm.run(f"! {connect}")
+        check(answer(port) == b"", "the SSH server is reachable with broken rules")
         vm.run("dmesg | grep -q 'firewall: mistake in the rules'")
         vm.run("rm /etc/nftables.d/x.nft && dinitctl start nftables")
-        check(vm.run(connect) == "SSH-2.0", "the corrected rules are not used")
+        check(answer(port) == b"SSH-2.0", "the corrected rules are not used")
         vm.run("rm /etc/nftables.d/ssh.nft && dinitctl restart nftables && dinitctl stop sshd")
-        vm.run(f"! {connect}")
-        vm.run("ip link del near; ip netns del other")
         self.passed("the firewall refuses connections, and SSH can be allowed")
 
     def unlock(self, vm, wrong=False):

@@ -123,6 +123,15 @@ class Machine:
             self.monitor.sendall(f"sendkey {name} {hold}\n".encode())
             time.sleep(0.5)
 
+    def forward(self, port):
+        """Make a port of the VM reachable from this computer only, and return its port here."""
+        with socket.socket() as free:
+            free.bind(("127.0.0.1", 0))
+            number = free.getsockname()[1]
+        self.monitor.sendall(f"hostfwd_add tcp:127.0.0.1:{number}-:{port}\n".encode())
+        time.sleep(1)
+        return number
+
     def send(self, line):
         self.serial.sendall(f"{line}\n".encode())
 
