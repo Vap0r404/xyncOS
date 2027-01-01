@@ -1,0 +1,29 @@
+[package]
+name = "gsettings-desktop-schemas"
+version = "51.0"
+release = 1
+description = "Names and defaults of the settings that desktop programs share"
+license = "LGPL-2.1-or-later"
+source = "https://download.gnome.org/sources/gsettings-desktop-schemas/51/gsettings-desktop-schemas-51.0.tar.xz"
+sha256 = "1e2419a5f21d26c324b28ae1c00e29e9175e8b596fff385a04c2172b36652226"
+depends = ["xync-filesystem"]
+
+[build]
+depends = ["gcc", "glib", "meson", "ninja", "pkgconf"]
+cflags = "-O3 -march=x86-64-v3 -flto=auto"
+cxxflags = "-O3 -march=x86-64-v3 -flto=auto"
+steps = [
+  '''
+  meson setup build --prefix=/usr --libdir=lib --sbindir=bin --libexecdir=lib \
+    --sysconfdir=/etc --localstatedir=/var --buildtype=plain --wrap-mode=nodownload \
+    -Dintrospection=false
+  ''',
+  'ninja -C build',
+  'DESTDIR="$PKGDIR" ninja -C build install',
+  # Our defaults. gtk3 packages the compiled list, so increase its release after a change.
+  '''
+  install -Dm644 -t "$PKGDIR/usr/share/glib-2.0/schemas" "$RECIPE_DIR/50_xyncos.gschema.override"
+  rm -f "$PKGDIR/usr/share/glib-2.0/schemas/gschemas.compiled"
+  ''',
+  'install -Dm644 COPYING "$PKGDIR/usr/share/licenses/gsettings-desktop-schemas/COPYING"',
+]
