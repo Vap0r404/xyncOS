@@ -44,6 +44,14 @@ pub struct InstallOptions {
     ignore_missing_deps: bool,
 }
 
+impl InstallOptions {
+    fn args(&self) -> Vec<&'static str> {
+        let flags =
+            [(self.overwrite, "--overwrite"), (self.ignore_missing_deps, "--ignore-missing-deps")];
+        flags.into_iter().filter(|(is_set, _)| *is_set).map(|(_, flag)| flag).collect()
+    }
+}
+
 #[derive(Subcommand)]
 enum Command {
     /// Download the repository index, and the lists of the other sources
@@ -51,6 +59,9 @@ enum Command {
         /// Only the lists of the other sources, which does not need root
         #[arg(long)]
         others: bool,
+        /// Only for xps itself: only the repository index
+        #[arg(long, conflicts_with = "others", hide = true)]
+        ours: bool,
     },
     /// Search names and descriptions in all sources
     Search {
@@ -157,7 +168,7 @@ fn main() -> Result<()> {
     }
     let root = Root::open(&cli.root)?;
     match cli.command {
-        Command::Sync { others } => sync(&root, others),
+        Command::Sync { others, ours } => sync(&root, others, ours),
         Command::Search { query } => {
             as_user(&root, &["search", "--", &query], || sources::search(&root, &query))
         }
@@ -230,14 +241,20 @@ fn refresh(root: &Root) {
     }
 }
 
-fn sync(root: &Root, others: bool) -> Result<()> {
+fn sync(root: &Root, others: bool, ours: bool) -> Result<()> {
     if others {
         return as_user(root, &["sync", "--others"], || sources::sync(root));
     }
+    // Root does only what needs root. The rest stays here, because doas forgets the environment,
+    // for example the proxy.
     if needs_root(root) {
-        return become_root();
+        become_root(&["sync", "--ours"])?;
+        return sources::sync(root);
     }
     repo::sync(root)?;
+    if ours {
+        return Ok(());
+    }
     match Invoker::find()? {
         Some(invoker) if root.is_live() => invoker.run(&["sync", "--others"]),
         _ => Ok(()),
@@ -285,10 +302,13 @@ fn install(root: &Root, packages: &[String], options: &InstallOptions) -> Result
     }
     if !ours.is_empty() {
         if needs_root(root) {
-            return become_root();
+            let names = ours.iter().map(String::as_str);
+            let args = ["install"].into_iter().chain(options.args()).chain(["--"]).chain(names);
+            become_root(&args.collect::<Vec<_>>())?;
+        } else {
+            transaction::install(root, &ours, options)?;
+            refresh(root);
         }
-        transaction::install(root, &ours, options)?;
-        refresh(root);
     }
     if others.is_empty() {
         return Ok(());
@@ -303,7 +323,8 @@ fn upgrade(root: &Root, all: bool, others: bool, options: &InstallOptions) -> Re
     }
     ensure!(!all || root.is_live(), "other sources only work in the running system");
     if needs_root(root) {
-        return become_root();
+        become_root(&["upgrade"].into_iter().chain(options.args()).collect::<Vec<_>>())?;
+        return if all { sources::upgrade(root) } else { Ok(()) };
     }
     transaction::upgrade(root, options)?;
     if !all {
@@ -334,10 +355,12 @@ fn remove(root: &Root, packages: &[String]) -> Result<()> {
     }
     if !ours.is_empty() {
         if needs_root(root) {
-            return become_root();
+            let names = ours.iter().map(String::as_str);
+            become_root(&["remove", "--"].into_iter().chain(names).collect::<Vec<_>>())?;
+        } else {
+            transaction::remove(root, &ours)?;
+            refresh(root);
         }
-        transaction::remove(root, &ours)?;
-        refresh(root);
     }
     if others.is_empty() {
         return Ok(());

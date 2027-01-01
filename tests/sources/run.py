@@ -209,7 +209,8 @@ def test_upgrade(vm):
     places = [output.find(text) for text in ["Created snapshot", *(
         f"Upgrading what is from {name}" for name in ("Flathub", "Arch", "Debian", "Nix"))]]
     check(-1 not in places and places == sorted(places), f"wrong order: {places}\n{output}")
-    check("did not work" not in output and "error:" not in output, f"xps failed: {output}")
+    for text in ("did not work", "error:", "cannot update the programs"):
+        check(text not in output, f"xps failed: {output}")
     passed("xps upgrade --all upgrades ours with a snapshot, and then the other sources")
 
 

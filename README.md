@@ -12,12 +12,15 @@
 <p align="center">
   <a href="https://github.com/Vap0r404/xyncOS/releases/download/iso-rolling/xyncos-rolling-x86_64_v3.iso"><b>Download the ISO</b></a>
   · <a href="#try-it">Try it</a>
+  · <a href="#one-xps-for-every-source">Software</a>
   · <a href="#how-it-boots">How it boots</a>
   · <a href="#build-it-yourself">Build it yourself</a>
 </p>
 
 **xyncOS**, or the "**x**86-64-v3 **y**ielding **n**ative **c**ontinuity **OS**", is a rolling x86 Linux distribution that is not based on another one. It has its own
-package manager, its own installer, and a boot chain that works with Secure Boot turned on.
+package manager, its own installer, and a boot chain that works with Secure Boot turned on. Its
+more than 280 packages are built from source, with a few exceptions such as firmware, and what
+we do not package is one command away: from Flathub, Arch, Debian or Nix.
 
 > [!WARNING]
 > xyncOS is young. It is tested in virtual machines, not yet on physical PCs or real graphics
@@ -27,12 +30,16 @@ package manager, its own installer, and a boot chain that works with Secure Boot
 
 - **Undo for updates.** Every install, upgrade and removal takes a Btrfs snapshot first.
   `xps rollback` brings the old system back.
+- **One command for all software.** `xps` installs our own packages, and drives Flatpak, Nix, and
+  Arch and Debian in containers. The same program can be there from more than one of them.
 - **Secure Boot without the pain.** Each computer makes its own signing key. You approve it
   once, and every kernel update after that is signed for you.
 - **Final mainline kernels.** New Linux releases are picked up automatically, never release
   candidates. The previous kernel stays in the boot menu.
-- **A small core.** dinit instead of systemd, and packages built for `x86-64-v3`
+- **A small core.** `glibc` and dinit instead of systemd, and packages built for `x86-64-v3`
   processors.
+- **Signed packages.** The list of packages has an Ed25519 signature, and every download a
+  checksum in that list.
 - **Encryption if you want it.** *xcellent* can encrypt everything except for the boot files
   with LUKS2. Each start then asks for your passphrase.
 - **Friendly to Windows.** To dual-boot, *xcellent* only formats the one partition that you
@@ -50,7 +57,7 @@ desktops with the same look, and `Super+Return` opens a terminal, `Super+D` the 
 | [SwayFX](https://github.com/WillPower3309/swayfx) | tiles windows like i3, with blur and shadows. Very slow without a 3D graphics card, for example in most VMs | `xync-session sway` |
 
 Their settings are in `~/.config`. To add another one later, run for example
-`doas xps install xync-desktop-niri`.
+`xps install xync-desktop-niri`.
 
 ## In the terminal
 
@@ -127,10 +134,10 @@ Windows stays in the boot menu.
 ## xps, the package manager
 
 ```bash
-xps sync                # get the list of packages
-xps search wi-fi        # find one
+xps sync                # get the lists of packages
+xps search wi-fi        # find one, in all sources
 xps install iwd         # take a snapshot, then install
-xps upgrade             # take a snapshot, then update everything
+xps upgrade --all       # take a snapshot, then update everything, from all sources
 xps rollback            # list the snapshots, or go back to one
 xps prune --dry-run     # see which old snapshots would be deleted
 ```
@@ -140,6 +147,50 @@ download is checked against the SHA-256 checksum in that list. `xps` keeps the n
 snapshots, which you can change in `/etc/xps/xps.conf`: `/usr/share/xps/xps.conf` shows all
 settings. It also refuses to remove a shell that somebody logs in with.
 
+Run it as yourself. If it needs to change the system, it asks for your password with `doas`.
+
+### One xps for every source
+
+`xps install NAME` installs our own package. If we have none, it shows who else does, and you
+choose. Or name the source yourself:
+
+| Source | For example | What is behind it |
+| --- | --- | --- |
+| xyncOS | `xps install neovim` | our own packages, with snapshots and rollback |
+| [Flathub](https://flathub.org) | `xps install flathub:org.mozilla.firefox` | Flatpak, each app in a sandbox |
+| [Arch](https://archlinux.org) and the AUR | `xps install arch:yay` | Arch in a container, with Distrobox and Podman |
+| [Debian](https://www.debian.org) | `xps install debian:htop` | Debian stable in a container |
+| [Nix](https://nixos.org) | `xps install nix:ripgrep` | the Nix profile of one user |
+
+```text
+$ xps list git
+Sources of git:
+
+[xyncOS]   git  Installed      2.98.0-1  <- starts by default
+[Flathub]  -    Not available
+[Arch]     git  Installed      2.98.0-1
+[Debian]   git  Not installed  1:2.47.3-0+deb13u1
+[Nix]      git  Not installed  2.98.0
+```
+
+```bash
+xps run arch:git status     # start the one from Arch, just now
+xps default git arch        # or whenever you type git
+xps remove arch:git         # ours stays
+```
+
+- `xps` asks before it installs the same program a second time. In the launcher, the others then
+  have a label, such as "Firefox (Arch)".
+- Your choice is only for you. Root and the scripts of the system always use our programs.
+- **Nobody checks the recipes in the AUR.** `xps` shows you each one, and only builds it if you
+  say yes. Programs from Arch, Debian and Nix can use all of your files.
+- Nothing from other sources runs as root. Snapshots do not cover it, because it is in `/home`.
+
+The desktops bring all of this along. Without one, run `xps install xync-providers`, and log in
+again. Nix is for one user, whom `doas nix-setup USER` chooses if there is more than one.
+
+### Shell and root
+
 The shell is `zsh`, with suggestions, colours and completion. Your own settings go to `~/.zshrc`.
 
 To run commands as root, use `doas`.
@@ -147,7 +198,7 @@ It remembers your password for 5 minutes in the same shell, until you log out or
 
 ## Build software
 
-`doas xps install base-devel` adds compilers for C and C++, CMake, Meson, Python and everything
+`xps install base-devel` adds compilers for C and C++, CMake, Meson, Python and everything
 else that is needed to build most programs. `rust` and `cargo` are in the package `rust`.
 
 You can also make your own packages, as with `makepkg` on Arch. A recipe says where the source
@@ -155,7 +206,7 @@ is and which steps build it, and [`recipes/`](recipes) has many examples:
 
 ```bash
 xps build my-program/xps.toml            # makes my-program-1.0-1-x86_64_v3.xps
-doas xps install ./my-program-1.0-1-x86_64_v3.xps
+xps install ./my-program-1.0-1-x86_64_v3.xps
 ```
 
 The steps never run as root, and a package from a file is also installed with a snapshot. Only
@@ -166,14 +217,16 @@ build and install what you trust: its programs run with your rights.
 ```mermaid
 flowchart LR
     A[UEFI firmware] -->|trusts Microsoft| B[shim]
-    B -->|trusts your key| C[Limine]
+    B -->|trusts your key| C[Limine, with SBAT]
     C --> D[Signed kernel image]
     D --> E[dinit]
     E --> F[xyncOS]
 ```
 
 `shim` is the loader from Fedora, unchanged. Limine and the kernel image are signed with the
-key that was made on your computer. The key never leaves it.
+key that was made on your computer. The key never leaves it. The loader in front of the kernel
+is our own, small, and tested with broken images. The package `xync-boot` keeps all of this up
+to date.
 
 ## What is in this repository
 

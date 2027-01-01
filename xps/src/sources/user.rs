@@ -214,11 +214,11 @@ fn program() -> Result<PathBuf> {
     })
 }
 
-/// Start this program again as root, with the same arguments. doas asks for the password.
-pub fn become_root() -> Result<()> {
+/// Start this program again as root, which changes our own packages. doas asks for the password.
+pub fn become_root(args: &[&str]) -> Result<()> {
     let status = Command::new("/usr/bin/doas")
         .arg(program()?)
-        .args(std::env::args_os().skip(1))
+        .args(args)
         .status()
         .context("this needs root, and doas cannot run")?;
     if !status.success() {

@@ -276,7 +276,7 @@ our own packages, and shows where else a program exists.
 - It drives the real tools (Flatpak, Distrobox with Podman, Nix), and does not convert packages.
   The boxes are called `arch` and `debian`.
 - Nothing of this may ever run as root. If root was called through `doas`, `Invoker::run` starts
-  xps again as that user. If a user changes our own packages, `become_root` starts it with `doas`.
+  xps again as that user. If a user changes our own packages, `become_root` does only that part with `doas`.
 - Start tools through `User::command`, which finds only those of the system. Scripts of ours that
   users run set `PATH=/usr/bin` for the same reason, because `xps default` puts scripts into
   `~/.local/bin`, which `xps/profile.sh` puts first. Root always gets our programs.
