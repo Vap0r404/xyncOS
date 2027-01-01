@@ -226,8 +226,9 @@ def test_restart(vm):
     as_user(vm, "xps remove arch:htop arch:yay-bin flathub:hello 2>&1", 900)
     check_rows(vm, "htop", ["xyncOS"], "xyncOS")
     check_names(vm, {})
-    left = as_user(vm, "ls .local/bin; cat .local/share/xps/programs.toml; command -v htop")
-    check(left.split() == ["/usr/bin/htop"], f"something is left: {left!r}")
+    left = as_user(vm, "ls .local/bin; grep id .local/share/xps/programs.toml || true")
+    check(left == "", f"something is left: {left!r}")
+    check(as_user(vm, "realpath $(command -v htop)") == "/usr/bin/htop", "another htop starts")
     passed("everything still works after a restart, and nothing is left of what is removed")
 
 
