@@ -74,6 +74,7 @@ def check_names(vm, expected):
 def test_lists(vm):
     vm.run("install -d -m 700 -o tester -g tester /home/tester && mkdir -p /.snapshots")
     vm.run("echo 'permit nopass tester' >> /etc/doas.conf")
+    vm.run("test \"$(bash -c 'cat <(echo works)')\" = works && echo works > /dev/stderr")
     # It needs root for our own packages, and gets that from doas.
     vm.run("xps sync && xps install xync-providers htop 2>&1", 1500)
     output = as_user(vm, "xps sync 2>&1", LONG)
