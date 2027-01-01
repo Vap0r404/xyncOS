@@ -6,6 +6,7 @@ cargo-c clang-18 cmake
 docbook-xml docbook-xsl docbook-xsl-ns docbook5-xml dwarves
 flex
 gawk gcc-mingw-w64-x86-64 gettext glslang-tools gperf groff
+itstool
 kmod
 libarchive-tools libblkid-dev libbz2-dev libcap-dev libclang-18-dev libclc-18 libclc-18-dev libcrypt-dev
 less libdbus-1-dev libelf-dev libexpat1-dev libext2fs-dev libgdbm-dev libgmp-dev libllvmspirvlib-18-dev liblzma-dev liblzo2-dev
