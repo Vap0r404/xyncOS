@@ -41,6 +41,7 @@ steps = [
   'rm -f "$PKGDIR"/usr/bin/idle*',
   'ln -s python3 "$PKGDIR/usr/bin/python"',
   'chmod -R u+w "$PKGDIR"',
-  'grep -rlZP "\A\x7fELF" "$PKGDIR/usr" | xargs -0 strip --strip-unneeded',
+  # Compiled modules can have these bytes too.
+  'grep -rlZP --exclude="*.pyc" "\A\x7fELF" "$PKGDIR/usr" | xargs -0 strip --strip-unneeded',
   'install -Dm644 LICENSE "$PKGDIR/usr/share/licenses/python/LICENSE"',
 ]

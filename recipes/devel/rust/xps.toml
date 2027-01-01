@@ -13,11 +13,12 @@ depends = ["gcc", "gcc-libs", "glibc", "zlib"]
 [build]
 steps = [
   '''
-  ./install.sh --prefix=/usr --sysconfdir=/etc --destdir="$PKGDIR" --disable-ldconfig \
+  ./install.sh --prefix=/usr --destdir="$PKGDIR" --disable-ldconfig \
     --components=rustc,cargo,rust-std-x86_64-unknown-linux-gnu,clippy-preview,rustfmt-preview
   ''',
   # These are for its uninstaller, and have the path of the build.
   'rm "$PKGDIR"/usr/lib/rustlib/{components,install.log,manifest-*,rust-installer-version,uninstall.sh}',
+  'install -Dm644 -t "$PKGDIR/usr/share/bash-completion/completions" "$PKGDIR/usr/etc/bash_completion.d/cargo"',
   'rm -rf "$PKGDIR/usr/share/doc" "$PKGDIR/usr/etc"',
   'install -Dm644 -t "$PKGDIR/usr/share/licenses/rust" COPYRIGHT LICENSE-APACHE LICENSE-MIT',
 ]

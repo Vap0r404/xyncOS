@@ -10,7 +10,7 @@ use std::collections::{BTreeMap, HashMap};
 use std::ffi::OsStr;
 use std::fs::{self, File, Permissions};
 use std::io::{self, ErrorKind};
-use std::os::unix::fs::{MetadataExt, PermissionsExt, chown, symlink};
+use std::os::unix::fs::{MetadataExt, OpenOptionsExt, PermissionsExt, chown, symlink};
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 use std::thread::sleep;
@@ -18,7 +18,7 @@ use std::time::{Duration, SystemTime};
 
 use anyhow::{Context, Result, bail, ensure};
 use flate2::{Compression, write::GzEncoder};
-use rustix::fs::Mode;
+use rustix::fs::{Mode, OFlags};
 use serde::Deserialize;
 use tempfile::NamedTempFile;
 
@@ -293,9 +293,11 @@ fn build_as_user(recipe: &Path, directory: &Path) -> Result<()> {
             )
         })?;
     chown(directory, Some(uid), Some(gid))?;
-    let mut command = clean_command("unshare", directory);
+    // If this program ends early, for example with Ctrl+C, the build has to end too.
+    let mut command = clean_command("setpriv", directory);
+    command.args(["--pdeathsig=KILL", "--", "unshare", "--pid", "--fork", "--mount-proc", "--ipc"]);
     // Its own session, because it could read what root types in the terminal otherwise.
-    command.args(["--pid", "--fork", "--kill-child", "--mount-proc", "--ipc", "setsid", "setpriv"]);
+    command.args(["setsid", "setpriv", "--pdeathsig=KILL"]);
     command.arg(format!("--reuid={uid}")).arg(format!("--regid={gid}"));
     command.args(["--clear-groups", "--no-new-privs", "--"]);
     // The dependencies were checked already.
@@ -320,12 +322,18 @@ fn find_user(accounts: &str, name: &str) -> Option<(u32, u32)> {
 
 /// Copy the package out of the build directory, if it is what the recipe says.
 fn deliver(archive: &Path, output: &Path, info: &PackageInfo) -> Result<()> {
-    // Root gets it from another user, who could have left a link.
-    ensure!(archive.symlink_metadata()?.is_file(), "the build left no package");
+    // Root gets it from another user, who could have left a link or a pipe.
+    let flags = OFlags::NOFOLLOW | OFlags::NONBLOCK;
+    let mut built = File::options()
+        .read(true)
+        .custom_flags(flags.bits() as i32)
+        .open(archive)
+        .context("the build left no package")?;
+    ensure!(built.metadata()?.is_file(), "the build left no package");
     let directory = output.parent().context("no current directory")?;
     let mut partial = NamedTempFile::new_in(directory)
         .with_context(|| format!("cannot write to {}", directory.display()))?;
-    io::copy(&mut File::open(archive)?, &mut partial)?;
+    io::copy(&mut built, &mut partial)?;
     partial.as_file().set_permissions(Permissions::from_mode(0o644))?;
     let built = Package::open(partial.path())?.metadata.package;
     ensure!(

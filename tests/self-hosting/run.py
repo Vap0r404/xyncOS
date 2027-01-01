@@ -9,7 +9,7 @@ Microsoft's keys. The tests check that:
   - a normal user can build GNU Hello from its source on the internet, and root can install the
     package from its file, after a snapshot
   - `xps build --install` by root builds as the user xps-build, who cannot read passwords,
-    change the system or become root, and who has no processes left afterwards
+    change the system or become root, and who has no processes left afterwards, also if xps is stopped
   - a recipe of xyncOS that uses Meson can be built
   - C, C++, Rust, Python, Perl, CMake, Meson, Autoconf and Libtool work, and so do the
     programs that they make
@@ -119,6 +119,13 @@ def test_isolation(vm):
     vm.run("! ps -u xps-build -o pid=,args= && ! pgrep -f 'sleep 4321'")
     vm.run("! ls -d /tmp/xps-build-* 2> /dev/null")
     passed("root builds as another user, who can change nothing and leaves nothing")
+
+    # Like Ctrl+C in the middle of a build.
+    recipe = f"{WORK}/recipes/toolchain/xps.toml"
+    vm.run(f"cd /root && ! timeout -s INT 15 xps build {recipe} > stopped.log 2>&1", 60)
+    vm.run("grep -q '^+ cmake' /root/stopped.log && sleep 1 && ! ps -u xps-build -o pid=,args=")
+    vm.run("ls -d /tmp/xps-build-toolchain-* && rm -r /tmp/xps-build-toolchain-*")
+    passed("a build ends when xps is stopped")
 
 
 def test_build(vm, name, timeout):
