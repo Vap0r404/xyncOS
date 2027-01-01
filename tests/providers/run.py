@@ -199,7 +199,7 @@ def test_podman(vm, port):
     # A network of containers, where they find each other by name.
     as_user(
         vm,
-        "podman network create together && podman run --detach --init --name server"
+        "podman network create --ipv6 together && podman run --detach --init --name server"
         " --network together localhost/tiny sleep 1000 && "
         f"{run} --network together localhost/tiny wget -q -O - {url}",
         180,

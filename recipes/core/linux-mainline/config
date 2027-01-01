@@ -277,6 +277,8 @@ CONFIG_FUSE_FS=y
 CONFIG_TUN=y
 CONFIG_VETH=y
 CONFIG_BRIDGE=m
+# The firewall rules for the networks of containers mark connections.
+CONFIG_NF_CONNTRACK_MARK=y
 CONFIG_POSIX_MQUEUE=y
 CONFIG_CGROUPS=y
 CONFIG_CGROUP_PIDS=y
