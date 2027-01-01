@@ -121,10 +121,8 @@ def create_certificate(directory):
 def test_certificates(vm, server):
     # xps also trusts a built-in list, so `xps sync` does not test the package's list.
     # Test that one here, without the certificates of the host.
-    # Messages of the kernel go to the same console, and would end up inside of this output.
-    vm.run("dmesg --console-off")
     encoded = vm.run(f"gzip -c {CERTIFICATES} | base64", 120)
-    vm.run("dmesg --console-on")
+    # Errors and other messages go to the same console.
     full_line = re.compile("[A-Za-z0-9+/]{76}")
     damaged = [line for line in encoded.split("\n")[:-1] if not full_line.fullmatch(line)]
     if damaged:

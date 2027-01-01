@@ -88,6 +88,12 @@ def near(color, other, distance=24):
     return all(abs(a - b) <= distance for a, b in zip(color, other, strict=True))
 
 
+def launcher_visible(width, pixels):
+    """Look for the upper edge of the launcher, a long green line above the middle."""
+    rows = (pixels[width * y : width * (y + 1)] for y in range(200, 350))
+    return any(sum(near(p, (0x3E, 0xCF, 0x9A)) for p in row) > 300 for row in rows)
+
+
 def installed(test, vm):
     """Check what xcellent set up. Runs as root."""
     check(b"type:  xync-session Hyprland" in vm.raw, "the login does not explain it")
@@ -182,8 +188,13 @@ def session(test, vm, name, logs, unknown_card=False):
         )
         vm.key("meta_l-d")
         wait(vm, "pidof fuzzel > /dev/null", "Super+D does not open the launcher")
-        time.sleep(15)
-        screenshot(vm, logs / f"{name}-programs.ppm")
+        # SwayFX needs most of a minute for it without a 3D graphics card.
+        for _ in range(60):
+            if launcher_visible(*screenshot(vm, logs / f"{name}-programs.ppm")):
+                break
+            time.sleep(3)
+        else:
+            raise Failure("the launcher is not on the screen")
         vm.key("esc")
         test.passed(f"{name}: the keys open the terminal and the launcher, and mako takes messages")
 

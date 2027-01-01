@@ -199,6 +199,10 @@ def fetch_source(package, directory, sources):
     return tarball
 
 
+# 1980-01-01, the first date that a zip file can have.
+OLDEST_DATE = 315532800
+
+
 def extract(tarball, directory):
     """Unpack the tarball and return the source tree's top directory."""
     directory.mkdir()
@@ -394,7 +398,8 @@ def build(recipe, recipe_dir, output, packages, sources):
             print(f"==> Fetching {recipe['package']['source']}", flush=True)
             source = extract(fetch_source(recipe["package"], work, sources), work / "source")
             # The top directory's timestamp comes from the tarball, so it is stable.
-            mtime = int(source.stat().st_mtime)
+            # gzip and zip cannot store 1970, the date of sources without one.
+            mtime = max(int(source.stat().st_mtime), OLDEST_DATE)
         else:
             source = work / "source"
             source.mkdir()
