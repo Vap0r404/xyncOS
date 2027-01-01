@@ -1,9 +1,9 @@
 #!/usr/bin/env bash
 # Build a disk image of an installed xyncOS, for the tests in secure-boot/,
-# btrfs-network/, graphics/ and self-hosting/.
+# btrfs-network/, graphics/, self-hosting/ and providers/.
 #
 # Usage: build-disk.sh [--dry-run] --repository DIR
-#          (--old-kernel FILE | --btrfs | --graphics | --devel) --output DIR
+#          (--old-kernel FILE | --btrfs | --graphics | --devel | --providers) --output DIR
 #   --repository  directory from get-packages.py, with xps, all packages, and the key that
 #                 their index is signed with
 #   --old-kernel  another kernel, older than linux-mainline. It is installed first,
@@ -13,6 +13,9 @@
 #                 packages. The image has a repository with the other packages.
 #   --graphics    like --btrfs, with xync-wayland-base, sway and a user named tester
 #   --devel       like --btrfs, with base-devel, rust and a user named tester
+#   --providers   like --btrfs, with a user named tester, and /home in the subvolume @home,
+#                 as xcellent does, so that rollback leaves it alone. The repository in the image has
+#                 everything in DIR, such as xync-providers to install.
 #   --output      new directory for disk.img and mok.cer, the certificate to enroll
 #
 # Runs without root. The boot files are made by the hooks in the xync-boot package.
@@ -25,6 +28,7 @@ old_kernel=
 btrfs=false
 graphics=false
 devel=false
+providers=false
 output=
 esp_mib=256
 root_mib=2048
@@ -49,6 +53,7 @@ while [ $# -gt 0 ]; do
     --btrfs) btrfs=true ;;
     --graphics) btrfs=true graphics=true ;;
     --devel) btrfs=true devel=true ;;
+    --providers) btrfs=true providers=true ;;
     --repository | --old-kernel | --output)
       [ $# -ge 2 ] || die "$1 needs a value"
       name="${1#--}"
@@ -67,7 +72,11 @@ done
 [ ! -e "$output" ] || die "$output already exists"
 if $btrfs; then
   [ -z "$old_kernel" ] || die "--old-kernel does not go together with the other kinds of images"
-  if $graphics && $devel; then die "--graphics and --devel do not go together"; fi
+  kinds=0
+  for kind in $graphics $devel $providers; do
+    if $kind; then kinds=$((kinds + 1)); fi
+  done
+  [ "$kinds" -le 1 ] || die "--graphics, --devel and --providers do not go together"
 else
   [ -r "$old_kernel" ] || die "cannot read the old kernel: ${old_kernel:-none given}"
 fi
@@ -109,6 +118,10 @@ if $btrfs; then
   elif $devel; then
     packages+=(base-devel opendoas rust)
     repository_files=()
+    root_mib=8192
+  elif $providers; then
+    packages+=(opendoas)
+    repository_files=("$repository"/*.xps)
     root_mib=8192
   else
     # Something to install in the VM.
@@ -156,12 +169,14 @@ run sed -i 's/^root:!:/root::/' "$rootfs/etc/shadow"
 for service in "${services[@]}"; do
   run ln -s "../$service" "$rootfs/etc/dinit.d/boot.d/$service"
 done
-if { $graphics || $devel; } && ! $dry_run; then
+if { $graphics || $devel || $providers; } && ! $dry_run; then
   # The same groups that xcellent adds a user to.
   echo "tester:x:1000:1000::/home/tester:/bin/sh" >> "$rootfs/etc/passwd"
   echo "tester:x:1000:" >> "$rootfs/etc/group"
   echo "tester::19000:0:99999:7:::" >> "$rootfs/etc/shadow"
   sed -i -E 's/^((audio|power|seat):.*:)$/\1tester/' "$rootfs/etc/group"
+  # Like xcellent, after making the account.
+  XPS_ROOT="$rootfs" "$rootfs/usr/lib/xps/hooks/subordinate-ids"
 fi
 if ! $dry_run; then
   mkdir -p "$rootfs/etc/kernel" "$rootfs/root/repository"
@@ -170,6 +185,9 @@ if ! $dry_run; then
   # The old kernel may have its character sets as modules, which are not installed.
   printf '%s\n' "LABEL=xyncos-root / $type $mount_options 0 1" \
     "LABEL=XYNC-ESP /boot vfat umask=0077,iocharset=default 0 2" >> "$rootfs/etc/fstab"
+  if $providers; then
+    echo "LABEL=xyncos-root /home btrfs subvol=@home 0 0" >> "$rootfs/etc/fstab"
+  fi
   echo 'repository = "file:///root/repository"' > "$rootfs/etc/xps/xps.conf"
   cp "$repository"/repo.toml{,.sig} "${repository_files[@]}" "$rootfs/root/repository/"
 fi
@@ -202,15 +220,24 @@ truncate -s "${root_mib}M" "$work/root.img"
 if $btrfs; then
   mkdir "$work/top"
   mv "$rootfs" "$work/top/@"
+  subvolumes=(--subvol rw:@)
+  if $providers; then
+    mkdir "$work/top/@home"
+    subvolumes+=(--subvol rw:@home)
+  fi
   # A helper of D-Bus is not readable, not even for a normal user who owns the file.
   run chmod -R u+r "$work/top/@"
   # Use the packaged mkfs.btrfs with the packaged libraries. Older versions do not have
   # --subvol. The variables are for the shell that fakeroot starts, which sets
   # LD_LIBRARY_PATH for its own library.
+  # mkfs.btrfs reads the owners in a way that fakeroot does not notice, unless it has to make
+  # the same image every time. That is what the other two variables are for.
   # shellcheck disable=SC2016
-  run fakeroot sh -c 'lib=$1/@/usr/lib; exec "$lib/ld-linux-x86-64.so.2" \
-    --library-path "$lib:$LD_LIBRARY_PATH" "$1/@/usr/bin/mkfs.btrfs" -q -L xyncos-root \
-    --rootdir "$1" --subvol rw:@ "$2"' sh "$work/top" "$work/root.img"
+  run env SOURCE_DATE_EPOCH="$(date +%s)" DETERMINISTIC_SEED=1 \
+    fakeroot sh -c 'top=$1 lib=$1/@/usr/lib; shift; exec "$lib/ld-linux-x86-64.so.2" \
+    --library-path "$lib:$LD_LIBRARY_PATH" "$top/@/usr/bin/mkfs.btrfs" -q -L xyncos-root \
+    --rootdir "$top" "$@"' sh "$work/top" "${subvolumes[@]}" \
+    --uuid "$(cat /proc/sys/kernel/random/uuid)" "$work/root.img"
 else
   run fakeroot mke2fs -q -t ext4 -L xyncos-root -d "$rootfs" "$work/root.img"
 fi

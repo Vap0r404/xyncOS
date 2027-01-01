@@ -1,0 +1,30 @@
+[package]
+name = "appstream"
+version = "1.2.4"
+release = 1
+description = "Library for the descriptions of programs in software catalogs"
+license = "LGPL-2.1-or-later AND GPL-2.0-or-later"
+source = "https://www.freedesktop.org/software/appstream/releases/AppStream-1.2.4.tar.xz"
+sha256 = "2c47e781e9c51962bb4b37e5f016aa975f39be016d880878c5778215a737e551"
+depends = ["curl", "glib", "glibc", "libfyaml", "libxml2", "libxmlb", "zstd"]
+
+[build]
+depends = [
+  "curl", "gcc", "glib", "gperf", "libfyaml", "libxml2", "libxmlb", "meson", "ninja", "pkgconf",
+  "xsltproc", "zstd",
+]
+cflags = "-O3 -march=x86-64-v3 -flto=auto"
+cxxflags = "-O3 -march=x86-64-v3 -flto=auto"
+steps = [
+  '''
+  meson setup build --prefix=/usr --libdir=lib --sbindir=bin --libexecdir=lib \
+    --sysconfdir=/etc --localstatedir=/var --buildtype=plain --wrap-mode=nodownload \
+    -Dstemming=false -Dsystemd=false -Dgir=false -Dapidocs=false -Dinstall-docs=false \
+    -Dman=false -Dbash-completion=false -Ddisplay-detection=none -Dblake3-support=false
+  ''',
+  'ninja -C build',
+  'DESTDIR="$PKGDIR" ninja -C build install',
+  'rm -rf "$PKGDIR"/usr/share/{doc,info}',
+  'grep -rlZP "\A\x7fELF" "$PKGDIR/usr" | xargs -0 strip --strip-unneeded',
+  'install -Dm644 COPYING "$PKGDIR/usr/share/licenses/appstream/COPYING"',
+]

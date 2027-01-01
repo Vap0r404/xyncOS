@@ -18,6 +18,10 @@ mount_once devpts nosuid,noexec,gid=5,mode=0620 devpts /dev/pts
 mount_once tmpfs nosuid,nodev,mode=1777 tmpfs /dev/shm
 
 # Present only when the kernel or the firmware supports them.
+if [ -d /sys/fs/cgroup ]; then
+  mount_once cgroup2 nosuid,noexec,nodev,nsdelegate cgroup2 /sys/fs/cgroup ||
+    echo "early-init: cannot mount the control groups, which containers need" >&2
+fi
 if [ -d /sys/kernel/security ]; then
   mount_once securityfs nosuid,noexec,nodev securityfs /sys/kernel/security
 fi
@@ -31,6 +35,15 @@ type="$(awk '$2 == "/" { type = $3 } END { print type }' /proc/mounts)"
 [ "$type" = overlay ] || mount -o remount,rw /
 # A missing data disk must not keep the system from starting.
 mount -a || echo "early-init: some filesystems in /etc/fstab were not mounted" >&2
+# The programs of Nix are in /home, so that snapshots and `xps rollback` leave them alone, but
+# they only work at /nix. Only root can make these directories.
+if [ -d /home/.nix ] && [ -d /nix ] && ! mountpoint -q /nix; then
+  { mount --bind /home/.nix /nix && mount -o remount,bind,nosuid,nodev /nix; } ||
+    echo "early-init: cannot mount /home/.nix on /nix" >&2
+fi
+# Containers see disks that are mounted later. This is the last one, because it applies to
+# everything that is mounted now.
+mount --make-rshared / || echo "early-init: cannot share the mounts with containers" >&2
 
 # `hostname` cannot read a file in every version of it.
 name="$(head -n 1 /etc/hostname)" || name=

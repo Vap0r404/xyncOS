@@ -278,6 +278,8 @@ class Test:
         check("doas reboot" in vm.run("sh -ic 'alias reboot'"), "no alias for reboot")
         check(vm.run("id -u; pwd").split() == ["1000", "/home/ada"], "the user is wrong")
         vm.run("touch ~/file")
+        check(vm.run("cat /etc/subuid /etc/subgid").split() == ["ada:100000:65536"] * 2,
+              "the user has no range of IDs for containers")
         vm.send("doas id -u")
         vm.expect("password: ")
         vm.send(USER_PASSWORD)
@@ -478,6 +480,7 @@ class Test:
         vm.login("box", "root", ROOT_PASSWORD)
         check_secure_boot(vm)
         desktop.installed(self, vm)
+        desktop.providers(self, vm)
         desktop.icons(self, vm)
         desktop.session(self, vm, "hyprland", self.logs)
         desktop.install_others(self, vm, "/dev/vda")

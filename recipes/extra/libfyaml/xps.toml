@@ -1,0 +1,27 @@
+[package]
+name = "libfyaml"
+version = "0.9.6"
+release = 1
+description = "Library for YAML files"
+license = "MIT"
+source = "https://github.com/pantoniou/libfyaml/releases/download/v0.9.6/libfyaml-0.9.6.tar.gz"
+sha256 = "a59cc3331e2eb903ec36933ad52a45888041cac31e44f553a00511131242c483"
+depends = ["glibc"]
+
+[build]
+depends = ["gcc", "make", "pkgconf"]
+cflags = "-O3 -march=x86-64-v3 -flto=auto"
+cxxflags = "-O3 -march=x86-64-v3 -flto=auto"
+steps = [
+  '''
+  ./configure --prefix=/usr --libdir=/usr/lib --bindir=/usr/bin --sbindir=/usr/bin \
+    --libexecdir=/usr/lib --sysconfdir=/etc --localstatedir=/var --disable-static --disable-network
+  ''',
+  'make -j"$(nproc)"',
+  'make install DESTDIR="$PKGDIR"',
+  'rm -f "$PKGDIR"/usr/lib/*.la',
+  'rm "$PKGDIR/usr/bin/fy-testsuite"',
+  'rm -rf "$PKGDIR"/usr/share/{doc,info}',
+  'grep -rlZP "\A\x7fELF" "$PKGDIR/usr" | xargs -0 strip --strip-unneeded',
+  'install -Dm644 LICENSE "$PKGDIR/usr/share/licenses/libfyaml/LICENSE"',
+]

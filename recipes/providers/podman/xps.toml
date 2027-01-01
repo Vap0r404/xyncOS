@@ -1,0 +1,42 @@
+[package]
+name = "podman"
+version = "6.2.1"
+release = 1
+description = "Runs containers without root and without a service"
+license = "Apache-2.0"
+source = "https://github.com/containers/podman/archive/refs/tags/v6.2.1.tar.gz"
+sha256 = "10a56f6a36c4f7ea19956d7298615a6ff1f46978fc36d31dfe31be14899d10fb"
+depends = [
+  "ca-certificates", "catatonit", "conmon", "crun", "fuse-overlayfs", "glibc", "gpgme",
+  "iproute2", "libgpg-error", "libseccomp", "netavark", "nftables", "passt", "shadow", "sqlite",
+  "xync-filesystem",
+]
+
+[build]
+depends = ["gcc", "go", "gpgme", "libgpg-error", "libseccomp", "make", "pkgconf", "sqlite"]
+cflags = "-O2 -march=x86-64-v3"
+cxxflags = "-O2 -march=x86-64-v3"
+steps = [
+  '''
+  # The source includes all modules, so this needs no downloads. Only what is listed here is
+  # compiled in: no systemd, and no Btrfs driver, whose subvolumes `xps rollback` cannot move.
+  export GOFLAGS="-mod=vendor -trimpath -modcacherw" GOAMD64=v3
+  export GOCACHE="$PWD/.cache" GOPATH="$PWD/.go"
+  tags="seccomp libsqlite3 exclude_graphdriver_btrfs grpcnotrace"
+  make PREFIX=/usr LIBEXECDIR=/usr/lib ETCDIR=/etc GIT_COMMIT= BUILD_INFO="$SOURCE_DATE_EPOCH" \
+    BUILDTAGS="$tags" EXTRA_LDFLAGS="-s -w" bin/podman bin/rootlessport
+  make docs
+  make install.man install.completions PREFIX=/usr DESTDIR="$PKGDIR"
+  ''',
+  'install -Dm755 bin/podman "$PKGDIR/usr/bin/podman"',
+  'install -Dm755 bin/rootlessport "$PKGDIR/usr/lib/podman/rootlessport"',
+  'find "$PKGDIR/usr/share" -name "*podman-remote*" -delete',
+  'rm -rf "$PKGDIR/usr/share/fish"',
+  '''
+  install -Dm644 vendor/go.podman.io/common/pkg/seccomp/seccomp.json \
+    "$PKGDIR/usr/share/containers/seccomp.json"
+  ''',
+  'cp -r "$RECIPE_DIR/files/." "$PKGDIR"',
+  'grep -rlZP "\A\x7fELF" "$PKGDIR/usr" | xargs -0 strip --strip-unneeded',
+  'install -Dm644 LICENSE "$PKGDIR/usr/share/licenses/podman/LICENSE"',
+]

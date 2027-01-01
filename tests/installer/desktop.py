@@ -67,6 +67,21 @@ def user(command, bus=False):
     return f"su -s /bin/sh ada -c 'export {environment}; {command}'"
 
 
+def providers(test, vm):
+    """Use the other sources of programs in the user's own shell. tests/providers/ has more."""
+    def shell(command, timeout=120):
+        return vm.run(f"su -l ada -c 'zsh -ic \"{command}\"' 2>&1", timeout)
+
+    remotes = shell("flatpak remotes --columns=name | cat")
+    check(remotes == "flathub", f"the remotes of Flatpak are {remotes!r}")
+    info = shell("podman info --format {{.Host.Security.Rootless}},{{.Store.GraphDriverName}}")
+    check(info == "true,overlay", f"podman info says {info!r}")
+    version = shell("nix --version", 600)
+    check(version.endswith("nix (Nix) 2.36.1"), f"nix --version says {version!r}")
+    vm.run("mountpoint -q /nix && [ $(stat -c %U /nix) = ada ]")
+    test.passed("Flatpak, Podman and Nix are ready for the user")
+
+
 def screenshot(vm, path):
     """Return the width of the screen and its pixels, and save them as a PPM file."""
     path.unlink(missing_ok=True)

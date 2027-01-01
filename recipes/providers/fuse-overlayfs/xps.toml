@@ -1,0 +1,26 @@
+[package]
+name = "fuse-overlayfs"
+version = "1.18"
+release = 1
+description = "Puts the layers of a container on top of each other, without root"
+license = "GPL-2.0-or-later"
+source = "https://github.com/containers/fuse-overlayfs/archive/refs/tags/v1.18.tar.gz"
+sha256 = "fdd1896c8de35a15eb14444d7880be81d635fcbbc4ad162d8bc3ccf5627aa8c7"
+depends = ["fuse3", "glibc"]
+
+[build]
+depends = ["autoconf", "automake", "fuse3", "gcc", "make", "pkgconf"]
+cflags = "-O3 -march=x86-64-v3 -flto=auto"
+cxxflags = "-O3 -march=x86-64-v3 -flto=auto"
+steps = [
+  'autoreconf -fi',
+  '''
+  ./configure --prefix=/usr --libdir=/usr/lib --bindir=/usr/bin --sbindir=/usr/bin --libexecdir=/usr/lib \
+    --sysconfdir=/etc --localstatedir=/var
+  ''',
+  'make -j"$(nproc)"',
+  'make install DESTDIR="$PKGDIR"',
+  'rm -rf "$PKGDIR"/usr/share/{doc,info}',
+  'grep -rlZP "\A\x7fELF" "$PKGDIR/usr" | xargs -0 strip --strip-unneeded',
+  'install -Dm644 COPYING "$PKGDIR/usr/share/licenses/fuse-overlayfs/COPYING"',
+]

@@ -16,6 +16,7 @@ hostname = "xyncos"
 root-password = "change this"
 
 # The desktop: "hyprland", "niri", "swayfx", or "none" for only the command line.
+# Every desktop comes with Flatpak, Podman, Distrobox and Nix.
 desktop = "hyprland"
 
 # The time zone, the language, and the keyboard layout of the text console. Desktops use the

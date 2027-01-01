@@ -1,0 +1,39 @@
+[package]
+name = "nix"
+version = "2.36.1"
+release = 1
+description = "Package manager with many command line and developer tools, for one user"
+license = "LGPL-2.1-or-later"
+source = "https://releases.nixos.org/nix/nix-2.36.1/nix-2.36.1-x86_64-linux.tar.xz"
+sha256 = "f2e2db957cdd61d1553e1080e984044413cf46c714ce06ba2e2cc9b84297e678"
+depends = ["ca-certificates", "tar", "util-linux", "xync-filesystem", "zstd"]
+
+[build]
+depends = ["tar", "zstd"]
+steps = [
+  # These are upstream's own programs, because they only work in /nix/store, and the store of
+  # cache.nixos.org has the same files. `nix` unpacks them there for the user.
+  '''
+  # .reginfo has the hashes, for `nix-store --verify --check-contents`.
+  mkdir -p "$PKGDIR/usr/lib/nix" "$PKGDIR/usr/bin"
+  tar --sort=name --mtime=@1 --owner=0 --group=0 --numeric-owner --format=posix \
+    --pax-option=delete=atime,delete=ctime -cf - .reginfo store |
+    zstd -q -19 -T0 -o "$PKGDIR/usr/lib/nix/store.tar.zst"
+  ''',
+  '''
+  store=$(echo store/*-nix-"$VERSION")
+  [ -x "$store/bin/nix" ]
+  printf 'archive=%s\nstore=%s\n' /usr/lib/nix/store.tar.zst "/nix/$store" \
+    > "$PKGDIR/usr/lib/nix/release"
+  for path in "$store"/bin/nix-*; do
+    ln -s nix "$PKGDIR/usr/bin/${path##*/}"
+  done
+  # There is no service of root here.
+  rm "$PKGDIR/usr/bin/nix-daemon"
+  ''',
+  'cp -r "$RECIPE_DIR/files/." "$PKGDIR"',
+  'install -Dm644 "$RECIPE_DIR/COPYING" "$PKGDIR/usr/share/licenses/nix/COPYING"',
+]
+
+[hooks]
+post_install = ["nix-directory"]

@@ -1,0 +1,20 @@
+#!/bin/sh
+# Give Nix to the only user of this computer. With more than one, root has to choose.
+set -eu
+
+# xps starts hooks only for the running system.
+[ "${XPS_ROOT:-/}" = / ] || exit 0
+if [ -d /home/.nix ]; then
+  owner=$(stat -c %U /home/.nix)
+  if ! id -u -- "$owner" > /dev/null 2>&1; then
+    echo "The user that owned Nix is gone. To start again: delete /home/.nix, then nix-setup USER"
+    exit 0
+  fi
+  exec /usr/bin/nix-setup "$owner"
+fi
+users=$(awk -F : '$3 >= 1000 && $3 <= 60000 { print $1 }' /etc/passwd)
+case $users in
+  '') ;;
+  *[[:space:]]*) echo "Nix is for one user. Choose who gets it: nix-setup USER" ;;
+  *) exec /usr/bin/nix-setup "$users" ;;
+esac

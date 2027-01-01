@@ -1,0 +1,28 @@
+[package]
+name = "libgpg-error"
+version = "1.62"
+release = 1
+description = "Error messages and basic functions of the GnuPG libraries"
+license = "LGPL-2.1-or-later AND GPL-2.0-or-later"
+source = "https://www.gnupg.org/ftp/gcrypt/libgpg-error/libgpg-error-1.62.tar.bz2"
+sha256 = "d83366a8b18ed79fcd8225bf5711bf7091edde40728b6a490b8ad0a7c012efd7"
+depends = ["glibc"]
+
+[build]
+depends = ["gcc", "make", "pkgconf"]
+cflags = "-O3 -march=x86-64-v3 -flto=auto"
+cxxflags = "-O3 -march=x86-64-v3 -flto=auto"
+steps = [
+  '''
+  ./configure --prefix=/usr --libdir=/usr/lib --bindir=/usr/bin --sbindir=/usr/bin \
+    --libexecdir=/usr/lib --sysconfdir=/etc --localstatedir=/var --disable-static \
+    --disable-nls --disable-languages
+  ''',
+  'make -j"$(nproc)"',
+  'make install DESTDIR="$PKGDIR"',
+  'rm -f "$PKGDIR"/usr/lib/*.la',
+  'rm -rf "$PKGDIR"/usr/share/{doc,info}',
+  'grep -rlZP "\A\x7fELF" "$PKGDIR/usr" | xargs -0 strip --strip-unneeded',
+  'install -Dm644 COPYING "$PKGDIR/usr/share/licenses/libgpg-error/COPYING"',
+  'install -Dm644 COPYING.LIB "$PKGDIR/usr/share/licenses/libgpg-error/COPYING.LIB"',
+]

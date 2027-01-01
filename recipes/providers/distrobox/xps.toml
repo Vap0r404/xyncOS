@@ -1,0 +1,22 @@
+[package]
+name = "distrobox"
+version = "2.0.1"
+release = 1
+description = "Other distributions in containers, whose programs work like those of the system"
+license = "GPL-3.0-only"
+source = "https://github.com/89luca89/distrobox/archive/refs/tags/2.0.1.tar.gz"
+sha256 = "5ada51420b326985bc16f99a1f3c6bd887a03f20ba203d7cb12d9baca3b8dbff"
+depends = ["podman", "xync-filesystem"]
+
+[build]
+depends = ["go", "make"]
+steps = [
+  '''
+  # Go checks every module that it downloads against go.sum in the source.
+  export CGO_ENABLED=0 GOAMD64=v3 GOFLAGS="-trimpath -modcacherw"
+  export GOMODCACHE="$PWD/.mod" GOCACHE="$PWD/.cache"
+  make install PREFIX=/usr DESTDIR="$PKGDIR"
+  ''',
+  'strip --strip-unneeded "$PKGDIR/usr/bin/distrobox"',
+  'install -Dm644 COPYING.md "$PKGDIR/usr/share/licenses/distrobox/COPYING.md"',
+]

@@ -1,0 +1,46 @@
+#!/bin/sh
+# Give every user a range of user and group IDs for containers without root.
+#
+# In a container, files belong to many users. Outside of it, they have IDs from the range of the
+# user who started it, which nobody else has. `useradd` does this for new users, as soon as the
+# two files exist. Ranges that are there already stay as they are.
+set -eu
+umask 022
+
+root="${XPS_ROOT:-/}"
+root="${root%/}"
+count=65536
+trap 'rm -f "$root/etc/subuid.xync" "$root/etc/subgid.xync"' EXIT
+
+for name in subuid subgid; do
+  file="$root/etc/$name"
+  new="$file.xync"
+  rm -f "$new"
+  [ -e "$file" ] || : > "$file"
+  # The lines that are missing. New ranges start after the highest one that is in use.
+  awk -v count="$count" '
+    BEGIN { FS = ":"; next_id = 100000 }
+    FILENAME == ARGV[1] {
+      known[$1] = 1
+      if ($2 + $3 > next_id) next_id = $2 + $3
+      print
+      next
+    }
+    $3 >= 1000 && $3 <= 60000 && !($1 in known) && !($3 in known) {
+      # The highest ID that the kernel has is 4294967294.
+      if (next_id + count > 4294967294) {
+        print "subordinate-ids: no IDs left for " $1 > "/dev/stderr"
+        exit 1
+      }
+      print $1 ":" next_id ":" count
+      next_id += count
+    }
+  ' "$file" "$root/etc/passwd" > "$new"
+  if cmp -s "$file" "$new"; then
+    rm -f "$new"
+  else
+    chmod 644 "$new"
+    sync "$new"
+    mv "$new" "$file"
+  fi
+done

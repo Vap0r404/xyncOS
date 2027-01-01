@@ -1,0 +1,24 @@
+[package]
+name = "passt"
+version = "2026.12.23"
+release = 1
+description = "Network for containers and virtual machines without root"
+license = "GPL-2.0-or-later AND BSD-3-Clause"
+source = "https://passt.top/passt/.git"
+commit = "4f22a85ab0d9559f92943775f746329f5b919867"
+sha256 = "fd443eed0ed446347079e982acb4ac81c172f515f66efcb5ee34d1c4607c972e"
+depends = ["glibc"]
+
+[build]
+depends = ["gcc", "make"]
+cflags = "-march=x86-64-v3 -flto=auto"
+cxxflags = "-march=x86-64-v3 -flto=auto"
+steps = [
+  # It picks the level itself, and compiles one version more for AVX2.
+  'make prefix=/usr',
+  'make install prefix=/usr DESTDIR="$PKGDIR"',
+  'rm -rf "$PKGDIR"/usr/share/{doc,info}',
+  'grep -rlZP "\A\x7fELF" "$PKGDIR/usr" | xargs -0 strip --strip-unneeded',
+  'install -Dm644 LICENSES/GPL-2.0-or-later.txt "$PKGDIR/usr/share/licenses/passt/GPL-2.0-or-later.txt"',
+  'install -Dm644 LICENSES/BSD-3-Clause.txt "$PKGDIR/usr/share/licenses/passt/BSD-3-Clause.txt"',
+]

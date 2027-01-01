@@ -1,0 +1,23 @@
+[package]
+name = "aardvark-dns"
+version = "2.1.0"
+release = 1
+description = "Lets containers find each other by name, for Podman"
+license = "Apache-2.0"
+source = "https://github.com/containers/aardvark-dns/archive/refs/tags/v2.1.0.tar.gz"
+sha256 = "daf871488603e659b0501224cf0731ac317809b1d1701fc061cb4f6ae39a894f"
+depends = ["gcc-libs", "glibc"]
+
+[build]
+depends = ["gcc", "rust"]
+steps = [
+  '''
+  # Cargo.lock pins the checksum of every crate.
+  export CARGO_HOME="$PWD/.cargo-home"
+  export RUSTFLAGS="-C target-cpu=x86-64-v3 --remap-path-prefix=$PWD=/build"
+  cargo build --release --locked
+  ''',
+  'install -Dm755 target/release/aardvark-dns "$PKGDIR/usr/lib/podman/aardvark-dns"',
+  'grep -rlZP "\A\x7fELF" "$PKGDIR/usr" | xargs -0 strip --strip-unneeded',
+  'install -Dm644 LICENSE "$PKGDIR/usr/share/licenses/aardvark-dns/LICENSE"',
+]

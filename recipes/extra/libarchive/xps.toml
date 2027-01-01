@@ -1,0 +1,27 @@
+[package]
+name = "libarchive"
+version = "3.8.12"
+release = 1
+description = "Library for tar, zip and other archives, with bsdtar"
+license = "BSD-2-Clause"
+source = "https://github.com/libarchive/libarchive/releases/download/v3.8.12/libarchive-3.8.12.tar.xz"
+sha256 = "eee4c0cd98fd69ca77fa1d8aaca8fc5ecbb93551f3f577ab4fa81cee86faa950"
+depends = ["bzip2", "glibc", "libxml2", "openssl", "xz", "zlib", "zstd"]
+
+[build]
+depends = ["bzip2", "gcc", "libxml2", "make", "openssl", "pkgconf", "xz", "zlib", "zstd"]
+cflags = "-O3 -march=x86-64-v3 -flto=auto"
+cxxflags = "-O3 -march=x86-64-v3 -flto=auto"
+steps = [
+  '''
+  ./configure --prefix=/usr --libdir=/usr/lib --bindir=/usr/bin --sbindir=/usr/bin \
+    --libexecdir=/usr/lib --sysconfdir=/etc --localstatedir=/var --disable-static \
+    --without-lz4 --without-expat --without-nettle --with-openssl --disable-acl --disable-xattr
+  ''',
+  'make -j"$(nproc)"',
+  'make install DESTDIR="$PKGDIR"',
+  'rm -f "$PKGDIR"/usr/lib/*.la',
+  'rm -rf "$PKGDIR"/usr/share/{doc,info}',
+  'grep -rlZP "\A\x7fELF" "$PKGDIR/usr" | xargs -0 strip --strip-unneeded',
+  'install -Dm644 COPYING "$PKGDIR/usr/share/licenses/libarchive/COPYING"',
+]
