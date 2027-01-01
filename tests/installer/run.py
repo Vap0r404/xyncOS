@@ -369,7 +369,7 @@ class Test:
         vm.run("ln -s ../nftables.available/ssh.nft /etc/nftables.d/ && dinitctl restart nftables")
         check(answer(port) == b"SSH-2.0", "the SSH server is not reachable")
         # Connections from here still work.
-        vm.run("curl -fsSI https://github.com > /dev/null", 60)
+        vm.run(f"curl -fsSL -o /dev/null {RELEASE}/repo.toml.sig", 60)
         # With a mistake in one file, nothing is allowed, instead of everything.
         broken = "add rule inet xync allowed tcp dport nonsense accept"
         vm.run(f"echo '{broken}' > /etc/nftables.d/x.nft")
