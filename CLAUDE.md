@@ -284,6 +284,8 @@ our own packages, and shows where else a program exists.
   the internet only through `printable`.
 - Recipes of the AUR are shown completely, and built only if the user agrees to each one.
   Never add an option that skips this, or the question about a second copy of a program.
+  Signing keys are fetched only by the full fingerprint in an approved recipe.
+- `apt-get` takes unknown names as patterns: only give it a name that `apt-cache show` printed.
 - `names.toml` lists programs whose names differ between the sources.
 - Snapshots do not cover what these tools keep in home directories.
 - After a change to this, or to a package in `recipes/providers/`, run this as a normal user. It
