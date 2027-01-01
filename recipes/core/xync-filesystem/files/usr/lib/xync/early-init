@@ -35,6 +35,8 @@ mount -a || echo "early-init: some filesystems in /etc/fstab were not mounted" >
 # `hostname` cannot read a file in every version of it.
 name="$(head -n 1 /etc/hostname)" || name=
 [ -z "$name" ] || printf %s "$name" > /proc/sys/kernel/hostname
+# Without this, programs on this computer cannot reach each other at 127.0.0.1.
+ip link set lo up || echo "early-init: cannot switch on the loopback interface" >&2
 for file in /etc/sysctl.d/*.conf; do
   # A setting that this kernel does not have must not keep the system from starting.
   [ ! -r "$file" ] || sysctl -q -p "$file" || true

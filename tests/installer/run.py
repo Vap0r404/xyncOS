@@ -360,6 +360,7 @@ class Test:
         """Connect to the system over its network, as another computer does."""
         rules = vm.run("nft list chain inet xync input")
         check("policy drop" in rules, f"the firewall is off: {rules}")
+        check("LOOPBACK,UP" in vm.run("ip link show lo"), "the loopback interface is off")
         vm.run("dinitctl start sshd", 90)
         # It makes its keys first.
         vm.run("until head -c 7 < /dev/tcp/127.0.0.1/22 | grep -q SSH-2.0; do sleep 1; done", 90)
