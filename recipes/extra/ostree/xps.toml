@@ -23,14 +23,15 @@ steps = [
   ./configure --prefix=/usr --libdir=/usr/lib --bindir=/usr/bin --sbindir=/usr/bin \
     --libexecdir=/usr/lib --sysconfdir=/etc --localstatedir=/var --disable-static \
     --with-curl --without-soup --without-soup3 --with-openssl --with-gpgme --without-avahi \
-    --without-libsystemd --without-selinux --without-dracut --without-mkinitcpio --without-composefs \
-    --disable-introspection --disable-gtk-doc --disable-man-html --with-builtin-grub2-mkconfig=no
+    --without-libsystemd --without-selinux --without-dracut --without-mkinitcpio \
+    --without-composefs --disable-introspection --disable-gtk-doc --disable-man-html
   ''',
   'make -j"$(nproc)"',
   'make install DESTDIR="$PKGDIR"',
   'rm -f "$PKGDIR"/usr/lib/*.la',
-  # xyncOS does not start from OSTree. Only the library, `ostree` and rofiles-fuse are for Flatpak.
-  'rm -rf "$PKGDIR"/usr/lib/{ostree,systemd,tmpfiles.d} "$PKGDIR"/etc/ostree "$PKGDIR"/usr/share/ostree',
+  # Without the parts that start a whole system from OSTree, such as the ones for GRUB.
+  'rm -rf "$PKGDIR"/usr/lib/{libostree,ostree,systemd,tmpfiles.d} "$PKGDIR/etc"',
+  'rm -rf "$PKGDIR/usr/share/ostree"',
   'rm -rf "$PKGDIR"/usr/share/{doc,info}',
   'grep -rlZP "\A\x7fELF" "$PKGDIR/usr" | xargs -0 strip --strip-unneeded',
   'install -Dm644 COPYING "$PKGDIR/usr/share/licenses/ostree/COPYING"',

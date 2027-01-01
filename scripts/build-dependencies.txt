@@ -14,7 +14,7 @@ libmount-dev libmpc-dev libmpfr-dev libncurses-dev libpcre2-dev libreadline-dev 
 libtool libxml2-utils libzstd-dev llvm-18-dev llvm-spirv-18
 m4 meson
 nasm ninja-build
-perl pkg-config protobuf-compiler python3-pyparsing
+perl pkg-config protobuf-compiler
 scdoc spirv-tools spirv-tools-dev
 texinfo
 uuid-dev
