@@ -7,6 +7,7 @@ on:
       - "recipes/core/**"
       - "recipes/extra/**"
       - scripts/build-dependencies.txt
+      - scripts/install-tools.sh
       - scripts/build-packages.py
       - scripts/build-recipe.py
       - scripts/published_index.py
@@ -46,11 +47,9 @@ jobs:
       # This includes what packages need to build, for those that are not published yet.
       - name: Install tools
         run: |
-          sudo apt-get update
-          { grep -v '^#' scripts/build-dependencies.txt; echo cpio fdisk mtools musl-tools openssl \
+          scripts/install-tools.sh --build cpio fdisk mtools musl-tools openssl \
             ovmf python3-virt-firmware qemu-system-x86 sbsigntool squashfs-tools systemd-boot-efi \
-            systemd-ukify xorriso; } |
-            xargs sudo apt-get install -y --no-install-recommends
+            systemd-ukify xorriso
           rustup target add "$TARGET"
 
       - name: Compile xcellent

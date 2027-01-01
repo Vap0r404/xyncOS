@@ -1,5 +1,5 @@
-# The Ubuntu packages that building all recipes needs. The workflows install them with:
-#   grep -v '^#' scripts/build-dependencies.txt | xargs sudo apt-get install -y --no-install-recommends
+# The Ubuntu packages that building all recipes needs. The workflows install them with
+# scripts/install-tools.sh --build.
 asciidoctor autoconf autoconf-archive automake autopoint
 bc bison build-essential
 cargo-c clang-18 cmake
