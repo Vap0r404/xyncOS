@@ -92,6 +92,9 @@ enum Command {
         /// Sign the package with the secret key in this file, and write the signature to FILE.sig
         #[arg(long, value_name = "FILE")]
         sign_key: Option<PathBuf>,
+        /// Only for xps itself: do the part that is not trusted, and leave the package here
+        #[arg(long, value_name = "DIR", hide = true)]
+        into: Option<PathBuf>,
     },
     /// Print a new pair of keys to sign a repository with
     Keygen,
@@ -126,7 +129,10 @@ fn main() -> Result<()> {
         }
         Command::Prune { .. } if !root.is_live() => bail!("prune only works on the live root"),
         Command::Prune { keep, dry_run } => btrfs::prune(&root, keep, dry_run),
-        Command::Build { recipe, install, no_check, sign_key } => {
+        Command::Build { recipe, into: Some(directory), .. } => {
+            build::build_into(&recipe, &directory)
+        }
+        Command::Build { recipe, install, no_check, sign_key, into: None } => {
             let options = build::Options { install, no_check, sign_key: sign_key.as_deref() };
             build::build(&root, &recipe, &options)
         }

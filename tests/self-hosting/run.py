@@ -43,10 +43,6 @@ RECIPES = TESTS.parent.parent / "recipes"
 # The host's address in the VM.
 HOST = "10.0.2.2"
 WORK = "/home/tester/work"
-AS_TESTER = (
-    "setpriv --reuid=1000 --regid=1000 --init-groups"
-    " env -i HOME=/home/tester PATH=/usr/bin SECRET=secret"
-)
 
 
 def check(condition, message):
@@ -60,7 +56,7 @@ def passed(message):
 
 def as_tester(vm, command, timeout=60):
     """Run a command as a normal user. It must not have single quotes."""
-    return vm.run(f"{AS_TESTER} sh -c '{command}'", timeout)
+    return vm.run(f"SECRET=secret busybox su tester -s /bin/sh -c '{command}'", timeout)
 
 
 class Files(http.server.SimpleHTTPRequestHandler):

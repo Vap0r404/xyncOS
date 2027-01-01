@@ -31,7 +31,7 @@ steps = [
     --disable-libquadmath --disable-libssp --disable-libitm --disable-libstdcxx-pch \
     --enable-cet --enable-checking=release --enable-default-pie --enable-default-ssp \
     --enable-linker-build-id --enable-lto --enable-plugin --with-system-zlib --with-zstd \
-    --without-isl --with-pkgversion=xyncOS \
+    --without-isl --with-pkgversion=xyncOS --with-plugin-ld=ld \
     CFLAGS_FOR_TARGET="$CFLAGS" CXXFLAGS_FOR_TARGET="$CXXFLAGS"
   ''',
   'make -j"$(nproc)"',
@@ -50,6 +50,8 @@ steps = [
   'test -e lib/bfd-plugins/liblto_plugin.so',
   'grep -rlZP "\A\x7fELF" bin lib | xargs -0 strip --strip-unneeded',
   'find . -name "*.a" -exec strip --strip-debug {} +',
+  # Ubuntu's names of the tools, such as x86_64-linux-gnu-ld, which do not exist on xyncOS.
+  'if grep -r "x86_64-linux-gnu-" bin lib; then exit 1; fi',
   'cd "$OLDPWD"',
   'install -Dm644 -t "$PKGDIR/usr/share/licenses/gcc" ../COPYING3 ../COPYING.RUNTIME',
 ]

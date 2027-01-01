@@ -7,7 +7,7 @@ license = "EPL-2.0"
 depends = [
   "autoconf", "automake", "binutils", "bison", "cmake", "file", "flex", "gcc", "git",
   "libtool", "linux-headers", "m4", "make", "meson", "ninja", "patch", "perl", "pkgconf",
-  "python", "which", "xync-base",
+  "python", "which", "xync-base", "zstd",
 ]
 
 [build]

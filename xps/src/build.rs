@@ -13,7 +13,7 @@ use std::io::{self, ErrorKind};
 use std::os::unix::fs::{MetadataExt, OpenOptionsExt, PermissionsExt, chown, symlink};
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
-use std::thread::sleep;
+use std::thread::{sleep, spawn};
 use std::time::{Duration, SystemTime};
 
 use anyhow::{Context, Result, bail, ensure};
@@ -180,20 +180,10 @@ pub fn build(root: &Root, path: &Path, options: &Options) -> Result<()> {
         .prefix(&format!("xps-build-{}-", info.name))
         .tempdir()
         .context("cannot create a build directory")?;
-    let result = if is_superuser() {
-        build_as_user(&path, directory.path()).map(|()| directory.path().join(info.filename()))
-    } else {
-        build_here(&recipe, &path, directory.path())
-    };
-    let archive = match result {
-        Ok(archive) => archive,
-        Err(error) => {
-            return Err(
-                error.context(format!("the files are kept in {}", directory.keep().display()))
-            );
-        }
-    };
-    deliver(&archive, &output, &info)?;
+    if let Err(error) = run_build(&path, directory.path()) {
+        return Err(error.context(format!("the files are kept in {}", directory.keep().display())));
+    }
+    deliver(&directory.path().join(info.filename()), &output, &info)?;
     if let Err(error) = directory.close() {
         eprintln!("warning: cannot delete the build directory: {error}");
     }
@@ -282,32 +272,69 @@ fn run(command: &mut Command) -> Result<()> {
     Ok(())
 }
 
-/// Run this program again as the build user, who leaves the package in the directory.
-fn build_as_user(recipe: &Path, directory: &Path) -> Result<()> {
-    let accounts = fs::read("/etc/passwd").context("cannot read /etc/passwd")?;
-    let (uid, gid) =
-        find_user(&String::from_utf8_lossy(&accounts), BUILD_USER).with_context(|| {
-            format!(
-                "there is no user {BUILD_USER}, which builds packages for root. \
-             Upgrade xync-filesystem, or build as a normal user"
-            )
-        })?;
-    chown(directory, Some(uid), Some(gid))?;
-    // If this program ends early, for example with Ctrl+C, the build has to end too.
-    let mut command = clean_command("setpriv", directory);
-    command.args(["--pdeathsig=KILL", "--", "unshare", "--pid", "--fork", "--mount-proc", "--ipc"]);
-    // Its own session, because it could read what root types in the terminal otherwise.
-    command.args(["setsid", "setpriv", "--pdeathsig=KILL"]);
-    command.arg(format!("--reuid={uid}")).arg(format!("--regid={gid}"));
-    command.args(["--clear-groups", "--no-new-privs", "--"]);
-    // The dependencies were checked already.
-    command.arg(std::env::current_exe()?).args(["build", "--no-check"]).arg(recipe);
-    run(command.current_dir(directory)).with_context(|| {
-        format!(
-            "the build as the user {BUILD_USER} failed. If it cannot read the recipe, \
-             build as a normal user instead, without doas"
-        )
-    })
+/// Run this program again for the part that is not trusted. It leaves the package in the
+/// directory. For root, this is another user.
+fn run_build(recipe: &Path, directory: &Path) -> Result<()> {
+    let program = std::env::current_exe()?;
+    let is_root = is_superuser();
+    let mut command = if is_root {
+        let accounts = fs::read("/etc/passwd").context("cannot read /etc/passwd")?;
+        let (uid, gid) =
+            find_user(&String::from_utf8_lossy(&accounts), BUILD_USER).with_context(|| {
+                format!(
+                    "there is no user {BUILD_USER}, which builds packages for root. \
+                     Upgrade xync-filesystem, or build as a normal user"
+                )
+            })?;
+        chown(directory, Some(uid), Some(gid))?;
+        let mut command = clean_command("unshare", directory);
+        command.args(["--pid", "--fork", "--mount-proc", "--ipc"]);
+        // This also removes all other groups.
+        command.arg(format!("--setgid={gid}")).arg(format!("--setuid={uid}"));
+        command.arg("--").arg(program);
+        command
+    } else {
+        clean_command(program, directory)
+    };
+    command.arg("build").arg("--into").arg(directory).arg(recipe).current_dir(directory);
+    if let Some(date) = std::env::var_os("SOURCE_DATE_EPOCH") {
+        command.env("SOURCE_DATE_EPOCH", date);
+    }
+    if !is_root {
+        return run(&mut command).context("the build failed");
+    }
+
+    // With the terminal itself, the build could read what root types.
+    let (mut output, writer) = io::pipe()?;
+    command.stdin(Stdio::piped()).stdout(writer.try_clone()?).stderr(writer);
+    let mut child = command.spawn().context("cannot run unshare")?;
+    // The build ends when this is closed, so also when this program is stopped.
+    let _running = child.stdin.take();
+    drop(command);
+    io::copy(&mut output, &mut io::stdout())?;
+    let status = child.wait()?;
+    ensure!(
+        status.success(),
+        "the build as the user {BUILD_USER} failed. If it cannot read the recipe, \
+         build as a normal user instead, without doas"
+    );
+    Ok(())
+}
+
+/// The part of a build that is not trusted: everything up to the finished package.
+pub fn build_into(path: &Path, directory: &Path) -> Result<()> {
+    ensure!(!is_superuser(), "the steps of a recipe never run as root");
+    // Then it is the first process of its own PID namespace, and all others end with it.
+    if std::process::id() == 1 {
+        rustix::process::setsid()?;
+        spawn(|| {
+            let _ = io::copy(&mut io::stdin(), &mut io::sink());
+            std::process::exit(1);
+        });
+    }
+    // Nothing in a build can get more rights, for example through doas.
+    rustix::thread::set_no_new_privs(true)?;
+    build_here(&Recipe::load(path)?, path, directory)
 }
 
 /// Return the IDs of a user, who must not be root.
@@ -353,8 +380,8 @@ fn deliver(archive: &Path, output: &Path, info: &PackageInfo) -> Result<()> {
     Ok(())
 }
 
-/// Build as the current user. Returns the package, which is in the directory.
-fn build_here(recipe: &Recipe, path: &Path, directory: &Path) -> Result<PathBuf> {
+/// Build as the current user, and leave the package in the directory.
+fn build_here(recipe: &Recipe, path: &Path, directory: &Path) -> Result<()> {
     // Installed files get their permissions from this.
     rustix::process::umask(Mode::from_raw_mode(0o022));
     let home = directory.join("home");
@@ -383,10 +410,9 @@ fn build_here(recipe: &Recipe, path: &Path, directory: &Path) -> Result<PathBuf>
 
     println!("Building {} {}", recipe.package.name, recipe.info().full_version());
     let script = format!("set -euo pipefail\n{}\n", recipe.build.steps.join("\n"));
-    // Nothing in a build can get more rights, for example through doas.
-    let mut command = clean_command("setpriv", &home);
+    let mut command = clean_command("bash", &home);
     command
-        .args(["--no-new-privs", "--", "bash", "-x", "-c", &script])
+        .args(["-x", "-c", &script])
         .current_dir(source)
         .env("SOURCE_DATE_EPOCH", date.to_string())
         .env("CFLAGS", &recipe.build.cflags)
@@ -415,8 +441,7 @@ fn build_here(recipe: &Recipe, path: &Path, directory: &Path) -> Result<PathBuf>
         .arg("-C")
         .arg(directory.join("staging"))
         .args(["METADATA.toml", "FILES"]);
-    run(&mut command)?;
-    Ok(archive)
+    run(&mut command)
 }
 
 /// Download the source and check it.

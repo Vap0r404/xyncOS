@@ -18,6 +18,7 @@ steps = [
   'if [ -r /etc/shadow ]; then echo "can read passwords" >> "$result"; fi',
   'if touch /usr/bin/probe; then echo "can write to the system" >> "$result"; fi',
   'if (: < /dev/tty) 2> /dev/null; then echo "can read the terminal" >> "$result"; fi',
+  'if [ -t 0 ] || [ -t 1 ] || [ -t 2 ]; then echo "has the terminal" >> "$result"; fi',
   # This program is set-user-ID, which must have no effect.
   'if doas -n true; then echo "can become root" >> "$result"; fi',
   # A program that stays in the background.
