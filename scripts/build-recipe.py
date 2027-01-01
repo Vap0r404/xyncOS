@@ -165,14 +165,25 @@ def download(package, tarball):
             out.write(chunk)
 
 
+# The server of GNU is not always reachable. This one redirects to a mirror nearby. What it
+# sends has to match the checksum in the recipe too.
+GNU_SERVER, GNU_MIRRORS = "https://ftp.gnu.org/gnu/", "https://ftpmirror.gnu.org/gnu/"
+
+
 def download_with_retries(package, tarball):
     """Download the source, and try again if the network or the server fails for a moment."""
-    for delay in (5, 20, 60, None):
+    source = package["source"]
+    for attempt, delay in enumerate((5, 20, 60, None)):
+        mirror = attempt % 2 == 1 and source.startswith(GNU_SERVER)
+        if mirror:
+            package = package | {"source": source.replace(GNU_SERVER, GNU_MIRRORS, 1)}
+        else:
+            package = package | {"source": source}
         try:
             return download(package, tarball)
         except (OSError, subprocess.CalledProcessError) as error:
             missing = isinstance(error, urllib.error.HTTPError) and error.code in (403, 404, 410)
-            if delay is None or missing:
+            if delay is None or (missing and not mirror):
                 raise
             print(f"    {error}: trying again in {delay} s", file=sys.stderr, flush=True)
             time.sleep(delay)
