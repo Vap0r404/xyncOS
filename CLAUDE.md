@@ -51,17 +51,18 @@ for it. The order of the steps:
 | --- | --- |
 | 10 | done: signed package index, and automatic deletion of old snapshots |
 | 11 | terminal system. Part A, done: the full GNU tools, manual pages, everyday tools, time zones, languages, keyboard layouts, firewall and encryption. Part B, done: the tools to build software, and `xps build` |
-| 12 | one `xps` for every source of software |
-| 13 and later | our own graphical environment, everywhere |
+| 12A | the other sources as packages: user namespaces and FUSE in the kernel, Flatpak, Podman, Distrobox and Nix |
+| 12B | one `xps` for every source of software, and a new `README.md` |
+| 13 | `xps craft`, which makes a package out of source code without a recipe |
+| 14 and later | our own graphical environment, everywhere |
 
-**Step 12:** `xps` stays the only command. Without a prefix it installs our own packages, and
+**Step 12B:** `xps` stays the only command. Without a prefix it installs our own packages, and
 shows where else a program exists. `flathub:`, `nix:`, `arch:` and `debian:` choose another
 source, and `xps upgrade --all` updates all of them.
 
 - It drives the real tools (Flatpak, Nix, Distrobox with Podman), and does not convert packages.
 - These tools run as the user, not as root. For the AUR, it first shows a warning and the recipe.
 - Snapshots do not cover what these tools keep in home directories.
-- Flatpak and Distrobox need user namespaces, which the kernel has turned off for security.
 - `xps list [PACKAGE]` shows every source that has a program, `[xyncOS]`, `[Arch]`, `[Nix]`,
   `[Debian]` and `[Flathub]`: whether it is installed, its version, and which one starts by
   default. Without a name, it lists what is installed. Names differ between sources, so xps
@@ -73,7 +74,22 @@ source, and `xps upgrade --all` updates all of them.
 - Programs that are in the launcher twice get a label in their `.desktop` file, for example
   "Firefox (Arch)".
 
-**Step 13 and later**, in this order:
+**Step 13:** `xps craft SOURCE [--save-recipe] [--ai]` builds and installs software that has no
+recipe. SOURCE is the URL of a Git repository or of an archive, or a directory.
+
+- It finds out how to build it from the files that are there, always in the same way:
+  `Cargo.toml`, `meson.build`, `CMakeLists.txt`, `configure` or `configure.ac`, `go.mod`,
+  `pyproject.toml`, `Makefile`. From that it makes an `xps.toml` with
+  `-O3 -march=x86-64-v3 -flto=auto`, which `--save-recipe` keeps.
+- If the build misses a library, it looks up which package has it, and tries again, up to three
+  times. `provides.toml` lists the `.pc` files, CMake files and headers of every package. CI
+  makes and signs it, like `repo.toml`.
+- The result goes through `xps build --install`: with a snapshot first, and `xps remove` removes
+  it completely.
+- `--ai` is for projects that none of this works for. The user sets up which language model it
+  asks. Every command needs the user's approval, and runs in a sandbox of `bwrap`.
+
+**Step 14 and later**, in this order:
 
 1. Qt 6 and Quickshell, and one shell of our own that is the same on Hyprland, Niri and SwayFX.
    It needs a simple mode for computers without 3D, and the keys must work without it.
