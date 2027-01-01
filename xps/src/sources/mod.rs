@@ -10,7 +10,7 @@ mod launcher;
 mod shims;
 mod user;
 
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::{BTreeMap, BTreeSet, HashSet};
 use std::fs::{self, File};
 use std::os::unix::fs::MetadataExt;
 use std::os::unix::process::CommandExt;
@@ -459,12 +459,21 @@ impl Session {
     fn install(&self, source: Source, id: &str, ask: &mut Ask) -> Result<()> {
         self.check_ready(source)?;
         let id = if source == Source::Flathub { self.flathub_id(id)? } else { id.to_owned() };
-        let duplicates = self.duplicates(source, &id)?;
-        if !confirm_duplicate(source, &id, &duplicates, ask)? {
-            bail!("{}:{id} was not installed", source.key());
+        let is_installed =
+            self.installed(source)?.iter().any(|found| found.id == nix_name(source, &id));
+        if !is_installed {
+            let duplicates = self.duplicates(source, &id)?;
+            if !confirm_duplicate(source, &id, &duplicates, ask)? {
+                bail!("{}:{id} was not installed", source.key());
+            }
+            println!("Installing {id} from {}", source.label());
         }
-        println!("Installing {id} from {}", source.label());
         match source {
+            // Maybe the user did that with the tool of the source, and xps does the rest now.
+            _ if is_installed => println!(
+                "{id} is installed from {} already. To upgrade everything: xps upgrade --all",
+                source.label()
+            ),
             Source::Xyncos => unreachable!("our own packages are installed by root"),
             Source::Flathub => {
                 self.user.run("flatpak", ["install", "--user", "-y", "flathub", &id])?;
@@ -487,6 +496,9 @@ impl Session {
         records.set(program.clone());
         records.save(&self.user)?;
         refresh(&self.user, &records)?;
+        if !is_installed {
+            println!("Installed {id} from {}", source.label());
+        }
         self.explain(&program);
         Ok(())
     }
@@ -494,7 +506,6 @@ impl Session {
     /// Tell the user how to start a program.
     fn explain(&self, program: &Program) {
         let (key, id) = (program.source.key(), &program.id);
-        println!("Installed {id} from {}", program.source.label());
         let Some(command) = program.main_command().map(base_name) else { return };
         match shims::default_source(&self.user, command) {
             Some(source) if source == program.source => println!("Start it with: {command}"),
@@ -880,9 +891,16 @@ pub fn list_all(root: &Root) -> Result<()> {
         return Ok(());
     }
     let session = Session::open(root)?;
+    let records = Records::load(&session.user)?;
     for source in Source::ALL {
+        let came_along = match source {
+            Source::Arch | Source::Debian => boxes::came_along(&session.user, source),
+            _ => HashSet::new(),
+        };
         for found in session.try_installed(source) {
-            println!("[{}] {} {}", source.label(), found.id, found.version);
+            if !came_along.contains(&found.id) || records.get(source, &found.id).is_some() {
+                println!("[{}] {} {}", source.label(), found.id, found.version);
+            }
         }
     }
     Ok(())

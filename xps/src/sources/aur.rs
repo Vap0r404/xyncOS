@@ -9,7 +9,7 @@ use anyhow::{Context, Result, bail, ensure};
 
 use super::catalog::{Item, List};
 use super::user::{User, ask, is_yes, printable};
-use super::{Source, boxes, is_valid_id};
+use super::{Ask, Source, boxes, is_valid_id};
 
 const WARNING: &str = "\
 SECURITY WARNING: {} is not from Arch itself, but from the AUR.
@@ -17,11 +17,15 @@ Anybody can upload recipes there, and nobody checks them. The recipe and the pro
 so they can read, change and delete everything in your home directory.
 Read the recipe below. Only go on if you understand it, or trust who made it.";
 const MAX_FILE: u64 = 1 << 20;
+/// Leave the packages next to the recipe, whatever the settings of the user say.
+const ENVIRONMENT: &str = "PKGDEST=";
 
 /// A recipe that the user has approved.
 struct Recipe {
     base: String,
     directory: PathBuf,
+    /// What to install of it, because a recipe can make more than one package.
+    wanted: Vec<String>,
 }
 
 fn in_box(user: &User, command: &[&str]) -> Result<String> {
@@ -36,34 +40,69 @@ fn load(user: &User) -> Result<HashMap<String, Item>> {
 pub fn install(user: &User, id: &str) -> Result<()> {
     let list = load(user)?;
     ensure!(list.contains_key(id), "neither Arch nor the AUR has a package {id}");
-    build(user, &list, id, &mut |question| ask(question))
+    let is_built = build(user, &list, id, &mut |question| ask(question))?;
+    ensure!(is_built, "{id} was not installed");
+    Ok(())
 }
 
-/// Ask for everything first, and then build it, what others need before them.
-fn build(
-    user: &User,
-    list: &HashMap<String, Item>,
-    id: &str,
-    ask: &mut dyn FnMut(&str) -> Result<String>,
-) -> Result<()> {
+/// Ask for everything first, and then build it, what others need before them. Returns whether the
+/// user agreed.
+fn build(user: &User, list: &HashMap<String, Item>, id: &str, ask: &mut Ask) -> Result<bool> {
     // Also needed to download recipes.
-    let tools = ["sudo", "pacman", "-S", "--needed", "--noconfirm", "--", "base-devel", "git"];
-    boxes::inside(user, Source::Arch, &tools)?;
+    boxes::pacman(user, &["-S", "--needed", "--", "base-devel", "git"])?;
     let (mut seen, mut recipes) = (BTreeSet::new(), Vec::new());
-    visit(user, list, id, &mut seen, &mut recipes, ask)?;
+    if !visit(user, list, id, &mut seen, &mut recipes, ask)? {
+        return Ok(false);
+    }
     let count = recipes.len();
     for (n, recipe) in recipes.into_iter().enumerate() {
-        println!("Building {}", recipe.base);
-        let directory = recipe.directory.to_str().context("the path is not UTF-8")?;
-        let script = "cd -- \"$1\" && shift && exec makepkg \"$@\"";
-        let mut command = vec!["sh", "-c", script, "sh", directory, "-sif", "--noconfirm"];
-        if n + 1 < count {
-            command.push("--asdeps");
-        }
-        boxes::inside(user, Source::Arch, &command)
+        make(user, &recipe, n + 1 < count)
             .with_context(|| format!("cannot build {} from the AUR", recipe.base))?;
     }
+    Ok(true)
+}
+
+/// Build a recipe and install what is wanted of it.
+fn make(user: &User, recipe: &Recipe, is_dependency: bool) -> Result<()> {
+    println!("Building {}", recipe.base);
+    let directory = recipe.directory.to_str().context("the path is not UTF-8")?;
+    let makepkg = |args: &[&'static str]| {
+        let script = "cd -- \"$1\" && shift && exec makepkg \"$@\"";
+        let command = ["env", ENVIRONMENT, "sh", "-c", script, "sh"].map(str::to_owned);
+        command
+            .into_iter()
+            .chain([directory.to_owned()])
+            .chain(args.iter().map(|a| (*a).to_owned()))
+            .collect::<Vec<_>>()
+    };
+    let command = makepkg(&["--syncdeps", "--force", "--noconfirm"]);
+    boxes::inside(user, Source::Arch, &command.iter().map(String::as_str).collect::<Vec<_>>())?;
+    // Only now, because the version can change during the build.
+    let command = makepkg(&["--packagelist"]);
+    let files = in_box(user, &command.iter().map(String::as_str).collect::<Vec<_>>())?;
+    let files: Vec<&str> = files
+        .lines()
+        .filter(|path| {
+            package_name(path).is_some_and(|name| recipe.wanted.iter().any(|other| other == name))
+        })
+        .collect();
+    ensure!(!files.is_empty(), "the recipe did not make {}", recipe.wanted.join(", "));
+    let mut command = vec!["-U"];
+    if is_dependency {
+        command.push("--asdeps");
+    }
+    command.push("--");
+    command.extend(files);
+    boxes::pacman(user, &command)?;
+    // The sources can be large. The list of packages in the box is what counts.
+    fs::remove_dir_all(&recipe.directory)?;
     Ok(())
+}
+
+/// The name in the path of a package, which is NAME-VERSION-RELEASE-ARCHITECTURE.pkg.tar.zst.
+fn package_name(path: &str) -> Option<&str> {
+    let file = path.rsplit('/').next()?;
+    file.rsplitn(4, '-').nth(3).filter(|name| is_valid_id(Source::Arch, name))
 }
 
 fn visit(
@@ -72,13 +111,16 @@ fn visit(
     id: &str,
     seen: &mut BTreeSet<String>,
     recipes: &mut Vec<Recipe>,
-    ask: &mut dyn FnMut(&str) -> Result<String>,
-) -> Result<()> {
+    ask: &mut Ask,
+) -> Result<bool> {
     let base = &list.get(id).with_context(|| format!("the AUR has no package {id}"))?.extra;
     ensure!(is_valid_id(Source::Arch, base), "invalid name in the list of the AUR: {base:?}");
     // Marking before descending also ends loops.
     if !seen.insert(base.clone()) {
-        return Ok(());
+        if let Some(recipe) = recipes.iter_mut().find(|recipe| recipe.base == *base) {
+            recipe.wanted.push(id.to_owned());
+        }
+        return Ok(true);
     }
     let directory = user.cache().join("aur").join(base);
     if directory.symlink_metadata().is_ok() {
@@ -88,7 +130,9 @@ fn visit(
     let path = directory.to_str().context("the path is not UTF-8")?;
     let url = format!("https://aur.archlinux.org/{base}.git");
     in_box(user, &["git", "clone", "--quiet", "--depth", "1", "--", &url, path])?;
-    approve(base, &directory, ask)?;
+    if !approve(base, &directory, ask)? {
+        return Ok(false);
+    }
 
     let info = fs::read_to_string(directory.join(".SRCINFO"))
         .with_context(|| format!("the recipe of {base} is not complete"))?;
@@ -97,24 +141,26 @@ fn visit(
         if in_box(user, &["pacman", "-Sp", "--print-format", "%n", "--", &dependency]).is_ok() {
             continue;
         }
-        visit(user, list, &dependency, seen, recipes, ask)
+        let is_approved = visit(user, list, &dependency, seen, recipes, ask)
             .with_context(|| format!("{base} needs {dependency}"))?;
+        if !is_approved {
+            return Ok(false);
+        }
     }
-    recipes.push(Recipe { base: base.clone(), directory });
-    Ok(())
+    recipes.push(Recipe { base: base.clone(), directory, wanted: vec![id.to_owned()] });
+    Ok(true)
 }
 
 /// Show all of a recipe, and go on only after a clear yes.
-fn approve(
-    base: &str,
-    directory: &Path,
-    ask: &mut dyn FnMut(&str) -> Result<String>,
-) -> Result<()> {
+fn approve(base: &str, directory: &Path, ask: &mut Ask) -> Result<bool> {
     println!("\n{}\n", WARNING.replace("{}", base));
     println!("{}", show(directory)?);
     let answer = ask(&format!("Build and install {base} from the AUR? [y/N]"))?;
-    ensure!(is_yes(&answer), "{base} was not built");
-    Ok(())
+    let is_approved = is_yes(&answer);
+    if !is_approved {
+        println!("{base} was not built");
+    }
+    Ok(is_approved)
 }
 
 /// The recipe and everything that comes with it.
@@ -204,6 +250,7 @@ pub fn upgrade(user: &User) -> Result<()> {
             continue;
         }
         println!("{id} {old} can be upgraded to {}", item.version);
+        // Not to want a recipe is no error.
         if let Err(error) = build(user, &list, id, &mut |question| ask(question)) {
             eprintln!("warning: {id} was not upgraded: {error:#}");
             failed.push(id);
@@ -232,7 +279,7 @@ mod tests {
                 question = text.to_owned();
                 Ok(answer.to_owned())
             });
-            assert_eq!(result.is_ok(), ok, "{answer:?}");
+            assert_eq!(result.unwrap(), ok, "{answer:?}");
             assert_eq!(question, "Build and install x from the AUR? [y/N]");
         }
     }
@@ -254,6 +301,14 @@ mod tests {
         assert!(show(other.path()).is_err());
         std::os::unix::fs::symlink("/etc/passwd", other.path().join("PKGBUILD")).unwrap();
         assert!(show(other.path()).is_err());
+    }
+
+    #[test]
+    fn finds_names_in_paths() {
+        let name = |path| package_name(path);
+        assert_eq!(name("/a-b/yay-bin-13.1.1-1-x86_64.pkg.tar.zst"), Some("yay-bin"));
+        assert_eq!(name("/a/x-debug-1:2-1-any.pkg.tar"), Some("x-debug"));
+        assert_eq!(name("/a/x-1-any.pkg.tar"), None);
     }
 
     #[test]

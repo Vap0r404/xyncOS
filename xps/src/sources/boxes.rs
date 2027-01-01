@@ -1,12 +1,15 @@
 //! Arch and Debian, each in a box of Distrobox with the name of the source. Programs in it run as
 //! the user, and can change everything in the home directory.
 
+use std::collections::HashSet;
+use std::fs;
 use std::os::unix::process::CommandExt;
+use std::path::PathBuf;
 
 use anyhow::{Context, Result, ensure};
 
 use super::catalog::arch_fields;
-use super::user::User;
+use super::user::{User, write_file};
 use super::{Found, Source, aur, is_valid_id, launcher};
 
 fn image(source: Source) -> &'static str {
@@ -23,6 +26,7 @@ pub fn exists(user: &User, source: Source) -> bool {
 
 /// Make the box if there is none.
 fn prepare(user: &User, source: Source) -> Result<()> {
+    let mut is_new = false;
     if !exists(user, source) {
         println!(
             "Making a box with {}. This is only needed once, and takes a few minutes.",
@@ -30,12 +34,42 @@ fn prepare(user: &User, source: Source) -> Result<()> {
         );
         let (name, image) = (source.key(), image(source));
         user.run("distrobox", ["create", "--yes", "--no-entry", "--name", name, "--image", image])?;
+        is_new = true;
     }
-    // This also finishes a box whose first start was interrupted.
+    // This also finishes a box whose first start was interrupted. Without a connection, its setup
+    // leaves out sudo, and says that everything is fine.
     let tool = if source == Source::Arch { "/usr/bin/pacman" } else { "/usr/bin/apt-get" };
-    inside(user, source, &["test", "-x", tool]).with_context(|| {
-        format!("the box {0} does not work, or is not {1}", source.key(), source.label())
-    })
+    let result = ["/usr/bin/sudo", tool]
+        .into_iter()
+        .try_for_each(|path| inside(user, source, &["test", "-x", path]));
+    if let Err(error) = result {
+        let (name, label) = (source.key(), source.label());
+        if is_new {
+            user.output("podman", ["rm", "--force", name])?;
+            return Err(error.context("the new box did not work, so it was deleted. Try again"));
+        }
+        return Err(error.context(format!(
+            "the box {name} does not work, or is not {label}. To delete it, with everything that \
+             is installed in it: distrobox rm {name}"
+        )));
+    }
+    if is_new {
+        let names: Vec<String> =
+            installed(user, source)?.into_iter().map(|found| found.id).collect();
+        write_file(&first_packages(user, source), &(names.join("\n") + "\n"))?;
+    }
+    Ok(())
+}
+
+/// The list of what was in a new box, which the user did not ask for.
+fn first_packages(user: &User, source: Source) -> PathBuf {
+    user.data().join(format!("box-{}", source.key()))
+}
+
+/// Whether a package came with the box.
+pub fn came_along(user: &User, source: Source) -> HashSet<String> {
+    let text = fs::read_to_string(first_packages(user, source)).unwrap_or_default();
+    text.lines().map(str::to_owned).collect()
 }
 
 fn arguments<'a>(source: Source, command: &[&'a str]) -> Vec<&'a str> {
@@ -50,13 +84,27 @@ pub fn inside(user: &User, source: Source, command: &[&str]) -> Result<()> {
 }
 
 pub fn output(user: &User, source: Source, command: &[&str]) -> Result<String> {
+    // Starting the box prints something too, which is not from the command.
+    let state = ["container", "inspect", "--format", "{{.State.Running}}", source.key()];
+    if user.output("podman", state)?.trim() != "true" {
+        user.output("distrobox", arguments(source, &["true"]))?;
+    }
     user.output("distrobox", arguments(source, command))
 }
 
+/// Be root in the box, which has no rights outside. sudo would forget the proxy.
+pub const SUDO: [&str; 2] = [
+    "sudo",
+    "--preserve-env=ALL_PROXY,HTTPS_PROXY,HTTP_PROXY,NO_PROXY,all_proxy,https_proxy,http_proxy,no_proxy",
+];
+
 fn apt(user: &User, command: &[&str]) -> Result<()> {
-    let mut args = vec!["sudo", "env", "DEBIAN_FRONTEND=noninteractive", "apt-get", "-y"];
-    args.extend(command);
-    inside(user, Source::Debian, &args)
+    let args = [&SUDO[..], &["env", "DEBIAN_FRONTEND=noninteractive", "apt-get", "-y"], command];
+    inside(user, Source::Debian, &args.concat())
+}
+
+pub fn pacman(user: &User, command: &[&str]) -> Result<()> {
+    inside(user, Source::Arch, &[&SUDO[..], &["pacman", "--noconfirm"], command].concat())
 }
 
 pub fn install(user: &User, source: Source, id: &str) -> Result<()> {
@@ -66,13 +114,9 @@ pub fn install(user: &User, source: Source, id: &str) -> Result<()> {
         return apt(user, &["install", "--", id]);
     }
     // Arch does not support to install something without upgrading the rest.
-    inside(user, source, &["sudo", "pacman", "-Syu", "--noconfirm"])?;
+    pacman(user, &["-Syu"])?;
     if output(user, source, &["pacman", "-Si", "--", id]).is_ok() {
-        return inside(
-            user,
-            source,
-            &["sudo", "pacman", "-S", "--needed", "--noconfirm", "--", id],
-        );
+        return pacman(user, &["-S", "--needed", "--", id]);
     }
     aur::install(user, id)
 }
@@ -81,7 +125,7 @@ pub fn remove(user: &User, source: Source, id: &str) -> Result<()> {
     if source == Source::Debian {
         return apt(user, &["remove", "--auto-remove", "--", id]);
     }
-    inside(user, source, &["sudo", "pacman", "-Rns", "--noconfirm", "--", id])
+    pacman(user, &["-Rns", "--", id])
 }
 
 pub fn upgrade(user: &User, source: Source) -> Result<()> {
@@ -90,7 +134,7 @@ pub fn upgrade(user: &User, source: Source) -> Result<()> {
         apt(user, &["update"])?;
         return apt(user, &["full-upgrade"]);
     }
-    inside(user, source, &["sudo", "pacman", "-Syu", "--noconfirm"])?;
+    pacman(user, &["-Syu"])?;
     aur::upgrade(user)
 }
 
@@ -138,7 +182,7 @@ fn parse_debian(text: &str) -> Vec<Found> {
             .find_map(|line| line.strip_prefix(key)?.strip_prefix(": "))
             .map(|value| value.trim().to_owned())
     };
-    let automatic: std::collections::HashSet<String> = states
+    let automatic: HashSet<String> = states
         .split("\n\n")
         .filter(|text| get(text, "Auto-Installed").as_deref() == Some("1"))
         .filter_map(|text| get(text, "Package"))

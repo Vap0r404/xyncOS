@@ -48,7 +48,7 @@ impl Fixture {
         );
         fixture.tool(
             "podman",
-            "case $1 in container) ;; unshare) \
+            "case $* in *Running*) echo true;; container*) ;; unshare*) [ -e \"$HOME/empty\" ] || \
             printf '%%NAME%%\\ngit\\n\\n%%VERSION%%\\n2-1\\n%%END%%\\n';; esac",
         );
         fixture.tool("nix", "echo '{\"elements\":{}}'");
@@ -182,14 +182,20 @@ fn installs_and_removes_with_the_tools_of_each_source() {
     assert!(fixture.calls().contains("flatpak uninstall --user -y org.mozilla.firefox\n"));
     assert_eq!(fixture.shim("firefox"), None);
 
+    let empty = session.user.home.join("empty");
+    fs::write(&empty, "").unwrap();
     session.install(Source::Arch, "git", &mut never).unwrap();
+    fs::remove_file(&empty).unwrap();
     let calls = fixture.calls();
-    let box_ = "distrobox enter --no-workdir -n arch --";
-    assert!(calls.contains(&format!("{box_} sudo pacman -Syu --noconfirm\n")), "{calls}");
-    assert!(calls.contains(&format!("{box_} sudo pacman -S --needed --noconfirm -- git\n")));
+    let sudo = format!("distrobox enter --no-workdir -n arch -- {}", boxes::SUDO.join(" "));
+    assert!(calls.contains(&format!("{sudo} pacman --noconfirm -Syu\n")), "{calls}");
+    assert!(calls.contains(&format!("{sudo} pacman --noconfirm -S --needed -- git\n")));
     assert!(!calls.contains("create"));
     assert_eq!(fixture.shim("git").unwrap().target, "/usr/bin/git");
     assert!(fixture.shim("gitk").is_some());
+    // A second time changes nothing.
+    session.install(Source::Arch, "git", &mut never).unwrap();
+    assert!(!fixture.calls().contains("sudo"));
 
     // Ours start by default, also if they come later.
     fixture.tool("git", "");
@@ -209,7 +215,7 @@ fn installs_and_removes_with_the_tools_of_each_source() {
     assert_eq!(fixture.shim("git"), Some(shim));
 
     session.remove(Source::Arch, "git").unwrap();
-    assert!(fixture.calls().contains(&format!("{box_} sudo pacman -Rns --noconfirm -- git\n")));
+    assert!(fixture.calls().contains(&format!("{sudo} pacman --noconfirm -Rns -- git\n")));
     assert!(shims::read_all(&session.user).is_empty());
     assert!(Records::load(&session.user).unwrap().program.is_empty());
 }

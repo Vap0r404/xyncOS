@@ -1,7 +1,7 @@
 [package]
 name = "distrobox"
 version = "2.0.1"
-release = 1
+release = 2
 description = "Other distributions in containers, whose programs work like those of the system"
 license = "GPL-3.0-only"
 source = "https://github.com/89luca89/distrobox/archive/refs/tags/2.0.1.tar.gz"
@@ -11,6 +11,8 @@ depends = ["podman", "xync-filesystem"]
 [build]
 depends = ["go", "make"]
 steps = [
+  # Programs in a box end with their own status. Without it, scripts cannot use them.
+  'patch -p1 -i "$RECIPE_DIR/exit-status.patch"',
   '''
   # Go checks every module that it downloads against go.sum in the source.
   export CGO_ENABLED=0 GOAMD64=v3 GOFLAGS="-trimpath -modcacherw"
