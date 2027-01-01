@@ -95,6 +95,7 @@ def test_installation(vm):
 
     found = set(vm.run("find / -xdev -type f -perm /6000 ! -path '/.snapshots/*'").split())
     check(found == PRIVILEGED, f"programs with more rights: {sorted(found)}")
+    vm.run("! find / -xdev -type f -perm /6000 ! -user 0 | grep .")
     vm.run("! getcap -r /usr 2> /dev/null | grep .")
     vm.run("! find / -xdev -perm -2 ! -type l ! -perm -1000 | grep .")
     passed("no other program has the rights of root")

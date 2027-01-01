@@ -221,10 +221,14 @@ if $btrfs; then
   # Use the packaged mkfs.btrfs with the packaged libraries. Older versions do not have
   # --subvol. The variables are for the shell that fakeroot starts, which sets
   # LD_LIBRARY_PATH for its own library.
+  # mkfs.btrfs reads the owners in a way that fakeroot does not notice, unless it has to make
+  # the same image every time. That is what the other two variables are for.
   # shellcheck disable=SC2016
-  run fakeroot sh -c 'lib=$1/@/usr/lib; exec "$lib/ld-linux-x86-64.so.2" \
+  run env SOURCE_DATE_EPOCH="$(date +%s)" DETERMINISTIC_SEED=1 \
+    fakeroot sh -c 'lib=$1/@/usr/lib; exec "$lib/ld-linux-x86-64.so.2" \
     --library-path "$lib:$LD_LIBRARY_PATH" "$1/@/usr/bin/mkfs.btrfs" -q -L xyncos-root \
-    --rootdir "$1" --subvol rw:@ "$2"' sh "$work/top" "$work/root.img"
+    --uuid "$3" --rootdir "$1" --subvol rw:@ "$2"' sh "$work/top" "$work/root.img" \
+    "$(cat /proc/sys/kernel/random/uuid)"
 else
   run fakeroot mke2fs -q -t ext4 -L xyncos-root -d "$rootfs" "$work/root.img"
 fi
