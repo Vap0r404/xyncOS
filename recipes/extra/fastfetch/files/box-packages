@@ -1,0 +1,42 @@
+#!/bin/sh
+# Count the packages in the boxes of Distrobox, for fastfetch. Prints lines such as "pacman 191".
+#
+# The files of a box belong to other user IDs, so they can only be read in the user namespace of
+# Podman. This starts no box and mounts nothing: a box is a stack of directories, and this reads
+# their lists of packages.
+set -eu
+
+if [ "${1:-}" != --inside ]; then
+  # Without boxes, do not even start Podman.
+  [ "$(id -u)" != 0 ] || exit 0
+  [ -e "${XDG_DATA_HOME:-$HOME/.local/share}/containers/storage/overlay-containers/containers.json" ] ||
+    exit 0
+  exec podman unshare "$0" --inside < /dev/null
+fi
+
+boxes=$(podman ps --all --quiet --filter label=manager=distrobox)
+[ -n "$boxes" ] || exit 0
+
+# Print the newest version of a file, which is the one in the topmost directory that has it.
+newest() {
+  for layer in $layers; do
+    if [ -f "$layer/$1" ]; then
+      cat "$layer/$1"
+      return
+    fi
+  done
+}
+
+# $boxes and $layers are lists of IDs and of directories with IDs as names.
+# shellcheck disable=SC2086
+podman inspect --type container \
+  --format '{{.GraphDriver.Data.UpperDir}}:{{.GraphDriver.Data.LowerDir}}' $boxes |
+  while read -r layers; do
+    layers=$(echo "$layers" | tr : ' ')
+    # What was removed or upgraded is a device file in a directory above, and hides the old one.
+    for layer in $layers; do
+      find "$layer/var/lib/pacman/local" -mindepth 1 -maxdepth 1 -printf '%f %y\n' 2> /dev/null || true
+    done | awk '!seen[$1]++ && $2 == "d" { n++ } END { print "pacman", n + 0 }'
+    newest var/lib/dpkg/status | awk '/^Status: .* installed$/ { n++ } END { print "dpkg", n + 0 }'
+    newest lib/apk/db/installed | awk '/^P:/ { n++ } END { print "apk", n + 0 }'
+  done

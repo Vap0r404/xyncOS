@@ -1,0 +1,103 @@
+--- a/src/detection/packages/packages.h
++++ b/src/detection/packages/packages.h
+@@ -53,6 +53,7 @@
+     uint32_t tce;
+     uint32_t winget;
+     uint32_t xbps;
++    uint32_t xps;
+ 
+     uint32_t all; // Make sure this goes last
+ 
+--- a/src/detection/packages/packages_linux.c
++++ b/src/detection/packages/packages_linux.c
+@@ -3,11 +3,14 @@
+ #include "common/io.h"
+ #include "common/mallocHelper.h"
+ #include "common/parsing.h"
++#include "common/processing.h"
+ #include "common/properties.h"
+ #include "common/settings.h"
+ #include "common/strutil.h"
+ #include "detection/os/os.h"
+ 
++#include <inttypes.h>
++
+ #if !FF_HAVE_GLOB
+     #include <fnmatch.h>
+ #else
+@@ -842,6 +845,31 @@
+     return result;
+ }
+ 
++// Packages in the boxes of Distrobox, which only Podman can read
++static void getBoxPackages(FFPackagesResult* result, FFPackagesOptions* options) {
++    FF_STRBUF_AUTO_DESTROY output = ffStrbufCreate();
++    if (ffProcessAppendStdOut(&output, (char* const[]) { "/usr/lib/fastfetch/box-packages", nullptr }) != nullptr) {
++        return;
++    }
++
++    char* line = nullptr;
++    size_t len = 0;
++    while (ffStrbufGetline(&line, &len, &output)) {
++        char name[16];
++        uint32_t count;
++        if (sscanf(line, "%15s %" SCNu32, name, &count) != 2) {
++            continue;
++        }
++        if (ffStrEquals(name, "pacman") && FF_PACKAGES_IS_ENABLED(options, PACMAN)) {
++            result->pacman += count;
++        } else if (ffStrEquals(name, "dpkg") && FF_PACKAGES_IS_ENABLED(options, DPKG)) {
++            result->dpkg += count;
++        } else if (ffStrEquals(name, "apk") && FF_PACKAGES_IS_ENABLED(options, APK)) {
++            result->apk += count;
++        }
++    }
++}
++
+ void ffDetectPackagesImpl(FFPackagesResult* result, FFPackagesOptions* options) {
+     FF_STRBUF_AUTO_DESTROY baseDir = ffStrbufCreateA(512);
+     ffStrbufAppendS(&baseDir, FASTFETCH_TARGET_DIR_ROOT);
+@@ -861,6 +889,9 @@
+     }
+ #endif
+ 
++    result->xps = getNumElements(&baseDir, "/var/lib/xps/local", false);
++    getBoxPackages(result, options);
++
+     ffStrbufSet(&baseDir, &instance.state.platform.homeDir);
+     if (FF_PACKAGES_IS_ENABLED(options, NIX)) {
+         result->nixUser += ffPackagesGetNixUser();
+--- a/src/modules/packages/packages.c
++++ b/src/modules/packages/packages.c
+@@ -47,6 +47,7 @@
+         ffStrbufAppendS(&output, " (" #name "), "); \
+     }
+ 
++        FF_PRINT_PACKAGE(xps)
+         if (options->combined) {
+             FF_PRINT_PACKAGE_ALL(am);
+         } else {
+@@ -200,6 +201,7 @@
+                 FF_ARG(counts.tce, "tce"),
+                 FF_ARG(counts.winget, "winget"),
+                 FF_ARG(counts.xbps, "xbps"),
++                FF_ARG(counts.xps, "xps"),
+ 
+                 FF_ARG(brewAll, "brew-all"),
+                 FF_ARG(flatpakAll, "flatpak-all"),
+@@ -510,6 +512,7 @@
+     FF_APPEND_PACKAGE_COUNT(tce)
+     FF_APPEND_PACKAGE_COUNT(winget)
+     FF_APPEND_PACKAGE_COUNT(xbps)
++    FF_APPEND_PACKAGE_COUNT(xps)
+     if (counts.pacmanBranch.length > 0) {
+         yyjson_mut_obj_add_strbuf(doc, obj, "pacmanBranch", &counts.pacmanBranch);
+     }
+@@ -613,6 +616,7 @@
+         { "Number of loaded Tiny Core extensions", "tce" },
+         { "Number of winget packages", "winget" },
+         { "Number of xbps packages", "xbps" },
++        { "Number of xps packages", "xps" },
+ 
+         { "Total number of all brew packages", "brew-all" },
+         { "Total number of all flatpak app packages", "flatpak-all" },

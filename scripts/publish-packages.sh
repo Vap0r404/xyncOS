@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
-# Upload packages to a rolling GitHub release, and add them to its signed repo.toml.
+# Upload packages to a rolling GitHub release, and add them to its signed repo.toml. Then delete
+# the versions that nobody needs anymore.
 #
 # Usage: publish-packages.sh XPS package.xps...
 #
@@ -29,8 +30,7 @@ sign() {
 
 if ! gh release view "$TAG" > /dev/null 2>&1; then
   gh release create "$TAG" --target "$GITHUB_SHA" --latest=false \
-    --title "x86_64_v3 rolling packages" \
-    --notes "Packages built from main. repo.toml lists the current version of each."
+    --title "Packages for xps" --notes "Packages of xyncOS."
 fi
 
 work="$(mktemp -d)"
@@ -69,3 +69,24 @@ cat "$work/old.sig" >> "$index/repo.toml.sig"
 gh release upload "$TAG" "$@" --clobber
 gh release upload "$TAG" "$index/repo.toml.sig" --clobber
 gh release upload "$TAG" "$index/repo.toml" --clobber
+
+# Everything is published now. If one of these fails, the next run does it.
+tidy() {
+  gh release edit "$TAG" --latest=false --title "Packages for xps" \
+    --notes-file "$scripts/release-notes/packages.md"
+  gh release view "$TAG" --json assets > "$work/assets.json"
+  python3 "$scripts/old-packages.py" "$index/repo.toml" < "$work/assets.json" > "$work/old"
+  while IFS= read -r name; do
+    echo "Deleting $name"
+    gh release delete-asset "$TAG" "$name" --yes < /dev/null
+  done < "$work/old"
+}
+# In a shell of its own, because `set -e` does not work in a function after `if` or `||`.
+set +e
+(
+  set -e
+  tidy
+)
+tidied=$?
+set -e
+[ "$tidied" = 0 ] || echo "::warning::The release was not tidied up"

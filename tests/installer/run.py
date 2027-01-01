@@ -347,6 +347,8 @@ class Test:
             argument = "" if " " in command else " --version"
             output = vm.run(f"{command}{argument} 2>&1 | head -n 3")
             check(text in output, f"{command} is not the expected one: {output}")
+        vm.run("fastfetch --logo none --pipe --structure packages |"
+               " grep -qF \"$(ls /var/lib/xps/local | wc -l) (xps)\"")
         vm.run("useradd -m eve && echo 'eve:other pass 3' | chpasswd && usermod -aG audio eve")
         check("audio" in vm.run("id -nG eve"), "usermod does not work")
         # It mentions that there was no mailbox.

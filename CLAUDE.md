@@ -18,7 +18,9 @@ Look at the tree before relying on a tool.
 | `scripts/check-packages.py` | checks that packages declare the libraries and services they need | working |
 | `scripts/update-repo-index.py` | adds packages to the `repo.toml` index | working |
 | `scripts/published_index.py` | checks the signature of the published index, for the other scripts | working |
-| `scripts/publish-packages.sh` | uploads packages and the index to the release | CI only |
+| `scripts/publish-packages.sh` | uploads packages and the index to the release, and deletes old versions | CI only |
+| `scripts/old-packages.py` | names the old versions to delete, for the script above | working |
+| `scripts/release-notes/` | the descriptions of the two releases | working |
 | `tests/secure-boot/` | tests Secure Boot and kernel updates on an installed system | working |
 | `tests/btrfs-network/` | tests the network, snapshots and rollback on Btrfs | working |
 | `tests/graphics/` | starts a Wayland desktop from the packages in QEMU | working |
@@ -231,6 +233,13 @@ scripts/check-packages.py DIR
   `main` publishes them to the `x86_64_v3-rolling` release. New build
   dependencies must be added to `scripts/build-dependencies.txt`. To run it on a branch, start it
   with the recipe `changed`: only runs on `main` publish.
+- The release `x86_64_v3-rolling` has the packages, and `iso-rolling` the live ISO. Of each
+  package, the release keeps the version in the index and the one before it. Older ones are
+  deleted after the new index is there, never before. To see what would go, without deleting it:
+
+```bash
+gh release view x86_64_v3-rolling --json assets | scripts/old-packages.py repo.toml
+```
 
 ## xps package manager
 
