@@ -22,6 +22,8 @@ steps = [
   'rm "$PKGDIR"/usr/lib/*.la',
   'rm -rf "$PKGDIR/etc" "$PKGDIR/usr/share/nftables"',
   'install -Dm644 -t "$PKGDIR/usr/share/man/man8" doc/nft.8',
+  # For the rules of users. Git does not keep empty directories.
+  'install -d "$PKGDIR/etc/nftables.d"',
   'rm -rf "$PKGDIR"/usr/share/{doc,info}',
   'grep -rlZP "\A\x7fELF" "$PKGDIR/usr" | xargs -0 strip --strip-unneeded',
   'cp -r "$RECIPE_DIR/files/." "$PKGDIR"',
