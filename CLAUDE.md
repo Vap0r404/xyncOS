@@ -27,6 +27,7 @@ Look at the tree before relying on a tool.
 | `tests/installer/` | installs from the live ISO: alone, next to Windows, and with each desktop | working |
 | `tests/self-hosting/` | builds and installs packages with `xps build` on an installed system | working |
 | `tests/providers/` | uses Flatpak, Podman, Distrobox and Nix as a normal user on an installed system | working |
+| `tests/sources/` | uses `xps` for programs from all sources on an installed system | working |
 | `tests/xync-stub/` | runs the EFI stub on the build host with broken images | working |
 | `iso-builder/` | builds the signed live ISO and boots it in QEMU | working |
 
@@ -56,27 +57,9 @@ for it. The order of the steps:
 | 10 | done: signed package index, and automatic deletion of old snapshots |
 | 11 | terminal system. Part A, done: the full GNU tools, manual pages, everyday tools, time zones, languages, keyboard layouts, firewall and encryption. Part B, done: the tools to build software, and `xps build` |
 | 12A | done: the other sources as packages: user namespaces and FUSE in the kernel, Flatpak, Podman, Distrobox and Nix |
-| 12B | one `xps` for every source of software, and a new `README.md` |
+| 12B | done: one `xps` for every source of software, and a new `README.md` |
 | 13 | `xps craft`, which makes a package out of source code without a recipe |
 | 14 and later | our own graphical environment, everywhere |
-
-**Step 12B:** `xps` stays the only command. Without a prefix it installs our own packages, and
-shows where else a program exists. `flathub:`, `nix:`, `arch:` and `debian:` choose another
-source, and `xps upgrade --all` updates all of them.
-
-- It drives the real tools (Flatpak, Nix, Distrobox with Podman), and does not convert packages.
-- These tools run as the user, not as root. For the AUR, it first shows a warning and the recipe.
-- Snapshots do not cover what these tools keep in home directories.
-- `xps list [PACKAGE]` shows every source that has a program, `[xyncOS]`, `[Arch]`, `[Nix]`,
-  `[Debian]` and `[Flathub]`: whether it is installed, its version, and which one starts by
-  default. Without a name, it lists what is installed. Names differ between sources, so xps
-  needs a list of what belongs together.
-- The same program can be installed from several sources. Ours starts by default, and the user
-  can choose another one for each program. Scripts of the system always use ours.
-- `xps run SOURCE:PACKAGE` starts the one of a source directly, for example `xps run arch:git`.
-- xps says so and asks before it installs a second one. To remove one, its prefix is needed.
-- Programs that are in the launcher twice get a label in their `.desktop` file, for example
-  "Firefox (Arch)".
 
 **Step 13:** `xps craft SOURCE [--save-recipe] [--ai]` builds and installs software that has no
 recipe. SOURCE is the URL of a Git repository or of an archive, or a directory.
@@ -284,6 +267,37 @@ RUSTFLAGS="-C target-cpu=x86-64-v3" cargo build --release --target x86_64-unknow
   to act on in `XPS_ROOT`. Hooks run on the live root only.
 - `.github/workflows/build-xps.yml` checks PRs, and on `main` publishes `xps` and
   `xps.xps` to the rolling release.
+
+### Programs from other sources
+
+`xps/src/sources/` has `flathub:`, `arch:`, `debian:` and `nix:`. Without a prefix, `xps` installs
+our own packages, and shows where else a program exists.
+
+- It drives the real tools (Flatpak, Distrobox with Podman, Nix), and does not convert packages.
+  The boxes are called `arch` and `debian`.
+- Nothing of this may ever run as root. If root was called through `doas`, `Invoker::run` starts
+  xps again as that user. If a user changes our own packages, `become_root` starts it with `doas`.
+- Start tools through `User::command`, which finds only those of the system. Scripts of ours that
+  users run set `PATH=/usr/bin` for the same reason, because `xps default` puts scripts into
+  `~/.local/bin`, which `xps/profile.sh` puts first. Root always gets our programs.
+- Check names with `is_valid_id` before a tool gets them, and put `--` before them. Show text from
+  the internet only through `printable`.
+- Recipes of the AUR are shown completely, and built only if the user agrees to each one.
+  Never add an option that skips this, or the question about a second copy of a program.
+- `names.toml` lists programs whose names differ between the sources.
+- Snapshots do not cover what these tools keep in home directories.
+- After a change to this, or to a package in `recipes/providers/`, run this as a normal user. It
+  needs internet access, and makes an Arch and a Debian box. It is a part of
+  `.github/workflows/build-packages.yml`:
+
+```bash
+shellcheck -x tests/secure-boot/build-disk.sh
+shellcheck -s sh xps/profile.sh
+python3 -m py_compile tests/vm.py tests/get-packages.py tests/sources/run.py
+tests/get-packages.py --with-depends --release URL --output DIR NAME...
+tests/secure-boot/build-disk.sh --providers --repository DIR --output DISK
+tests/sources/run.py DISK
+```
 
 - After a change to `xps build`, `recipes/devel/` or a package it builds with, run this as a
   normal user. It needs internet access. It is a part of `.github/workflows/build-packages.yml`:

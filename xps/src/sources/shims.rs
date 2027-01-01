@@ -66,23 +66,27 @@ impl Shim {
         let kind = if self.chosen { "chosen" } else { "automatic" };
         let start = match source {
             Source::Arch | Source::Debian => format!(
-                // The box has the same home directory, and so this script too.
-                "if [ -n \"${{CONTAINER_ID:-}}\" ]; then\n  \
-                 [ ! -x '{target}' ] || exec '{target}' \"$@\"\n  \
-                 exec distrobox-host-exec \"$0\" \"$@\"\n\
-                 fi\n\
-                 PATH=/usr/bin exec /usr/bin/distrobox enter -n {} -- '{target}' \"$@\"",
+                "PATH=/usr/bin exec /usr/bin/distrobox enter -n {} -- '{target}' \"$@\"",
                 source.key()
             ),
             Source::Flathub => format!("exec /usr/bin/flatpak run --user '{id}' \"$@\""),
             Source::Nix => format!("exec \"$HOME/.nix-profile/bin/{name}\" \"$@\""),
             Source::Xyncos => unreachable!("programs of our own need no script"),
         };
+        // Where the program is in a box.
+        let inside = match source {
+            Source::Arch | Source::Debian => target.clone(),
+            _ => format!("/usr/bin/{name}"),
+        };
         format!(
             "#!/bin/sh\n# Made by xps. To start another one: xps default {name} SOURCE\n\
              {MARK}{} {id} {target} {kind}\n\
              # doas keeps the PATH, but root only gets programs of xyncOS.\n\
-             [ \"$(/usr/bin/id -u)\" != 0 ] || exec '/usr/bin/{name}' \"$@\"\n{start}\n",
+             [ \"$(/usr/bin/id -u)\" != 0 ] || exec '/usr/bin/{name}' \"$@\"\n\
+             # Boxes have the same home directory, and so this script too.\n\
+             if [ -n \"${{CONTAINER_ID:-}}\" ]; then\n  \
+             exec '{inside}' \"$@\"\n\
+             fi\n{start}\n",
             source.key()
         )
     }

@@ -167,7 +167,7 @@ impl Invoker {
         let groups = fs::read("/etc/group").context("cannot read /etc/group")?;
         let groups = groups_of(&String::from_utf8_lossy(&groups), account);
         let (uid, gid) = (Uid::from_raw(account.uid), Gid::from_raw(account.gid));
-        let mut command = Command::new(std::env::current_exe()?);
+        let mut command = Command::new(program()?);
         command
             .args(args)
             .env_clear()
@@ -205,10 +205,19 @@ impl Invoker {
     }
 }
 
+/// The path of this program. If xps has just upgraded itself, that is the new version.
+fn program() -> Result<PathBuf> {
+    let path = std::env::current_exe().context("cannot find xps")?;
+    Ok(match path.to_str().and_then(|path| path.strip_suffix(" (deleted)")) {
+        Some(new) if !path.exists() => new.into(),
+        _ => path,
+    })
+}
+
 /// Start this program again as root, with the same arguments. doas asks for the password.
 pub fn become_root() -> Result<()> {
     let status = Command::new("/usr/bin/doas")
-        .arg(std::env::current_exe()?)
+        .arg(program()?)
         .args(std::env::args_os().skip(1))
         .status()
         .context("this needs root, and doas cannot run")?;

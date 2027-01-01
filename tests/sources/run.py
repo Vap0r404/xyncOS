@@ -109,6 +109,8 @@ def test_duplicates(vm):
             check("was not installed" in output, f"xps did not accept the answer no: {output}")
             as_user(vm, "! podman container exists arch")
         output = as_user(vm, f"echo y | xps install {key}:htop 2>&1", LONG)
+        # apt would take this as a pattern.
+        as_user(vm, f"! xps install {key}:hto.$ 2>&1 && ! xps install {key}:ht.p 2>&1", 900)
         print("\n".join(output.splitlines()[-5:]), flush=True)
         check(f"Installed htop from {label}" in output, f"no htop from {label}")
     check_rows(vm, "htop", ["xyncOS", "Arch", "Debian"], "xyncOS")
@@ -188,20 +190,22 @@ def test_aur(vm):
 
 def test_upgrade(vm):
     # An older package of ours, so that there is something to upgrade.
-    vm.run(
-        "mkdir /root/old && cd /root/old"
-        " && tar --zstd -xf /root/repository/htop-*.xps"
-        " && sed -i 's/^version = .*/version = \"0.1\"/' METADATA.toml"
-        " && tar --zstd -cf ../old.xps METADATA.toml FILES && cd"
-        " && xps remove htop && xps install ./old.xps && rm -r old old.xps",
-        300,
-    )
-    vm.run("xps list | grep -F '[xyncOS] htop 0.1'")
+    # xps itself too, because it has to go on with the other sources after that.
+    for name in ("htop", "xps"):
+        vm.run(
+            "mkdir /root/old && cd /root/old"
+            f" && tar --zstd -xf \"$(ls /root/repository/{name}[-.]*xps | head -n 1)\""
+            " && sed -i 's/^version = .*/version = \"0.1\"/' METADATA.toml"
+            " && tar --zstd -cf ../old.xps METADATA.toml FILES && cd"
+            " && xps install ./old.xps && rm -r old old.xps",
+            300,
+        )
+        vm.run(f"xps list | grep -F '[xyncOS] {name} 0.1'")
     before = vm.run("ls /.snapshots").split()
     output = as_user(vm, "xps upgrade --all 2>&1", LONG)
     print("\n".join(output.splitlines()[-15:]), flush=True)
     check(len(vm.run("ls /.snapshots").split()) == len(before) + 1, "there is no snapshot")
-    vm.run("xps list | grep '^.xyncOS. htop ' | grep -vF 0.1")
+    vm.run("! xps list | grep -F ' 0.1-'")
     places = [output.find(text) for text in ["Created snapshot", *(
         f"Upgrading what is from {name}" for name in ("Flathub", "Arch", "Debian", "Nix"))]]
     check(-1 not in places and places == sorted(places), f"wrong order: {places}\n{output}")

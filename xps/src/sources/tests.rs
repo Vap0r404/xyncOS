@@ -327,3 +327,18 @@ fn finds_the_main_command() {
     assert_eq!(main_command(&commands(&["/usr/bin/rg"]), "ripgrep"), Some("/usr/bin/rg"));
     assert_eq!(main_command(&commands(&["a", "b"]), "c"), None);
 }
+
+#[test]
+fn a_pattern_is_no_name_for_debian() {
+    let fixture = Fixture::new();
+    // What apt does with a name that it does not know.
+    fixture.tool(
+        "distrobox",
+        "case $* in *apt-cache*) printf 'Package: http\\nPackage: htop\\n';; esac",
+    );
+    let error = boxes::install(&fixture.session.user, Source::Debian, "ht.p").unwrap_err();
+    assert_eq!(error.to_string(), "Debian has no package ht.p");
+    assert!(!fixture.calls().contains(" install "));
+    boxes::install(&fixture.session.user, Source::Debian, "htop").unwrap();
+    assert!(fixture.calls().contains("apt-get -y install -- htop"));
+}

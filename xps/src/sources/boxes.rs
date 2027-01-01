@@ -111,6 +111,10 @@ pub fn install(user: &User, source: Source, id: &str) -> Result<()> {
     prepare(user, source)?;
     if source == Source::Debian {
         apt(user, &["update"])?;
+        // apt takes a name that it does not know as a pattern, which can match hundreds of packages.
+        let found = output(user, source, &["apt-cache", "show", "--", id]).unwrap_or_default();
+        let line = format!("Package: {id}");
+        ensure!(found.lines().any(|found| found == line), "Debian has no package {id}");
         return apt(user, &["install", "--", id]);
     }
     // Arch does not support to install something without upgrading the rest.
