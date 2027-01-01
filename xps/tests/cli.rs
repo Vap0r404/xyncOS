@@ -642,6 +642,10 @@ fn builds_packages() {
     assert_eq!(fixture.read("usr/bin/hi"), "#!/bin/sh\necho hello\n");
     assert!(exists(&fixture.root("usr/share/man/man1/hi.1.gz")));
 
+    // The signature of an older build does not stay.
+    let args = ["build", "recipe/xps.toml", "--install", "--no-check"];
+    assert!(fixture.xps(&args).contains("is not signed"));
+
     // The other program that builds packages makes the same one.
     let script = Path::new(env!("CARGO_MANIFEST_DIR")).join("../scripts/build-recipe.py");
     let text =

@@ -344,6 +344,11 @@ fn deliver(archive: &Path, output: &Path, info: &PackageInfo) -> Result<()> {
         info.name,
         info.full_version()
     );
+    // A signature from an earlier build would not fit.
+    match fs::remove_file(output.with_added_extension("sig")) {
+        Err(error) if error.kind() != ErrorKind::NotFound => return Err(error.into()),
+        _ => {}
+    }
     partial.persist(output).with_context(|| format!("cannot write {}", output.display()))?;
     Ok(())
 }

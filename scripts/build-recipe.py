@@ -295,6 +295,22 @@ def sysroot_variables(sysroot):
     }
 
 
+# What a build sees of the environment: where the tools are, and how to reach the network.
+# Makefiles use variables such as RELEASE or CC, so others could change the package. xps build
+# does the same.
+KEPT_VARIABLES = {
+    *("PATH", "HOME", "TMPDIR", "TERM", "CARGO_HOME", "RUSTUP_HOME", "RUSTUP_TOOLCHAIN"),
+    *("ALL_PROXY", "HTTPS_PROXY", "HTTP_PROXY", "NO_PROXY"),
+    *("all_proxy", "https_proxy", "http_proxy", "no_proxy"),
+    *("SSL_CERT_FILE", "GIT_SSL_CAINFO", "CARGO_HTTP_CAINFO"),
+}
+
+
+def clean_environment():
+    kept = {name: value for name, value in os.environ.items() if name in KEPT_VARIABLES}
+    return kept | {"LC_ALL": "C.UTF-8", "TZ": "UTC"}
+
+
 def check_paths(files_dir, directory):
     """Fail if a packaged file refers to the temporary build directory."""
     for path in sorted(files_dir.rglob("*")):
@@ -430,7 +446,7 @@ def build(recipe, recipe_dir, output, packages, sources):
         subprocess.run(
             ["bash", "-x", "-c", build_script(recipe)],
             cwd=source,
-            env=os.environ | {"SOURCE_DATE_EPOCH": str(mtime)} | variables,
+            env=clean_environment() | {"SOURCE_DATE_EPOCH": str(mtime)} | variables,
             stdin=subprocess.DEVNULL,
             check=True,
         )
