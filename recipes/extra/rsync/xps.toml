@@ -1,0 +1,25 @@
+[package]
+name = "rsync"
+version = "3.5.3"
+release = 1
+description = "Copies files, also to other computers, and only sends what changed"
+license = "GPL-3.0-or-later"
+source = "https://github.com/RsyncProject/rsync/releases/download/v3.5.3/rsync-3.5.3.tar.gz"
+sha256 = "5e7bf581746e89bceb8f07ee0737e8e507ce8502a939354a24da1411c4dc8446"
+depends = ["glibc", "openssl", "popt", "zlib", "zstd"]
+
+[build]
+depends = ["gcc", "make", "openssl", "popt", "zlib", "zstd"]
+cflags = "-O3 -march=x86-64-v3 -flto=auto"
+steps = [
+  '''
+  ./configure --prefix=/usr --libdir=/usr/lib --bindir=/usr/bin --sbindir=/usr/bin \
+    --sysconfdir=/etc --with-included-popt=no --with-included-zlib=no --disable-xxhash \
+    --disable-lz4 --disable-idn --disable-acl-support --disable-xattr-support --disable-md2man
+  ''',
+  'make -j"$(nproc)"',
+  'make install DESTDIR="$PKGDIR"',
+  'rm -rf "$PKGDIR"/usr/share/{doc,info}',
+  'grep -rlZP "\A\x7fELF" "$PKGDIR/usr" | xargs -0 strip --strip-unneeded',
+  'install -Dm644 COPYING "$PKGDIR/usr/share/licenses/rsync/COPYING"',
+]

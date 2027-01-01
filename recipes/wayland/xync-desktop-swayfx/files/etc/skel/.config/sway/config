@@ -13,8 +13,8 @@ exec mako
 output * bg /usr/share/backgrounds/xyncos.png fill
 
 input type:keyboard {
-    # For example "de", or "us,pl".
-    xkb_layout "us"
+    # The layout in /etc/vconsole.conf is used. For another one, remove the "#".
+    # xkb_layout "us,pl"
 }
 input type:touchpad {
     tap enabled

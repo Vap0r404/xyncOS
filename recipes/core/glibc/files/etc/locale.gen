@@ -1,0 +1,5 @@
+# The languages of this system. `locale-gen` makes those without a "#" in front, and runs
+# after each update of glibc. All that exist are in /usr/share/i18n/SUPPORTED. Then set LANG
+# in /etc/locale.conf.
+#
+# C.UTF-8 always exists.

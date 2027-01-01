@@ -10,6 +10,7 @@ on:
   pull_request:
     paths:
       - "recipes/**"
+      - scripts/build-dependencies.txt
       - scripts/build-packages.py
       - scripts/build-recipe.py
       - scripts/build-requirements.txt
@@ -36,13 +37,6 @@ permissions: {}
 
 env:
   RELEASE: https://github.com/${{ github.repository }}/releases/download/x86_64_v3-rolling
-  BUILD_DEPENDENCIES: >-
-    autoconf automake bison bc build-essential cargo-c clang-18 cmake dwarves flex gawk gcc-mingw-w64-x86-64
-    gettext glslang-tools gperf kmod libarchive-tools libblkid-dev libcap-dev libclang-18-dev
-    libclc-18 libclc-18-dev libcrypt-dev libelf-dev libexpat1-dev libgmp-dev
-    libllvmspirvlib-18-dev liblzo2-dev libmount-dev libmpc-dev libmpfr-dev libncurses-dev
-    libdbus-1-dev libreadline-dev libssl-dev libtool libzstd-dev llvm-18-dev llvm-spirv-18 m4 meson
-    nasm ninja-build pkg-config spirv-tools spirv-tools-dev texinfo uuid-dev zlib1g-dev zstd
 
 jobs:
   select:
@@ -118,7 +112,7 @@ jobs:
           json="$(jq -cn '$ARGS.positional' --args "${core[@]}")"
           test=false
           if [ "${#desktop[@]}" -gt 0 ] || grep -qE \
-            '^(iso-builder/|xcellent/|tests/(graphics/|installer/|get-packages|vm|secure-boot/build-disk)|scripts/build-packages|recipes/core/(linux-mainline|xync-filesystem|dinit|glibc|dbus)/)' \
+            '^(iso-builder/|xcellent/|tests/(graphics/|installer/|get-packages|vm|secure-boot/build-disk)|scripts/build-packages|recipes/core/)' \
             <<< "$changed"; then
             test=true
           fi
@@ -152,8 +146,8 @@ jobs:
         timeout-minutes: 20
         run: |
           sudo apt-get update
-          # shellcheck disable=SC2086 # A list of package names.
-          sudo apt-get install -y --no-install-recommends $BUILD_DEPENDENCIES
+          grep -v '^#' scripts/build-dependencies.txt |
+            xargs sudo apt-get install -y --no-install-recommends
 
       - name: Build package
         env:
@@ -188,8 +182,8 @@ jobs:
         timeout-minutes: 20
         run: |
           sudo apt-get update
-          # shellcheck disable=SC2086 # A list of package names.
-          sudo apt-get install -y --no-install-recommends $BUILD_DEPENDENCIES
+          grep -v '^#' scripts/build-dependencies.txt |
+            xargs sudo apt-get install -y --no-install-recommends
           # Mesa and others need a newer Meson, with these modules in its Python.
           python3 -m venv "$HOME/meson"
           "$HOME/meson/bin/pip" install --only-binary :all: --require-hashes \
@@ -231,8 +225,8 @@ jobs:
         timeout-minutes: 20
         run: |
           sudo apt-get update
-          # shellcheck disable=SC2086 # A list of package names.
-          sudo apt-get install -y --no-install-recommends $BUILD_DEPENDENCIES
+          grep -v '^#' scripts/build-dependencies.txt |
+            xargs sudo apt-get install -y --no-install-recommends
           # Mesa and others need a newer Meson, with these modules in its Python.
           python3 -m venv "$HOME/meson"
           "$HOME/meson/bin/pip" install --only-binary :all: --require-hashes \
@@ -389,13 +383,14 @@ jobs:
           path: repository
           merge-multiple: true
 
-      # The names in the first three lines are the packages that xcellent and the ISO install.
+      # The names in the first four lines are the packages that xcellent and the ISO install.
       - name: Get the packages that did not change
         run: |
           tests/get-packages.py --release "$RELEASE" --output repository --with-depends \
-            binutils btrfs-progs busybox ca-certificates dhcpcd dinit gcc-libs glibc iwd \
-            libxcrypt limine linux-firmware-network linux-mainline opendoas sbctl shim \
-            util-linux wireless-regdb xync-boot xync-filesystem zsh \
+            binutils btrfs-progs busybox busybox-applets ca-certificates chrony cryptsetup dhcpcd \
+            dinit gcc-libs glibc iwd kbd libxcrypt limine linux-firmware-network \
+            linux-mainline metalog nftables opendoas sbctl shim util-linux wireless-regdb \
+            xync-base xync-boot xync-cli-tools xync-filesystem zsh \
             xync-desktop-hyprland xync-desktop-niri xync-desktop-swayfx
           tests/get-packages.py --release "$RELEASE" --output repository xcellent
 

@@ -1,0 +1,25 @@
+[package]
+name = "fastfetch"
+version = "2.74.0"
+release = 1
+description = "Shows the system and its logo"
+license = "MIT"
+source = "https://github.com/fastfetch-cli/fastfetch/archive/refs/tags/2.74.0.tar.gz"
+sha256 = "a76d0c15d394115c313d00bc42a3ff4bb30dd3a8752230e348fd8b276c4263a0"
+depends = ["glibc"]
+
+[build]
+depends = ["cmake", "gcc", "ninja", "pkgconf"]
+cflags = "-O3 -march=x86-64-v3 -flto=auto"
+steps = [
+  '''
+  cmake -B build -G Ninja -DCMAKE_INSTALL_PREFIX=/usr -DCMAKE_INSTALL_LIBDIR=lib \
+    -DCMAKE_INSTALL_SYSCONFDIR=/etc -DCMAKE_BUILD_TYPE=Release -DBUILD_TESTS=OFF \
+    -DBUILD_FLASHFETCH=OFF -DENABLE_SYSTEM_YYJSON=OFF
+  ''',
+  'ninja -C build',
+  'DESTDIR="$PKGDIR" ninja -C build install',
+  'rm -rf "$PKGDIR"/usr/share/{doc,info}',
+  'grep -rlZP "\A\x7fELF" "$PKGDIR/usr" | xargs -0 strip --strip-unneeded',
+  'install -Dm644 LICENSE "$PKGDIR/usr/share/licenses/fastfetch/LICENSE"',
+]

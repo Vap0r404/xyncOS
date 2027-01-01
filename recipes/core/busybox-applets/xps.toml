@@ -1,0 +1,17 @@
+[package]
+name = "busybox-applets"
+version = "1.38.0"
+release = 1
+description = "Links that make BusyBox the basic tools of the live system"
+license = "EPL-2.0"
+depends = ["busybox", "util-linux", "xync-filesystem"]
+
+[build]
+# Only for the live system. Installed ones have xync-base with the full GNU tools instead, whose
+# files have the same names. `applets` has everything in BusyBox except for what util-linux, kbd
+# and ncurses have; the recipe of BusyBox checks that all of them exist.
+steps = [
+  'mkdir -p "$PKGDIR/usr/bin"',
+  'while read -r applet; do ln -s busybox "$PKGDIR/usr/bin/$applet"; done < "$RECIPE_DIR/applets"',
+  'install -Dm644 "$RECIPE_DIR/../../../LICENSE" "$PKGDIR/usr/share/licenses/busybox-applets/LICENSE"',
+]

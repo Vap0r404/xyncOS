@@ -7,7 +7,6 @@ DIR has repo.toml and repo.toml.sig. Other scripts import this one, to use the i
 release. Needs OpenSSL and the Python standard library.
 """
 
-import hashlib
 import re
 import subprocess
 import sys
@@ -18,9 +17,6 @@ import urllib.request
 from pathlib import Path
 
 KEYS = Path(__file__).resolve().parent.parent / "xps/keys/xyncos-rolling.pub"
-# The last index from before indexes were signed. Only this one is accepted without a
-# signature, so deleting repo.toml.sig from the release does not get around the check.
-UNSIGNED = "0699bc946793a4b7661f512374cb1b81bca67dd476265896fa8166a4f41480f3"
 # An Ed25519 public key in DER is this and the 32 bytes of the key.
 DER = bytes.fromhex("302a300506032b6570032100")
 
@@ -47,9 +43,7 @@ def is_signed(data, signature, key):
 def check(data, signatures):
     """Check the bytes of an index. `signatures` is the text of repo.toml.sig, or None."""
     if signatures is None:
-        if hashlib.sha256(data).hexdigest() != UNSIGNED:
-            raise Untrusted("repo.toml has no signature")
-        return
+        raise Untrusted("repo.toml has no signature")
     keys = re.findall(r"^xps-public:([0-9a-f]{64})$", KEYS.read_text(encoding="utf-8"), re.M)
     found = re.findall(r"^xps-signature:([0-9a-f]{128})$", signatures, re.M)
     if not any(is_signed(data, bytes.fromhex(s), bytes.fromhex(k)) for s in found for k in keys):

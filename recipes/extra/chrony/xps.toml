@@ -1,0 +1,31 @@
+[package]
+name = "chrony"
+version = "4.9"
+release = 1
+description = "Sets the clock from servers on the internet"
+license = "GPL-2.0-only"
+source = "https://gitlab.com/chrony/chrony.git"
+commit = "8df4f1263e206585e6c4e61352d042c2dd12916a"
+sha256 = "eefb676123f5fd46bcd0c1d90f41ec3b1da34b8e32c9f478b9e0dfcb1eca0cd9"
+depends = ["dinit", "glibc", "libcap", "xync-filesystem"]
+
+[build]
+depends = ["asciidoctor", "bison", "gcc", "libcap", "make", "pkgconf"]
+cflags = "-O3 -march=x86-64-v3 -flto=auto"
+steps = [
+  'echo "$VERSION" > version.txt',
+  '''
+  ./configure --prefix=/usr --sbindir=/usr/bin --sysconfdir=/etc --localstatedir=/var \
+    --chronyrundir=/run/chrony --with-user=chrony --with-pidfile=/run/chrony/chronyd.pid \
+    --without-nettle --without-gnutls --without-nss --without-tomcrypt --without-editline \
+    --without-seccomp --disable-sechash --disable-refclock
+  ''',
+  'make -j"$(nproc)"',
+  'make -C doc man',
+  'make install DESTDIR="$PKGDIR"',
+  'rm -rf "$PKGDIR/var"',
+  'rm -rf "$PKGDIR"/usr/share/{doc,info}',
+  'grep -rlZP "\A\x7fELF" "$PKGDIR/usr" | xargs -0 strip --strip-unneeded',
+  'cp -r "$RECIPE_DIR/files/." "$PKGDIR"',
+  'install -Dm644 COPYING "$PKGDIR/usr/share/licenses/chrony/COPYING"',
+]

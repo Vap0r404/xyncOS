@@ -1,0 +1,21 @@
+# The Ubuntu packages that building all recipes needs. The workflows install them with:
+#   grep -v '^#' scripts/build-dependencies.txt | xargs sudo apt-get install -y --no-install-recommends
+asciidoctor autoconf autoconf-archive automake autopoint
+bc bison build-essential
+cargo-c clang-18 cmake
+docbook-xml docbook-xsl docbook-xsl-ns docbook5-xml dwarves
+flex
+gawk gcc-mingw-w64-x86-64 gettext glslang-tools gperf groff
+kmod
+libarchive-tools libblkid-dev libcap-dev libclang-18-dev libclc-18 libclc-18-dev libcrypt-dev
+less libdbus-1-dev libelf-dev libexpat1-dev libgdbm-dev libgmp-dev libllvmspirvlib-18-dev liblzo2-dev
+libmount-dev libmpc-dev libmpfr-dev libncurses-dev libpcre2-dev libreadline-dev libssl-dev
+libtool libxml2-utils libzstd-dev llvm-18-dev llvm-spirv-18
+m4 meson
+nasm ninja-build
+perl pkg-config
+scdoc spirv-tools spirv-tools-dev
+texinfo
+uuid-dev
+xmlto xsltproc
+zlib1g-dev zstd

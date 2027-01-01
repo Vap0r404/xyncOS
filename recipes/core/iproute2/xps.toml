@@ -1,0 +1,24 @@
+[package]
+name = "iproute2"
+version = "7.4.0"
+release = 1
+description = "Tools for network settings: ip, ss, bridge and tc"
+license = "GPL-2.0-or-later"
+source = "https://www.kernel.org/pub/linux/utils/net/iproute2/iproute2-7.4.0.tar.xz"
+sha256 = "4aeec92e1997e8a01ed67dd3677f243dd8c4342f972e82e7cd57dfdad92ec250"
+depends = ["glibc", "xync-filesystem"]
+
+[build]
+depends = ["bison", "flex", "gcc", "linux-headers", "make", "pkgconf"]
+cflags = "-O3 -march=x86-64-v3 -flto=auto"
+steps = [
+  # Build without optional libraries that happen to be on the build host.
+  'export PKG_CONFIG=false',
+  './configure --prefix=/usr --libdir=/usr/lib',
+  'make -j"$(nproc)" CCOPTS="$CFLAGS" SBINDIR=/usr/bin SHARED_LIBS=n',
+  'make install DESTDIR="$PKGDIR" SBINDIR=/usr/bin',
+  'rm -rf "$PKGDIR/var" "$PKGDIR/usr/include"',
+  'rm -rf "$PKGDIR"/usr/share/{doc,info}',
+  'grep -rlZP "\A\x7fELF" "$PKGDIR/usr" | xargs -0 strip --strip-unneeded',
+  'install -Dm644 COPYING "$PKGDIR/usr/share/licenses/iproute2/COPYING"',
+]

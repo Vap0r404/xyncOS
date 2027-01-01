@@ -1,32 +1,36 @@
 [package]
 name = "util-linux"
 version = "2.42.4"
-release = 1
-description = "Disk libraries and tools: libblkid, libuuid, libmount, lsblk, cfdisk and sfdisk"
+release = 2
+description = "Basic system tools and their libraries, such as mount, lsblk, fdisk and agetty"
 license = "GPL-2.0-or-later AND LGPL-2.1-or-later AND BSD-3-Clause"
 source = "https://www.kernel.org/pub/linux/utils/util-linux/v2.42/util-linux-2.42.4.tar.xz"
 sha256 = "fbd62a100ab7bb8746ba0661255c3c48185b1e9021507c624da01fbc696330ec"
-depends = ["glibc", "ncurses"]
+depends = ["glibc", "ncurses", "zlib"]
 
 [build]
-depends = ["gcc", "make", "ncurses"]
+depends = ["gcc", "make", "ncurses", "zlib"]
 cflags = "-O3 -march=x86-64-v3 -flto=auto"
-# Only what BusyBox does not have. Both would install programs with the same name.
+# The package shadow has the programs for accounts, except for nologin, vipw and vigr.
+# mount is not set-user-ID: normal users become root with doas instead.
 steps = [
   '''
   ./configure --prefix=/usr --libdir=/usr/lib --bindir=/usr/bin --sbindir=/usr/bin \
-    --localstatedir=/var --runstatedir=/run --disable-static --disable-nls --disable-asciidoc \
-    --disable-poman --disable-all-programs --disable-makeinstall-chown \
+    --localstatedir=/var --runstatedir=/run --disable-static --disable-nls --disable-poman \
+    --disable-chfn-chsh --disable-login --disable-su --disable-runuser --disable-sulogin \
+    --disable-newgrp --disable-liblastlog2 --disable-lsfd --disable-makeinstall-chown \
     --disable-makeinstall-setuid --without-python --without-systemd --without-udev \
-    --without-readline --without-cap-ng \
-    --without-selinux --without-econf --enable-libuuid --enable-libblkid --enable-libmount \
-    --enable-libsmartcols --enable-libfdisk --enable-lsblk --enable-fdisks --enable-wipefs \
-    --enable-uuidgen
+    --without-readline --without-cap-ng --without-selinux --without-econf --without-tinfo \
+    --without-libmagic --without-user --without-audit --without-btrfs --without-cryptsetup
   ''',
   'make -j"$(nproc)"',
   'make install DESTDIR="$PKGDIR"',
-  'rm -f "$PKGDIR"/usr/lib/*.la "$PKGDIR"/usr/bin/fdisk',
-  'rm -rf "$PKGDIR"/usr/share/{doc,man,bash-completion}',
+  # Some programs ignore --sbindir.
+  'mv "$PKGDIR"/usr/sbin/* "$PKGDIR/usr/bin/" && rmdir "$PKGDIR/usr/sbin"',
+  'rm -f "$PKGDIR"/usr/lib/*.la',
+  'rm -rf "$PKGDIR/usr/share/doc"',
+  # Systems that had BusyBox's getty start it under this name until their next restart.
+  'ln -s agetty "$PKGDIR/usr/bin/getty"',
   'find "$PKGDIR" -type d -empty -delete',
   'grep -rlZP "\A\x7fELF" "$PKGDIR/usr" | xargs -0 strip --strip-unneeded',
   'install -Dm644 -t "$PKGDIR/usr/share/licenses/util-linux" COPYING Documentation/licenses/COPYING.*',

@@ -1,0 +1,27 @@
+[package]
+name = "iputils"
+version = "20250605"
+release = 1
+description = "Network tools: ping, tracepath and arping"
+license = "BSD-3-Clause AND GPL-2.0-or-later"
+source = "https://github.com/iputils/iputils/releases/download/20250605/iputils-20250605.tar.gz"
+sha256 = "475c643e5f55b302286267b97d3ce0f47ca3489ced8aa0401b1eeb1e68228d6b"
+depends = ["glibc"]
+
+[build]
+depends = ["docbook-xsl", "gcc", "libxslt", "meson", "ninja", "pkgconf"]
+cflags = "-O3 -march=x86-64-v3 -flto=auto"
+steps = [
+  '''
+  meson setup build --prefix=/usr --sbindir=bin --buildtype=plain --wrap-mode=nodownload \
+    -DUSE_CAP=false -DUSE_IDN=false -DUSE_GETTEXT=false -DBUILD_MANS=true -DSKIP_TESTS=true \
+    -DNO_SETCAP_OR_SUID=true
+  ''',
+  'ninja -C build',
+  'DESTDIR="$PKGDIR" ninja -C build install',
+  'rm -rf "$PKGDIR"/usr/share/{doc,info}',
+  'grep -rlZP "\A\x7fELF" "$PKGDIR/usr" | xargs -0 strip --strip-unneeded',
+  'install -Dm644 LICENSE "$PKGDIR/usr/share/licenses/iputils/LICENSE"',
+  'install -Dm644 Documentation/LICENSE.BSD3 "$PKGDIR/usr/share/licenses/iputils/LICENSE.BSD3"',
+  'install -Dm644 Documentation/LICENSE.GPL2 "$PKGDIR/usr/share/licenses/iputils/LICENSE.GPL2"',
+]

@@ -6,6 +6,7 @@ mod efi;
 mod guide;
 mod install;
 mod random;
+mod region;
 mod system;
 mod wizard;
 
@@ -58,9 +59,9 @@ fn run(cli: &Cli) -> Result<()> {
             println!("Checking the internet connection...");
             // The desktop is not chosen yet. Its package is checked before the disk is changed.
             install::check_repository(&system, None, Desktop::None)?;
-            let Some(config) =
-                wizard::ask(&disks, &mut io::stdin().lock(), &mut io::stdout().lock())?
-            else {
+            let use_keymap = |name: &str| system.run("loadkeys", &["-q", name]);
+            let (mut input, mut output) = (io::stdin().lock(), io::stdout());
+            let Some(config) = wizard::ask(&disks, use_keymap, &mut input, &mut output)? else {
                 println!("Nothing was changed.");
                 return Ok(());
             };

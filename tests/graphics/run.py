@@ -147,7 +147,7 @@ def test_session(vm, logs):
         " echo started"
     )
     wait(vm, sway("-t get_version > /dev/null"), "sway did not start", 120)
-    vm.run("ps -o user,comm | grep -q '^tester *sway$'")
+    vm.run("ps -eo user,comm | grep -q '^tester *sway$'")
     vm.run(f"[ $(stat -c %U:%a {RUNTIME}) = tester:700 ]")
     passed("a normal user started sway with xync-session")
     renderer = vm.run("grep -m 1 -i 'GL renderer' /tmp/sway.log")
@@ -201,7 +201,7 @@ def test_session(vm, logs):
 def test_sound(vm):
     status = wait(vm, user("wpctl status") + " | grep -A 30 Sinks:", "no sound with PipeWire")
     check(status.count("[vol:") >= 2, f"WirePlumber found too few devices:\n{status}")
-    vm.run("ps -o user,comm | grep -q '^tester *pipewire-pulse'")
+    vm.run("ps -eo user,comm | grep -q '^tester *pipewire-pulse'")
     passed("PipeWire and WirePlumber found the sound cards")
 
 
@@ -224,7 +224,7 @@ def test_end(vm):
     vm.run(sway("exit") + " > /dev/null 2>&1 || true")
     names = "sway waybar swaybg pipewire wireplumber Xwayland xdg-desktop-portal"
     wait(vm, f"! pidof {names} > /dev/null", "a program of the session still runs")
-    vm.run("! ps -o user,comm | grep '^tester'")
+    vm.run("! ps -eo user,comm | grep '^tester'")
     passed("everything of the session stopped with sway")
 
 

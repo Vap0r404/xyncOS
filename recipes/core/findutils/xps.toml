@@ -1,0 +1,27 @@
+[package]
+name = "findutils"
+version = "4.11.0"
+release = 1
+description = "GNU find and xargs"
+license = "GPL-3.0-or-later"
+source = "https://ftp.gnu.org/gnu/findutils/findutils-4.11.0.tar.xz"
+sha256 = "bfd19cb06cc71f3352d567e90284d8cdac02ac89774bbeadf0b533b0c11432fd"
+depends = ["glibc"]
+
+[build]
+depends = ["gcc", "make"]
+cflags = "-O3 -march=x86-64-v3 -flto=auto"
+steps = [
+  '''
+  ./configure --prefix=/usr --libdir=/usr/lib --bindir=/usr/bin --sbindir=/usr/bin \
+    --without-selinux --disable-nls
+  ''',
+  'make -j"$(nproc)"',
+  'make install DESTDIR="$PKGDIR"',
+  # The database of locate would need a job that runs every day.
+  'rm "$PKGDIR"/usr/bin/{locate,updatedb} "$PKGDIR"/usr/share/man/man*/{locate,updatedb,locatedb}.*',
+  'rm -rf "$PKGDIR/usr/libexec" "$PKGDIR/usr/var"',
+  'rm -rf "$PKGDIR"/usr/share/{doc,info}',
+  'grep -rlZP "\A\x7fELF" "$PKGDIR/usr" | xargs -0 strip --strip-unneeded',
+  'install -Dm644 COPYING "$PKGDIR/usr/share/licenses/findutils/COPYING"',
+]

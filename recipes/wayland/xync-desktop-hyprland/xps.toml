@@ -1,9 +1,9 @@
 [package]
 name = "xync-desktop-hyprland"
 version = "0.1.0"
-release = 1
+release = 2
 description = "Desktop with Hyprland, ready to use"
-license = "MPL-2.0"
+license = "EPL-2.0"
 depends = [
   "hyprland", "jetbrains-mono-nerd", "mako", "xdg-desktop-portal-hyprland",
   "xync-desktop-common", "xync-wayland-base",

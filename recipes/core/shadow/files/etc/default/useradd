@@ -1,0 +1,5 @@
+# What `useradd` gives new users.
+HOME=/home
+SHELL=/usr/bin/zsh
+SKEL=/etc/skel
+CREATE_MAIL_SPOOL=no

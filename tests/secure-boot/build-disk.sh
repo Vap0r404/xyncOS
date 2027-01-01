@@ -169,8 +169,9 @@ fi
 echo "==> Making the boot files with the hooks"
 mkdir "$esp"
 for hook in rebuild-uki sign-efi; do
+  # The tools of this computer come first: the packaged ones may need newer libraries.
   run env XPS_ROOT="$rootfs" XYNC_ESP="$esp" \
-    XYNC_STATE="$rootfs/var/lib/xync-secureboot" PATH="$rootfs/usr/bin:$PATH" \
+    XYNC_STATE="$rootfs/var/lib/xync-secureboot" PATH="$PATH:$rootfs/usr/bin" \
     "$rootfs/usr/lib/xps/hooks/$hook"
 done
 

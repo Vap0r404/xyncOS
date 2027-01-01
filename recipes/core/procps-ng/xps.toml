@@ -1,0 +1,27 @@
+[package]
+name = "procps-ng"
+version = "4.0.8"
+release = 1
+description = "Tools for processes and memory, such as ps, top and free"
+license = "GPL-2.0-or-later AND LGPL-2.1-or-later"
+source = "https://downloads.sourceforge.net/project/procps-ng/Production/procps-ng-4.0.8.tar.xz"
+sha256 = "a809a371a568a35d7d827ab585061e0cea344b2967c3af864cfd3d3ba3c2d0b3"
+depends = ["glibc", "ncurses"]
+
+[build]
+depends = ["gcc", "make", "ncurses", "pkgconf"]
+cflags = "-O3 -march=x86-64-v3 -flto=auto"
+steps = [
+  '''
+  ./configure --prefix=/usr --libdir=/usr/lib --bindir=/usr/bin --sbindir=/usr/bin \
+    --sysconfdir=/etc --disable-static --disable-kill --disable-nls --enable-watch8bit \
+    --without-systemd
+  ''',
+  'make -j"$(nproc)"',
+  'make install DESTDIR="$PKGDIR"',
+  'rm "$PKGDIR"/usr/lib/*.la',
+  'rm -rf "$PKGDIR"/usr/share/{doc,info}',
+  'grep -rlZP "\A\x7fELF" "$PKGDIR/usr" | xargs -0 strip --strip-unneeded',
+  'install -Dm644 COPYING "$PKGDIR/usr/share/licenses/procps-ng/COPYING"',
+  'install -Dm644 COPYING.LIB "$PKGDIR/usr/share/licenses/procps-ng/COPYING.LIB"',
+]

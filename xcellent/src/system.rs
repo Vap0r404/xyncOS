@@ -8,10 +8,12 @@ use std::process::{Command, Stdio};
 
 use anyhow::{Context, Result, bail, ensure};
 
-const TOOLS: [&str; 11] = [
+const TOOLS: [&str; 13] = [
     "btrfs",
     "chattr",
     "chroot",
+    "cryptsetup",
+    "loadkeys",
     "lsblk",
     "mkfs.btrfs",
     "mkfs.vfat",
@@ -57,10 +59,19 @@ impl System {
     }
 
     pub fn run_with_input(&self, program: &str, args: &[&str], input: &str) -> Result<()> {
+        self.run_and_show(program, args, input, input)
+    }
+
+    /// Like `run_with_input`, for passwords: a dry run does not show the input.
+    pub fn run_with_secret(&self, program: &str, args: &[&str], secret: &str) -> Result<()> {
+        self.run_and_show(program, args, secret, "(secret)")
+    }
+
+    fn run_and_show(&self, program: &str, args: &[&str], input: &str, shown: &str) -> Result<()> {
         let line = format!("{program} {}", args.join(" "));
         if self.dry_run {
             println!("+ {line}");
-            for line in input.lines() {
+            for line in shown.lines() {
                 println!("    {line}");
             }
             return Ok(());

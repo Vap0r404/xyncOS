@@ -1,8 +1,8 @@
 [package]
 name = "glibc"
 version = "2.44"
-release = 2
-description = "GNU C library, dynamic linker and the C.UTF-8 locale"
+release = 3
+description = "GNU C library, dynamic linker and locales"
 license = "LGPL-2.1-or-later"
 source = "https://ftp.gnu.org/gnu/glibc/glibc-2.44.tar.xz"
 sha256 = "37f600f2bef3c5e8300147059568b2a2e40a7ad6ccc65ce942556d49429cc667"
@@ -32,19 +32,24 @@ steps = [
   # now part of libc stay, because build systems still link to them.
   'rm "$PKGDIR"/usr/lib/lib{c,m,m-"$VERSION",mvec}.a',
   'rm -rf "$PKGDIR/usr/share/info" "$PKGDIR/var" "$PKGDIR/etc/ld.so.cache"',
-  # These need Bash or Perl, which are not packaged. ldd only needs its shebang and
-  # its translated strings, $"", changed.
-  'rm "$PKGDIR"/usr/bin/{mtrace,sotruss,tzselect,xtrace}',
+  # This needs Perl, which is not packaged. The others need Bash, which the live system does
+  # not have. ldd only needs its shebang and its translated strings, $"", changed.
+  'rm "$PKGDIR"/usr/bin/mtrace',
   '''sed -i -e '1s,.*,#!/usr/bin/sh,' -e 's/\$"/"/g' "$PKGDIR/usr/bin/ldd"''',
   # Run the new programs with the new library, which the build host may not have.
   'run() { elf/ld-linux-x86-64.so.2 --library-path . "$@"; }',
   'mkdir -p "$PKGDIR/usr/lib/locale"',
   'I18NPATH="$PKGDIR/usr/share/i18n" run locale/localedef --no-archive -i C -f UTF-8 "$PKGDIR/usr/lib/locale/C.utf8"',
-  # The time zone until a user picks another one.
-  'echo "Zone UTC 0 - UTC" > utc',
-  'run timezone/zic -d "$PKGDIR/usr/share/zoneinfo" utc',
-  'install -Dm644 "$RECIPE_DIR/files/etc/nsswitch.conf" "$PKGDIR/etc/nsswitch.conf"',
-  'ln -s ../usr/share/zoneinfo/UTC "$PKGDIR/etc/localtime"',
+  # The locales that exist, one "NAME CHARSET" on each line.
+  '''sed -n 's|^\([a-zA-Z].*\)/\([^ ]*\) *\\*$|\1 \2|p' ../localedata/SUPPORTED > "$PKGDIR/usr/share/i18n/SUPPORTED"''',
+  'grep -qx "en_US.UTF-8 UTF-8" "$PKGDIR/usr/share/i18n/SUPPORTED"',
+  'cp -r "$RECIPE_DIR/files/." "$PKGDIR"',
+  # xps runs it after updates, because locales only fit the version that made them.
+  'install -d "$PKGDIR/usr/lib/xps/hooks"',
+  'ln -s ../../../bin/locale-gen "$PKGDIR/usr/lib/xps/hooks/locale-gen"',
   'install -Dm644 ../COPYING.LIB "$PKGDIR/usr/share/licenses/glibc/COPYING.LIB"',
   'install -Dm644 ../LICENSES "$PKGDIR/usr/share/licenses/glibc/LICENSES"',
 ]
+
+[hooks]
+post_install = ["locale-gen"]

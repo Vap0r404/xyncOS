@@ -1,8 +1,8 @@
 [package]
 name = "busybox"
 version = "1.38.0"
-release = 2
-description = "Core UNIX utilities in one static binary"
+release = 3
+description = "Core UNIX utilities in one static program, for the live system and for rescue"
 license = "GPL-2.0-only"
 source = "https://busybox.net/downloads/busybox-1.38.0.tar.bz2"
 sha256 = "34f9ea6ff8636f2c9241153b9114eefa9e65674a45318ae1ef95bb5f31c53bb2"
@@ -22,6 +22,7 @@ steps = [
   'if grep -vxFf .config wanted.config; then echo "error: BusyBox dropped the options above" >&2; exit 1; fi',
   'make -j"$(nproc)"',
   'install -Dm755 busybox "$PKGDIR/usr/bin/busybox"',
-  'for applet in $(./busybox --list); do [ "$applet" = busybox ] || ln -s busybox "$PKGDIR/usr/bin/$applet"; done',
+  # The links are in busybox-applets, because installed systems have the GNU tools instead.
+  'if ./busybox --list | grep -vxFf - "$RECIPE_DIR/../busybox-applets/applets"; then echo "error: BusyBox does not have the applets above" >&2; exit 1; fi',
   'install -Dm644 LICENSE "$PKGDIR/usr/share/licenses/busybox/LICENSE"',
 ]

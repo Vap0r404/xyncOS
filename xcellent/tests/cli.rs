@@ -45,6 +45,24 @@ fn erase_disk() {
 }
 
 #[test]
+fn encrypts_the_root_partition() {
+    let target = "mode = \"erase-disk\"\ndisk = \"/dev/sda\"";
+    let plan = plan(&format!(
+        "{target}\nencryption-passphrase = \"the secret words\"\ntimezone = \"Europe/Warsaw\"\n\
+         locale = \"pl_PL.UTF-8\"\nkeymap = \"pl\""
+    ));
+    let position = |text: &str| plan.find(text).unwrap_or_else(|| panic!("no {text:?} in {plan}"));
+    assert!(position("+ cryptsetup luksFormat") < position("+ cryptsetup open"));
+    assert!(position("+ cryptsetup open") < position("+ mkfs.btrfs"));
+    assert!(position("/dev/mapper/xyncos\n") < position("+ mount"));
+    assert!(position("+ write /mnt/etc/crypttab") < position("hooks/rebuild-uki"));
+    assert!(position("+ umount /mnt\n") < position("+ cryptsetup close xyncos"));
+    position("+ link /mnt/etc/localtime to ../usr/share/zoneinfo/Europe/Warsaw");
+    position("+ chroot /mnt /usr/bin/locale-gen");
+    assert!(!plan.contains("secret words"), "the passphrase is shown");
+}
+
+#[test]
 fn installs_without_a_desktop() {
     let plan = plan("mode = \"erase-disk\"\ndisk = \"/dev/sda\"\ndesktop = \"none\"");
     for text in ["xync-desktop", "skel", "motd", "xync-session"] {

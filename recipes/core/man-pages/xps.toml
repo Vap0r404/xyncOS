@@ -1,0 +1,20 @@
+[package]
+name = "man-pages"
+version = "6.21.1"
+release = 1
+description = "Manual pages of Linux and its C library"
+license = "GPL-2.0-or-later AND BSD-3-Clause"
+source = "https://www.kernel.org/pub/linux/docs/man-pages/man-pages-6.21.1.tar.xz"
+sha256 = "54a252f685ab8b6f76bed774810be8c2b2d6f090b5f371cfec8a73d38e276bc2"
+depends = ["xync-filesystem"]
+
+[build]
+depends = ["make"]
+steps = [
+  # shadow and libxcrypt have their own.
+  'rm -f man/man5/passwd.5 man/man3/crypt*.3',
+  'make -R prefix=/usr DESTDIR="$PKGDIR" install-man',
+  'install -Dm644 -t "$PKGDIR/usr/share/licenses/man-pages" LICENSES/*',
+  'rm -rf "$PKGDIR"/usr/share/{doc,info}',
+  'install -Dm644 README "$PKGDIR/usr/share/licenses/man-pages/README"',
+]

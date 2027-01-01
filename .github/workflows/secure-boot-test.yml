@@ -4,6 +4,8 @@ on:
   pull_request:
     paths:
       - "recipes/core/**"
+      - scripts/build-dependencies.txt
+      - scripts/build-packages.py
       - scripts/build-recipe.py
       - scripts/published_index.py
       - "tests/**"
@@ -25,7 +27,7 @@ jobs:
       (github.event.workflow_run.conclusion == 'success' &&
        github.event.workflow_run.event != 'pull_request')
     runs-on: ubuntu-latest
-    timeout-minutes: 120
+    timeout-minutes: 180
     # This runs code from pull requests, so it gets no write access.
     permissions:
       contents: read
@@ -35,15 +37,13 @@ jobs:
         with:
           persist-credentials: false
 
-      # This includes what the packages below need to build, as in build-packages.yml, for
-      # those that are not published yet. Go for sbctl is on the runner already.
+      # This includes what packages need to build, for those that are not published yet. Go for sbctl is on the runner already.
       - name: Install tools
         run: |
           sudo apt-get update
-          sudo apt-get install -y --no-install-recommends \
-            bc bison build-essential dosfstools dwarves e2fsprogs fakeroot fdisk \
-            flex gcc-mingw-w64-x86-64 kmod libarchive-tools libcap-dev libelf-dev \
-            libssl-dev m4 mtools musl-tools nasm openssl ovmf qemu-system-x86 sbsigntool zstd
+          { grep -v '^#' scripts/build-dependencies.txt; echo dosfstools e2fsprogs fakeroot fdisk \
+            mtools musl-tools openssl ovmf qemu-system-x86 sbsigntool; } |
+            xargs sudo apt-get install -y --no-install-recommends
           rustup target add x86_64-unknown-linux-musl
 
       - name: Test the EFI stub with broken images
@@ -59,9 +59,8 @@ jobs:
         env:
           RELEASE: https://github.com/${{ github.repository }}/releases/download/x86_64_v3-rolling
         run: |
-          tests/get-packages.py --release "$RELEASE" --output repository \
-            binutils busybox dinit limine linux-mainline sbctl shim xync-boot \
-            xync-filesystem
+          tests/get-packages.py --release "$RELEASE" --output repository --with-depends \
+            busybox dinit linux-mainline xync-boot xync-filesystem
 
       - name: Get an older kernel
         run: |

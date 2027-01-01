@@ -1,0 +1,16 @@
+[package]
+name = "xync-cli-tools"
+version = "0.1.0"
+release = 1
+description = "Everyday tools for the terminal: editors, Git, SSH and manual pages"
+license = "EPL-2.0"
+depends = [
+  "curl", "fastfetch", "git", "htop", "man-db", "man-pages", "nano", "neovim", "openssh",
+  "rsync", "tmux", "xync-base",
+]
+
+[build]
+steps = [
+  'cp -r "$RECIPE_DIR/files/." "$PKGDIR"',
+  'install -Dm644 "$RECIPE_DIR/../../../LICENSE" "$PKGDIR/usr/share/licenses/xync-cli-tools/LICENSE"',
+]

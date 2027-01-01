@@ -1,0 +1,7 @@
+# Compressed swap in memory, as in /etc/xync/zram.conf. Not enabled by default: link it into
+# boot.d. xcellent does that unless it is told not to.
+
+type = scripted
+command = /usr/lib/xync/zram-swap start
+stop-command = /usr/lib/xync/zram-swap stop
+depends-on = early-init

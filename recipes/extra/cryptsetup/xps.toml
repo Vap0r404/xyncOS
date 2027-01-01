@@ -1,0 +1,27 @@
+[package]
+name = "cryptsetup"
+version = "2.8.9"
+release = 1
+description = "Encrypts disks with LUKS2"
+license = "GPL-2.0-or-later WITH cryptsetup-OpenSSL-exception"
+source = "https://www.kernel.org/pub/linux/utils/cryptsetup/v2.8/cryptsetup-2.8.9.tar.xz"
+sha256 = "8667085a4f59174928948b501b4a2a68f7f1cce1cfe46170b8f40fa6534742b3"
+depends = ["glibc", "json-c", "lvm2", "openssl", "popt", "util-linux"]
+
+[build]
+depends = ["gcc", "json-c", "lvm2", "make", "openssl", "pkgconf", "popt", "util-linux"]
+cflags = "-O3 -march=x86-64-v3 -flto=auto"
+steps = [
+  '''
+  ./configure --prefix=/usr --libdir=/usr/lib --bindir=/usr/bin --sbindir=/usr/bin \
+    --disable-static --disable-nls --disable-ssh-token --disable-external-tokens \
+    --disable-asciidoc --disable-veritysetup --disable-integritysetup --with-crypto_backend=openssl \
+    --with-default-luks-format=LUKS2 --disable-udev
+  ''',
+  'make -j"$(nproc)"',
+  'make install DESTDIR="$PKGDIR"',
+  'rm "$PKGDIR"/usr/lib/*.la',
+  'rm -rf "$PKGDIR"/usr/share/{doc,info}',
+  'grep -rlZP "\A\x7fELF" "$PKGDIR/usr" | xargs -0 strip --strip-unneeded',
+  'install -Dm644 COPYING "$PKGDIR/usr/share/licenses/cryptsetup/COPYING"',
+]

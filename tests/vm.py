@@ -9,8 +9,6 @@ import subprocess
 import tempfile
 import threading
 import time
-import urllib.error
-import urllib.request
 from pathlib import Path
 
 CODE = "/usr/share/OVMF/OVMF_CODE_4M.secboot.fd"
@@ -86,7 +84,12 @@ class Machine:
     def __enter__(self):
         return self
 
-    def __exit__(self, *_):
+    def __exit__(self, failure, *_):
+        if failure:
+            # What is on the screen, which often says more than the serial port.
+            picture = Path(self.log.name).resolve().with_suffix(".png")
+            self.monitor.sendall(f"screendump {picture} -f png\n".encode())
+            time.sleep(2)
         self.qemu.kill()
         self.qemu.wait()
         self.serial.close()
@@ -119,6 +122,15 @@ class Machine:
         for name in names:
             self.monitor.sendall(f"sendkey {name} {hold}\n".encode())
             time.sleep(0.5)
+
+    def forward(self, port):
+        """Make a port of the VM reachable from this computer only, and return its port here."""
+        with socket.socket() as free:
+            free.bind(("127.0.0.1", 0))
+            number = free.getsockname()[1]
+        self.monitor.sendall(f"hostfwd_add tcp:127.0.0.1:{number}-:{port}\n".encode())
+        time.sleep(1)
+        return number
 
     def send(self, line):
         self.serial.sendall(f"{line}\n".encode())
@@ -190,17 +202,6 @@ def check_secure_boot(vm):
 
 def sync_release(vm, release):
     """Run `xps sync` with the release on GitHub. Returns what that proves."""
-    try:
-        with urllib.request.urlopen(f"{release}/repo.toml.sig", timeout=60):
-            pass
-    except urllib.error.HTTPError as error:
-        if error.code != 404:
-            raise
-        # Before the first signed index is published, xps has to refuse the release.
-        output = vm.run("! xps sync 2>&1", 120)
-        if "SECURITY: cannot verify" not in output or "Fetching" not in output:
-            raise Failure(f"{vm.name}: unexpected error: {output}") from None
-        return "xps reaches the release, and refuses it because it is not signed yet"
     vm.run("xps sync", 120)
     vm.run("grep -q linux-mainline /var/lib/xps/sync/repo.toml")
     return "xps sync downloaded repo.toml over HTTPS and verified its signature"

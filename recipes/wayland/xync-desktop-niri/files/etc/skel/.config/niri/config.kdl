@@ -4,7 +4,8 @@
 input {
     keyboard {
         xkb {
-            layout "us" // for example "de", or "us,pl"
+            // The layout in /etc/vconsole.conf is used. For another one, remove the slashes.
+            // layout "us,pl"
         }
     }
     touchpad {

@@ -3,6 +3,8 @@
 use anyhow::{Context, Result, ensure};
 use serde::Deserialize;
 
+use crate::region;
+
 /// The accounts and groups that every xyncOS has.
 const PASSWD: &str = include_str!("../../recipes/core/xync-filesystem/files/etc/passwd");
 const GROUP: &str = include_str!("../../recipes/core/xync-filesystem/files/etc/group");
@@ -68,6 +70,19 @@ pub struct Config {
     pub user: User,
     #[serde(default)]
     pub desktop: Desktop,
+    /// A name from /usr/share/zoneinfo.
+    #[serde(default = "default_timezone")]
+    pub timezone: String,
+    #[serde(default = "default_locale")]
+    pub locale: String,
+    /// The keyboard layout of the text console. Desktops get the one that fits.
+    #[serde(default = "default_keymap")]
+    pub keymap: String,
+    /// Compressed swap in memory.
+    #[serde(default = "default_true")]
+    pub zram: bool,
+    /// Encrypts the root partition, if there is one.
+    pub encryption_passphrase: Option<String>,
     /// Queue this computer's key for approval at the next start.
     #[serde(default = "default_true")]
     pub secure_boot: bool,
@@ -94,6 +109,18 @@ fn default_true() -> bool {
     true
 }
 
+pub fn default_timezone() -> String {
+    "UTC".into()
+}
+
+pub fn default_locale() -> String {
+    "en_US.UTF-8".into()
+}
+
+pub fn default_keymap() -> String {
+    "us".into()
+}
+
 impl Config {
     pub fn parse(text: &str) -> Result<Self> {
         let config: Self = toml::from_str(text)?;
@@ -117,6 +144,12 @@ impl Config {
         check_password(&self.root_password).context("root-password")?;
         check_user_name(&self.user.name)?;
         check_password(&self.user.password).context("user.password")?;
+        region::check_timezone(&self.timezone)?;
+        region::check_locale(&self.locale)?;
+        region::check_keymap(&self.keymap)?;
+        if let Some(passphrase) = &self.encryption_passphrase {
+            check_passphrase(passphrase).context("encryption-passphrase")?;
+        }
         if let Some(code) = &self.secure_boot_code {
             // The limits of MokManager.
             ensure!(
@@ -167,8 +200,14 @@ pub fn check_user_name(name: &str) -> Result<()> {
 pub fn check_password(password: &str) -> Result<()> {
     ensure!(!password.is_empty(), "the password is empty");
     ensure!(!password.chars().any(char::is_control), "the password has control characters");
-    // BusyBox's login does not read more.
     ensure!(password.len() <= 120, "the password is longer than 120 bytes");
+    Ok(())
+}
+
+/// Nothing slows down someone who tries passphrases on a copy of the disk.
+pub fn check_passphrase(passphrase: &str) -> Result<()> {
+    check_password(passphrase)?;
+    ensure!(passphrase.chars().count() >= 8, "the passphrase has less than 8 characters");
     Ok(())
 }
 
@@ -197,6 +236,12 @@ pub mod tests {
         assert_eq!(config.mode, Mode::EraseDisk);
         assert!(config.secure_boot && !config.overwrite);
         assert_eq!(config.desktop, Desktop::Hyprland);
+        // Files from before these fields existed still work.
+        let region = (config.timezone.as_str(), config.locale.as_str(), config.keymap.as_str());
+        assert_eq!(region, ("UTC", "en_US.UTF-8", "us"));
+        assert!(config.zram && config.encryption_passphrase.is_none());
+        assert!(with("hostname", "encryption-passphrase = \"short\"\nhostname").is_err());
+        assert!(with("hostname", "timezone = \"../../etc\"\nhostname").is_err());
         for (name, desktop) in
             [("niri", Desktop::Niri), ("swayfx", Desktop::Swayfx), ("none", Desktop::None)]
         {

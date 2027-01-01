@@ -1,0 +1,33 @@
+[package]
+name = "git"
+version = "2.98.0"
+release = 1
+description = "Version control system"
+license = "GPL-2.0-only"
+source = "https://www.kernel.org/pub/software/scm/git/git-2.98.0.tar.xz"
+sha256 = "e47d8a27b093a7f1c3bb7dd0b11af9a9f187b14b62349033f45e7e3c7ad15725"
+depends = ["curl", "expat", "glibc", "less", "openssh", "openssl", "pcre2", "zlib"]
+
+[build]
+depends = [
+  "asciidoctor", "curl", "expat", "gcc", "make", "openssl", "pcre2", "xmlto", "zlib",
+]
+cflags = "-O3 -march=x86-64-v3 -flto=auto"
+steps = [
+  # Without Perl and Python, which are not packaged. `git add -p` does not need them anymore.
+  'printf "%s\n" NO_PERL=1 NO_PYTHON=1 NO_GETTEXT=1 NO_TCLTK=1 NO_INSTALL_HARDLINKS=1 INSTALL_SYMLINKS=1 USE_LIBPCRE2=1 > config.mak',
+  '''
+  ./configure --prefix=/usr --libexecdir=/usr/lib \
+    --with-openssl --with-curl --with-expat --with-libpcre2 --with-shell=/usr/bin/sh \
+    --with-editor=nano --with-pager=less --without-tcltk
+  ''',
+  'make -j"$(nproc)"',
+  'make install DESTDIR="$PKGDIR"',
+  'install -Dm644 contrib/completion/git-completion.bash "$PKGDIR/usr/share/bash-completion/completions/git"',
+  'make -j"$(nproc)" install-man DESTDIR="$PKGDIR" USE_ASCIIDOCTOR=1',
+  # Perl is not packaged.
+  'rm "$PKGDIR/usr/bin/git-cvsserver"',
+  'rm -rf "$PKGDIR"/usr/share/{doc,info}',
+  'grep -rlZP "\A\x7fELF" "$PKGDIR/usr" | xargs -0 strip --strip-unneeded',
+  'install -Dm644 COPYING "$PKGDIR/usr/share/licenses/git/COPYING"',
+]

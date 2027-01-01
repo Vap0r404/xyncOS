@@ -1,7 +1,7 @@
 [package]
 name = "iwd"
 version = "3.12"
-release = 1
+release = 2
 description = "Wi-Fi daemon and its command line client, iwctl"
 license = "LGPL-2.1-or-later"
 source = "https://www.kernel.org/pub/linux/network/wireless/iwd-3.12.tar.xz"
@@ -14,7 +14,7 @@ cflags = "-O3 -march=x86-64-v3 -flto=auto"
 steps = [
   '''
   ./configure --prefix=/usr --libexecdir=/usr/lib/iwd --sysconfdir=/etc --localstatedir=/var \
-    --with-dbus-datadir=/usr/share --disable-systemd-service --disable-manual-pages
+    --with-dbus-datadir=/usr/share --disable-systemd-service
   ''',
   'make -j"$(nproc)"',
   'make install DESTDIR="$PKGDIR"',

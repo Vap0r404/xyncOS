@@ -1,0 +1,27 @@
+[package]
+name = "popt"
+version = "1.19"
+release = 1
+description = "Library that reads command line options"
+license = "MIT"
+source = "https://github.com/rpm-software-management/popt.git"
+commit = "916e61045d268f7e37ade5ec047eb77e8299e6ad"
+sha256 = "0a55a0e186c6251b72fa6c86a1fe57cbbb6dccacbf30e8855e0e9d161bf0805d"
+depends = ["glibc"]
+
+[build]
+depends = ["autoconf", "automake", "gcc", "gettext", "libtool", "make"]
+cflags = "-O3 -march=x86-64-v3 -flto=auto"
+steps = [
+  'autoreconf -fi',
+  '''
+  ./configure --prefix=/usr --libdir=/usr/lib --bindir=/usr/bin --sbindir=/usr/bin \
+    --disable-static --disable-nls
+  ''',
+  'make -j"$(nproc)"',
+  'make install DESTDIR="$PKGDIR"',
+  'rm "$PKGDIR"/usr/lib/*.la',
+  'rm -rf "$PKGDIR"/usr/share/{doc,info}',
+  'grep -rlZP "\A\x7fELF" "$PKGDIR/usr" | xargs -0 strip --strip-unneeded',
+  'install -Dm644 COPYING "$PKGDIR/usr/share/licenses/popt/COPYING"',
+]

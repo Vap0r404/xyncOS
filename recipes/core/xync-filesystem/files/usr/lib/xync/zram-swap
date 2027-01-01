@@ -1,0 +1,36 @@
+#!/bin/sh
+# Start or stop compressed swap in memory.
+set -eu
+
+ZRAM_PERCENT=50 ZRAM_ALGORITHM=zstd
+if [ -r /etc/xync/zram.conf ]; then
+  # shellcheck source=/dev/null  # Settings of this computer.
+  . /etc/xync/zram.conf
+fi
+device=/sys/block/zram0
+
+case ${1:-} in
+  start)
+    case $ZRAM_PERCENT in
+      '' | *[!0-9]*) echo "zram-swap: ZRAM_PERCENT is not a number" >&2; exit 1 ;;
+    esac
+    [ "$ZRAM_PERCENT" -gt 0 ] || exit 0
+    [ -d "$device" ] || modprobe zram
+    # A size can only be set once.
+    [ "$(cat "$device/disksize")" = 0 ] || exit 0
+    memory="$(sed -n 's/^MemTotal: *\([0-9]*\) kB$/\1/p' /proc/meminfo)"
+    echo "$ZRAM_ALGORITHM" > "$device/comp_algorithm"
+    echo "$((memory * ZRAM_PERCENT / 100))K" > "$device/disksize"
+    mkswap /dev/zram0 > /dev/null
+    # Before any swap on a disk, which is slower.
+    swapon -p 100 /dev/zram0
+    ;;
+  stop)
+    if grep -q '^/dev/zram0 ' /proc/swaps; then swapoff /dev/zram0; fi
+    [ ! -d "$device" ] || echo 1 > "$device/reset"
+    ;;
+  *)
+    echo "usage: zram-swap start|stop" >&2
+    exit 2
+    ;;
+esac

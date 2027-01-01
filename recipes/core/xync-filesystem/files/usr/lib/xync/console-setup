@@ -1,0 +1,17 @@
+#!/bin/sh
+# Set the keyboard layout and the font of the text consoles.
+set -eu
+
+KEYMAP='' FONT=''
+if [ -r /etc/vconsole.conf ]; then
+  # shellcheck source=/dev/null  # Settings of this computer.
+  . /etc/vconsole.conf
+fi
+# The live system and minimal images may not have the package kbd.
+if [ -n "$KEYMAP" ] && [ -x /usr/bin/loadkeys ]; then
+  loadkeys -q "$KEYMAP" || echo "console-setup: cannot use the keyboard layout $KEYMAP" >&2
+fi
+if [ -n "$FONT" ] && [ -x /usr/bin/setfont ]; then
+  # There is no console with fonts in some VMs, which is no reason to fail.
+  setfont -C /dev/tty1 "$FONT" 2> /dev/null || true
+fi

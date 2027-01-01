@@ -1,0 +1,21 @@
+[package]
+name = "tzdata"
+version = "2026f"
+release = 1
+description = "Time zones of the world"
+license = "LicenseRef-Public-Domain"
+source = "https://github.com/eggert/tz.git"
+commit = "a6cb1a1cebcc96269a02b25323c1a9424e3349a8"
+sha256 = "e83ddecffb5bf8a77cc12c64f2ca1f8d95c987fc9cf4d83cb66271b1ccc17349"
+depends = ["xync-filesystem"]
+
+[build]
+depends = ["gcc", "make"]
+cflags = "-O2"
+steps = [
+  'make VERSION="$VERSION" DESTDIR="$PKGDIR" install',
+  # The C library has zic, zdump and tzselect. The time zone is a setting of each system.
+  'rm -rf "$PKGDIR/etc" "$PKGDIR"/usr/{bin,sbin,lib,share/man}',
+  'rm -rf "$PKGDIR"/usr/share/{doc,info}',
+  'install -Dm644 LICENSE "$PKGDIR/usr/share/licenses/tzdata/LICENSE"',
+]

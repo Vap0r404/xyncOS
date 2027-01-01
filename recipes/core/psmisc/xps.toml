@@ -1,0 +1,24 @@
+[package]
+name = "psmisc"
+version = "23.7"
+release = 1
+description = "Tools for processes: fuser, killall and pstree"
+license = "GPL-2.0-or-later"
+source = "https://downloads.sourceforge.net/project/psmisc/psmisc/psmisc-23.7.tar.xz"
+sha256 = "58c55d9c1402474065adae669511c191de374b0871eec781239ab400b907c327"
+depends = ["glibc", "ncurses"]
+
+[build]
+depends = ["gcc", "make", "ncurses"]
+cflags = "-O3 -march=x86-64-v3 -flto=auto"
+steps = [
+  '''
+  ./configure --prefix=/usr --libdir=/usr/lib --bindir=/usr/bin --sbindir=/usr/bin \
+    --disable-nls --disable-selinux
+  ''',
+  'make -j"$(nproc)"',
+  'make install DESTDIR="$PKGDIR"',
+  'rm -rf "$PKGDIR"/usr/share/{doc,info}',
+  'grep -rlZP "\A\x7fELF" "$PKGDIR/usr" | xargs -0 strip --strip-unneeded',
+  'install -Dm644 COPYING "$PKGDIR/usr/share/licenses/psmisc/COPYING"',
+]

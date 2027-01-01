@@ -33,6 +33,8 @@ package manager, its own installer, and a boot chain that works with Secure Boot
   candidates. The previous kernel stays in the boot menu.
 - **A small core.** dinit instead of systemd, and packages built for `x86-64-v3`
   processors.
+- **Encryption if you want it.** *xcellent* can encrypt everything except for the boot files
+  with LUKS2. Each start then asks for your passphrase.
 - **Friendly to Windows.** To dual-boot, *xcellent* only formats the one partition that you
   choose. Windows partitions with data on them are always refused.
 
@@ -50,6 +52,27 @@ desktops with the same look, and `Super+Return` opens a terminal, `Super+D` the 
 Their settings are in `~/.config`. To add another one later, run for example
 `doas xps install xync-desktop-niri`.
 
+## In the terminal
+
+The command line is complete without a desktop too: the full GNU tools and Bash, `git`, `curl`,
+`ssh`, `rsync`, `tmux`, `htop`, `nvim`, `nano` and `fastfetch`, with the manual of each one in
+`man`. These run in the background:
+
+| Service | What it does |
+| --- | --- |
+| `nftables` | a firewall that lets nobody connect to your computer, until you allow it in `/etc/nftables.d/` |
+| `chronyd` | sets the clock from the internet |
+| `metalog` | writes logs to `/var/log`, and deletes old ones |
+| `zram-swap` | compressed swap in memory |
+
+To let others log in over SSH, start the service `sshd`. The file `/etc/dinit.d/sshd` says how.
+
+| To change | Edit | Then run |
+| --- | --- | --- |
+| the time zone | | `doas ln -sf ../usr/share/zoneinfo/Europe/Warsaw /etc/localtime` |
+| the language | `/etc/locale.gen` and `/etc/locale.conf` | `doas locale-gen`, and log in again |
+| the keyboard | `/etc/vconsole.conf` | `doas dinitctl restart console-setup`, and start the desktop again |
+
 ## xcellent, the installer
 
 <p align="center">
@@ -57,7 +80,8 @@ Their settings are in `~/.config`. To add another one later, run for example
 </p>
 
 A few questions, and nothing is changed until you confirm at the end. It can use a whole disk
-or one partition next to another system. For unattended installs, it takes a
+or one partition next to another system, and sets up the language, the time zone, the keyboard
+and encryption. For unattended installs, it takes a
 [config file](xcellent/install.example.toml).
 
 ## Try it
@@ -114,7 +138,7 @@ xps prune --dry-run     # see which old snapshots would be deleted
 The list of packages is signed, and `xps` refuses one that somebody else changed. Every
 download is checked against the SHA-256 checksum in that list. `xps` keeps the newest 10
 snapshots, which you can change in `/etc/xps/xps.conf`: `/usr/share/xps/xps.conf` shows all
-settings.
+settings. It also refuses to remove a shell that somebody logs in with.
 
 The shell is `zsh`, with suggestions, colours and completion. Your own settings go to `~/.zshrc`.
 
@@ -161,8 +185,7 @@ iso-builder/build-iso.sh
 ```
 
 Both have a `--dry-run`. The tools they need are listed in the
-[package](.github/workflows/build-packages.yml) and [ISO](.github/workflows/build-iso.yml)
-workflows.
+[package list](scripts/build-dependencies.txt) and the [ISO workflow](.github/workflows/build-iso.yml).
 
 ## License
 

@@ -2,7 +2,7 @@
 name = "ca-certificates"
 # The Firefox release that the list is from.
 version = "162.0"
-release = 1
+release = 2
 description = "Mozilla's certificate authorities, to verify HTTPS servers"
 license = "MPL-2.0"
 source = "https://raw.githubusercontent.com/mozilla-firefox/firefox/e1faf9f52600559fe0ac1366c4f05c58cf746cd7/security/nss/lib/ckfw/builtins/certdata.txt"
@@ -10,7 +10,7 @@ sha256 = "6d177e33ab54b338edfee24dc3868585833636716a320a725137ab4a15927292"
 depends = ["xync-filesystem"]
 
 [build]
-depends = ["openssl", "python"]
+depends = ["openssl-devel", "python"]
 steps = [
   'mkdir -p "$PKGDIR/etc/ssl/certs"',
   # The date is when this version was packaged.

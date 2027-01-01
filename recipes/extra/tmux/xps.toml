@@ -1,0 +1,24 @@
+[package]
+name = "tmux"
+version = "3.8b"
+release = 1
+description = "Several terminals in one, which keep running without a connection"
+license = "ISC"
+source = "https://github.com/tmux/tmux/releases/download/3.8b/tmux-3.8b.tar.gz"
+sha256 = "689bbbcd98b9c70fdca7b40227548ee4d55bf158899a29e9002bdbe011e10e88"
+depends = ["glibc", "libevent", "ncurses", "utf8proc"]
+
+[build]
+depends = ["bison", "gcc", "libevent", "make", "ncurses", "pkgconf", "utf8proc"]
+cflags = "-O3 -march=x86-64-v3 -flto=auto"
+steps = [
+  '''
+  ./configure --prefix=/usr --libdir=/usr/lib --bindir=/usr/bin --sbindir=/usr/bin \
+    --sysconfdir=/etc --enable-utf8proc
+  ''',
+  'make -j"$(nproc)"',
+  'make install DESTDIR="$PKGDIR"',
+  'rm -rf "$PKGDIR"/usr/share/{doc,info}',
+  'grep -rlZP "\A\x7fELF" "$PKGDIR/usr" | xargs -0 strip --strip-unneeded',
+  'install -Dm644 COPYING "$PKGDIR/usr/share/licenses/tmux/COPYING"',
+]

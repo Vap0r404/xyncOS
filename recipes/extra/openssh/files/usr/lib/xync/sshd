@@ -1,0 +1,6 @@
+#!/bin/sh
+# Run the SSH server in the foreground, with keys that it makes for this computer once.
+set -eu
+ssh-keygen -A
+/usr/bin/sshd -t
+exec /usr/bin/sshd -D -e

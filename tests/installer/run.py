@@ -5,12 +5,13 @@ Usage: run.py [--logs DIR] [--only NAME] --repository DIR ISO
 
 DIR is a package repository from get-packages.py. Secure Boot is enforced, and the
 firmware has Microsoft's keys and the approved key of the ISO. There are these installations:
-  erase-disk  on an empty NVMe disk
+  erase-disk  on an empty NVMe disk, with Polish language, time zone and keyboard
+  encrypted   on an empty NVMe disk, with LUKS2, a German keyboard and no zram
   dual-boot   on one partition of a disk with a made-up Windows, whose EFI system partition
               is shared. Answers the questions of the wizard too, in a dry run.
   desktop     with Hyprland, on an empty disk. Runs only if --only names it, and needs the
               packages of all desktops. See desktop.py for its tests.
-In the first two, the tests check that:
+In erase-disk and dual-boot, the tests check that:
   - the live system gets an address from the network
   - xcellent installs without questions, and queues the new key
   - the key can be approved with the code, and the system then starts with Secure Boot on
@@ -19,7 +20,12 @@ In the first two, the tests check that:
   - the accounts work, and the user can become root with doas
   - the user can restart the computer without a password
   - snapshots and `xps rollback` work with the separate subvolume @snapshots
+  - the system has the full GNU tools and their manuals, not those of BusyBox
+  - the language, the time zone and the keyboard are the chosen ones, or the defaults
+  - chronyd, metalog, nftables and zram run, and the firewall refuses connections
   - nothing of Windows was changed, and the boot menu can start it
+In encrypted, they check that only the right passphrase, typed on that keyboard, starts the
+system, also after a new kernel image was made, and that the disk has no readable files.
 
 Needs internet access, mtools, QEMU, OVMF, sfdisk, squashfs-tools, virt-fw-vars and xorriso.
 """
@@ -31,6 +37,7 @@ import json
 import os
 import re
 import shutil
+import socket
 import subprocess
 import sys
 import tempfile
@@ -58,6 +65,9 @@ repository = "file:///run/packages"
 name = "ada"
 password = "{USER_PASSWORD}"
 """
+# On a German keyboard, y and z have changed places. These are the keys to press.
+PASSPHRASE = "zy secret"
+PASSPHRASE_KEYS = ["y", "z", "spc", "s", "e", "c", "r", "e", "t", "ret"]
 GLOBAL = "8be4df61-93ca-11d2-aa0d-00e098032b8c"
 VARIABLES = "/sys/firmware/efi/efivars"
 WINDOWS = "EFI/Microsoft/Boot/bootmgfw.efi"
@@ -74,6 +84,15 @@ def command(*arguments, **options):
 def check(condition, message):
     if not condition:
         raise Failure(message)
+
+
+def answer(port):
+    """Connect to a port of this computer, and return the first 7 bytes, or none after 10 s."""
+    with socket.create_connection(("127.0.0.1", port), timeout=10) as connection:
+        try:
+            return connection.recv(7)
+        except OSError:
+            return b""
 
 
 class Test:
@@ -132,7 +151,11 @@ class Test:
         output = vm.run(f"xcellent --config /run/packages/{self.name}.toml", 3000)
         check("xyncOS is installed." in output, f"no closing text:\n{output}")
         check(f"type this code:   {CODE}" in output, "the code is not in the closing text")
-        check("grep" not in output and "warning" not in output, f"warnings:\n{output}")
+        # One of the packages is called grep.
+        lines = [line for line in output.splitlines()
+                 if not line.startswith(("Fetching ", "Installing "))]
+        messages = [line for line in lines if "grep" in line or "warning" in line]
+        check(not messages, "warnings:\n" + "\n".join(messages))
         self.passed(f"xcellent installed xyncOS in {time.monotonic() - started:.0f} s")
         check(not vm.run("grep ' /mnt' /proc/mounts || true"), "/mnt is still mounted")
         vm.power_off()
@@ -140,9 +163,17 @@ class Test:
     def wizard(self, vm):
         vm.send("xcellent --dry-run")
         for question, answer in (
+            (r"Keyboard layout.*\[us\]:", "nothing"),
+            (r"no keyboard layout(?s:.*)Keyboard layout.*\[us\]:", "pl"),
+            (r"Language.*\[en_US.UTF-8\]:", "de_DE.UTF-8"),
+            (r"Time zone.*\[UTC\]:", "Europe/Nowhere"),
+            (r"no time zone(?s:.*)Time zone.*\[UTC\]:", "Europe/Berlin"),
             (r"Choice \[1-2\]:", "2"),
             (r"1\) /dev/vda4 (?s:.*)Partition \[1-1\]:", "1"),
             (r"1\) /dev/vda1 (?s:.*)partition \[1-1\]:", "1"),
+            (r"encrypt xyncOS\?", "y"),
+            ("Passphrase, 8", "hidden words"),
+            ("again:", "hidden words"),
             ("Name of this computer", ""),
             ("Your user name:", "ada"),
             ("Password for ada:", "hidden words"),
@@ -151,6 +182,7 @@ class Test:
             ("Password for root", "hidden words"),
             ("again:", "hidden words"),
             (r"4\) None(?s:.*)Desktop \[1-4\]:", "4"),
+            (r"use zram\?", "y"),
             (r"it is on\.(?s:.*)use Secure Boot\?", "y"),
             (r"DELETED:\s+/dev/vda4(?s:.*)ERASE", "ERASE"),
         ):
@@ -158,7 +190,7 @@ class Test:
             vm.send(answer)
         # One pattern for output that arrives together: a match skips all that is there.
         vm.expect(
-            "(?s)mkfs.btrfs[^\n]* /dev/vda4.*type this code:   [0-9]{8}.*dry run.*# ",
+            "(?s)luksFormat[^\n]* /dev/vda4.*mkfs.btrfs[^\n]* /dev/mapper/xyncos.*type this code:   [0-9]{8}.*dry run.*# ",
             never="hidden words|error:",
         )
         self.passed("the wizard asks for everything, and hides the passwords")
@@ -265,6 +297,151 @@ class Test:
               "the settings for the installation are still there")
         self.passed(f"the network works: {sync_release(vm, RELEASE)}")
 
+    def region(self, vm):
+        polish = self.name == "erase-disk"
+        expected = ["pl_PL.UTF-8", "Europe/Warsaw", "pl"] if polish else ["en_US.UTF-8", "UTC", "us"]
+        found = vm.run(". /etc/vconsole.conf; echo $LANG; readlink /etc/localtime; echo $KEYMAP")
+        check(found.replace("../usr/share/zoneinfo/", "").split() == expected, f"wrong: {found}")
+        # In July, so that it does not depend on the day of the test.
+        time_ = vm.run("date -d '2026-07-01 12:00 UTC' '+%H:%M %Z %B'")
+        check(time_ == ("14:00 CEST lipca" if polish else "12:00 UTC July"), f"wrong: {time_}")
+        # What the key of A gives, alone, with Shift, with AltGr and so on.
+        key = vm.run("dumpkeys | grep -E '^keycode +30 '")
+        check((re.search(r"aogonek|U\+0105", key) is not None) == polish, f"wrong keyboard: {key}")
+        vm.run("dinitctl status console-setup | grep -q 'State: STARTED'")
+        self.passed(f"language, time zone and keyboard are {' '.join(expected)}")
+
+    def tools(self, vm):
+        """Check for the full tools instead of the small ones of BusyBox."""
+        vm.run("! find /usr/bin -type l -lname '*busybox' | grep . && busybox true")
+        for command, text in (
+            ("ls", "GNU coreutils"), ("sh", "GNU bash"), ("bash", "GNU bash"), ("grep", "GNU grep"),
+            ("sed", "GNU sed"), ("awk", "GNU Awk"), ("find", "GNU findutils"), ("tar", "GNU tar"),
+            ("diff", "GNU diffutils"), ("gzip", "gzip 1"), ("less", "less "), ("ps", "procps-ng"),
+            ("mount", "util-linux"), ("killall", "PSmisc"), ("git", "git version"),
+            ("curl", "OpenSSL"), ("nvim", "NVIM"), ("nano", "GNU nano"), ("tmux -V", "tmux 3"),
+            ("rsync", "rsync  version"), ("htop", "htop 3"), ("ssh -V", "OpenSSH"),
+            ("fastfetch", "fastfetch 2"),
+        ):
+            argument = "" if " " in command else " --version"
+            output = vm.run(f"{command}{argument} 2>&1 | head -n 3")
+            check(text in output, f"{command} is not the expected one: {output}")
+        vm.run("useradd -m eve && echo 'eve:other pass 3' | chpasswd && usermod -aG audio eve")
+        check("audio" in vm.run("id -nG eve"), "usermod does not work")
+        # It mentions that there was no mailbox.
+        homes = vm.run("userdel -r eve && ls /home").splitlines()
+        check(homes[-1] == "ada", f"userdel does not work: {homes}")
+        for page in ("ls", "bash", "dinit", "git", "5 passwd", "2 open"):
+            # Bold text as overstriking, which `col` removes, instead of escape codes.
+            text = vm.run(f"GROFF_NO_SGR=1 MANWIDTH=80 LC_ALL=C man {page} | col -bx | head -n 12")
+            check(re.search("(?m)^NAME", text), f"no manual for {page}: {text}")
+        vm.run("mandb --quiet && whatis ls | grep -q 'list directory contents'", 180)
+        # Not while an account uses it.
+        output = vm.run("! xps remove zsh 2>&1")
+        check("is the login shell of" in output or "depends on zsh" in output, output)
+        self.passed("the full GNU tools and their manuals are there")
+
+    def services(self, vm):
+        for service in ("chronyd", "metalog", "nftables", "zram-swap"):
+            vm.run(f"dinitctl status {service} | grep -q 'State: STARTED'")
+        check(vm.run("ps -o user= -C chronyd").split() == ["chrony"], "chronyd runs as root")
+        vm.run("chronyc -n sources | grep -qE '[0-9a-f.:]+ '")
+        vm.run("logger -t xync-test 'it works' && for i in $(seq 40); do"
+               " grep -rqs 'xync-test.*it works' /var/log && break; sleep 1; done;"
+               " grep -rq 'xync-test.*it works' /var/log", 90)
+        swap = vm.run("swapon --show=NAME,SIZE --bytes --noheadings").split()
+        total = int(vm.run("awk '/MemTotal/ { print $2 }' /proc/meminfo")) * 1024
+        check(swap[0] == "/dev/zram0" and 0.4 < int(swap[1]) / total < 0.6, f"wrong swap: {swap}")
+        check("[zstd]" in vm.run("cat /sys/block/zram0/comp_algorithm"), "zram does not use zstd")
+        self.passed("chronyd, metalog and zram run")
+        self.firewall(vm)
+
+    def firewall(self, vm):
+        """Connect to the system over its network, as another computer does."""
+        rules = vm.run("nft list chain inet xync input")
+        check("policy drop" in rules, f"the firewall is off: {rules}")
+        check("LOOPBACK,UP" in vm.run("ip link show lo"), "the loopback interface is off")
+        vm.run("dinitctl start sshd", 90)
+        # It makes its keys first.
+        vm.run("until head -c 7 < /dev/tcp/127.0.0.1/22 | grep -q SSH-2.0; do sleep 1; done", 90)
+        port = vm.forward(22)
+        check(answer(port) == b"", "the SSH server is reachable")
+        vm.run("ln -s ../nftables.available/ssh.nft /etc/nftables.d/ && dinitctl restart nftables")
+        check(answer(port) == b"SSH-2.0", "the SSH server is not reachable")
+        # Connections from here still work.
+        vm.run(f"curl -fsSL -o /dev/null {RELEASE}/repo.toml.sig", 60)
+        # With a mistake in one file, nothing is allowed, instead of everything.
+        broken = "add rule inet xync allowed tcp dport nonsense accept"
+        vm.run(f"echo '{broken}' > /etc/nftables.d/x.nft")
+        vm.run("! dinitctl restart nftables")
+        check(answer(port) == b"", "the SSH server is reachable with broken rules")
+        vm.run("dmesg | grep -q 'firewall: mistake in the rules'")
+        vm.run("rm /etc/nftables.d/x.nft && dinitctl start nftables")
+        check(answer(port) == b"SSH-2.0", "the corrected rules are not used")
+        vm.run("rm /etc/nftables.d/ssh.nft && dinitctl restart nftables && dinitctl stop sshd")
+        self.passed("the firewall refuses connections, and SSH can be allowed")
+
+    def unlock(self, vm, wrong=False):
+        """Type the passphrase. It is asked for on the screen, not on the serial console."""
+        # What is typed too early is typed with the wrong layout, and asked for again.
+        time.sleep(30)
+        if wrong:
+            # The keys of the same letters on an American keyboard.
+            vm.key(*"zy", "spc", *"secret", "ret")
+            time.sleep(15)
+            check("login:" not in vm.text(), "it starts with a wrong passphrase")
+        start = vm.mark
+        for _ in range(4):
+            vm.key(*PASSPHRASE_KEYS)
+            try:
+                vm.expect("box login:", 45, never="Kernel panic|cannot start the system")
+                vm.mark = start  # For `login`, which waits for the same.
+                return
+            except Failure as error:
+                last = error
+        raise last
+
+    def encrypted(self, vm):
+        vm.expect("BdsDxe: starting")
+        self.unlock(vm, wrong=True)
+        vm.login("box", "root", ROOT_PASSWORD)
+        check_secure_boot(vm)
+        source = vm.run("findmnt --noheadings --output SOURCE /")
+        check(source == "/dev/mapper/xyncos[/@]", f"the root is not encrypted: {source}")
+        check(not vm.run("swapon --show"), "zram is on")
+        status = vm.run("cryptsetup status xyncos")
+        check("LUKS2" in status and "aes-xts-plain64" in status, status)
+        check(vm.run("stat -c %a /run/cryptsetup").strip() == "700", "wrong permissions")
+        self.passed("the passphrase opens the encrypted disk, and a wrong one does not")
+        # A changed command line makes a new image. The key of the user is not in it.
+        vm.run("sed -i 's/$/ test/' /etc/kernel/cmdline")
+        for hook in ("rebuild-uki", "sign-efi"):
+            vm.run(f"XPS_ROOT=/ /usr/lib/xps/hooks/{hook}", 240)
+        vm.run("! grep -q 'zy secret' -r /boot /etc")
+        vm.reboot()
+        self.unlock(vm)
+        vm.login("box", "root", ROOT_PASSWORD)
+        vm.run("grep -q ' test ' /proc/cmdline || grep -q ' test$' /proc/cmdline")
+        self.passed("a new kernel image can open the disk too")
+        vm.run("xps remove opendoas", 120)
+        check("pre-xps-1-" in vm.run("ls /.snapshots"), "no snapshot was made")
+        print(vm.run("xps rollback 1", 300), flush=True)
+        vm.reboot()
+        self.unlock(vm)
+        vm.login("box", "root", ROOT_PASSWORD)
+        vm.run("doas true")
+        self.passed("rollback works on the encrypted disk")
+        vm.power_off()
+
+    def nothing_readable(self):
+        """Look for the mark of a Btrfs file system in what follows the partition for boot files."""
+        with open(self.disk, "rb") as disk:
+            disk.seek(513 * MIB)
+            check(disk.read(6) == b"LUKS\xba\xbe", "the partition does not start with LUKS")
+            while block := disk.read(64 * MIB):
+                check(b"_BHRfS_M" not in block, "there is a readable file system on the disk")
+        self.passed("nothing on the encrypted disk is readable")
+
     def rollback(self, vm):
         vm.run("xps remove opendoas", 120)
         check("pre-xps-1-" in vm.run("ls /.snapshots"), "no snapshot was made")
@@ -358,11 +535,18 @@ class Test:
                 self.desktops(vm)
                 vm.send("poweroff")
                 vm.qemu.wait(120)
+            elif self.name == "encrypted":
+                self.encrypted(vm)
             else:
                 self.installed(vm)
+                self.region(vm)
+                self.tools(vm)
+                self.services(vm)
                 self.rollback(vm)
                 if dual:
                     self.windows_starts(vm)
+        if self.name == "encrypted":
+            self.nothing_readable()
         if self.name == "desktop":
             with self.machine("simple", options, desktop.SIMPLE_DEVICES) as vm:
                 vm.login("box", "root", ROOT_PASSWORD)
@@ -379,7 +563,12 @@ def prepare(repository, iso, work):
     packages = work / "packages"
     shutil.copytree(repository, packages)
     (packages / "erase-disk.toml").write_text(
-        f'mode = "erase-disk"\ndisk = "/dev/nvme0n1"\ndesktop = "none"\n{CONFIG}'
+        'mode = "erase-disk"\ndisk = "/dev/nvme0n1"\ndesktop = "none"\n'
+        f'timezone = "Europe/Warsaw"\nlocale = "pl_PL.UTF-8"\nkeymap = "pl"\n{CONFIG}'
+    )
+    (packages / "encrypted.toml").write_text(
+        'mode = "erase-disk"\ndisk = "/dev/nvme0n1"\ndesktop = "none"\nzram = false\n'
+        f'keymap = "de"\nencryption-passphrase = "{PASSPHRASE}"\n{CONFIG}'
     )
     (packages / "desktop.toml").write_text(
         f'mode = "erase-disk"\ndisk = "/dev/nvme0n1"\ndesktop = "hyprland"\n{CONFIG}'
@@ -406,7 +595,7 @@ def prepare(repository, iso, work):
 
 
 def main():
-    names = ["erase-disk", "dual-boot"]  # Without --only.
+    names = ["erase-disk", "dual-boot", "encrypted"]  # Without --only.
     parser = argparse.ArgumentParser()
     parser.add_argument("iso", type=Path, metavar="ISO")
     parser.add_argument("--repository", type=Path, required=True, metavar="DIR")

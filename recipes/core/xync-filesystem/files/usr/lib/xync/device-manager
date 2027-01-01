@@ -6,4 +6,5 @@ set -eu
 if [ -x /usr/bin/udevd ]; then
   exec /usr/bin/udevd
 fi
-exec /usr/bin/mdev -d -f
+# Under its own name, because only the live system has links for the parts of BusyBox.
+exec /usr/bin/busybox mdev -d -f

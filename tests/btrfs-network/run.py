@@ -22,6 +22,7 @@ import argparse
 import base64
 import gzip
 import http.server
+import re
 import shutil
 import ssl
 import subprocess
@@ -120,7 +121,13 @@ def create_certificate(directory):
 def test_certificates(vm, server):
     # xps also trusts a built-in list, so `xps sync` does not test the package's list.
     # Test that one here, without the certificates of the host.
-    bundle = gzip.decompress(base64.b64decode(vm.run(f"gzip -c {CERTIFICATES} | base64", 120)))
+    encoded = vm.run(f"gzip -c {CERTIFICATES} | base64", 120)
+    # Errors and other messages go to the same console.
+    full_line = re.compile("[A-Za-z0-9+/]{76}")
+    damaged = [line for line in encoded.split("\n")[:-1] if not full_line.fullmatch(line)]
+    if damaged:
+        raise Failure(f"the output was damaged: {damaged[:5]}")
+    bundle = gzip.decompress(base64.b64decode(encoded))
     # Python only accepts ASCII. The other characters are in comments, in names.
     context = ssl.create_default_context(cadata=bundle.decode("ascii", "ignore"))
     with urllib.request.urlopen(f"{RELEASE}/repo.toml", timeout=60, context=context) as response:

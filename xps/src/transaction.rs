@@ -141,6 +141,11 @@ fn apply(
         packages.push((package, archive));
     }
     let owners = check_conflicts(root, &installed, &packages, options.overwrite)?;
+    let old =
+        packages.iter().filter_map(|(package, _)| installed.get(&package.metadata.package.name));
+    let mut lost = resolve_all(root, old.flat_map(Installed::paths))?;
+    lost.retain(|path| !owners.contains_key(path));
+    check_login_shells(root, &lost)?;
 
     btrfs::snapshot(root)?;
     package::add_saved_accounts(root)?;
@@ -337,6 +342,8 @@ pub fn remove(root: &Root, names: &[String]) -> Result<()> {
         }
     }
 
+    check_login_shells(root, &resolve_all(root, removed.values().flat_map(Installed::paths))?)?;
+
     btrfs::snapshot(root)?;
 
     for (name, record) in &removed {
@@ -349,6 +356,41 @@ pub fn remove(root: &Root, names: &[String]) -> Result<()> {
         db::delete(root, name)?;
     }
     btrfs::auto_prune(root);
+    Ok(())
+}
+
+fn resolve_all<'a>(
+    root: &Root,
+    paths: impl Iterator<Item = &'a String>,
+) -> Result<HashSet<PathBuf>> {
+    paths.map(|path| root.resolve(path)).collect()
+}
+
+/// Fail if one of the files to delete is somebody's login shell, because they could not log
+/// in anymore.
+fn check_login_shells(root: &Root, deleted: &HashSet<PathBuf>) -> Result<()> {
+    let path = root.resolve("etc/passwd")?;
+    // The names of accounts can be in another encoding.
+    let Ok(accounts) = fs::read(&path) else { return Ok(()) };
+    for account in String::from_utf8_lossy(&accounts).lines() {
+        let fields: Vec<&str> = account.split(':').collect();
+        let [name, .., shell] = fields[..] else { continue };
+        // These two keep accounts of services from logging in.
+        if fields.len() != 7
+            || !shell.starts_with('/')
+            || shell.ends_with("/false")
+            || shell.ends_with("/nologin")
+        {
+            continue;
+        }
+        // The shell can be a link to a program in another package.
+        let program = root.resolve_dir(shell).unwrap_or_default();
+        ensure!(
+            !deleted.contains(&root.resolve(shell)?) && !deleted.contains(&program),
+            "{shell} is the login shell of {name}, who could not log in without it. \
+             Choose another one first, for example with: usermod -s /usr/bin/bash {name}"
+        );
+    }
     Ok(())
 }
 

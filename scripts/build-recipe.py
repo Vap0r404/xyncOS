@@ -18,10 +18,13 @@ A source can be an archive, a single .txt or .ttf file, or a Git repository
 archives which their server makes on demand, and whose checksum changes. Its sha256 is
 the one of the tar that `git archive` makes.
 
+Manual pages in /usr/share/man are compressed with gzip, so recipes just keep them.
+
 With --sources, a source with the right checksum in DIR is used instead of a download.
 """
 
 import argparse
+import gzip
 import hashlib
 import json
 import os
@@ -162,14 +165,25 @@ def download(package, tarball):
             out.write(chunk)
 
 
+# The server of GNU is not always reachable. This one redirects to a mirror nearby. What it
+# sends has to match the checksum in the recipe too.
+GNU_SERVER, GNU_MIRRORS = "https://ftp.gnu.org/gnu/", "https://ftpmirror.gnu.org/gnu/"
+
+
 def download_with_retries(package, tarball):
     """Download the source, and try again if the network or the server fails for a moment."""
-    for delay in (5, 20, 60, None):
+    source = package["source"]
+    for attempt, delay in enumerate((5, 20, 60, None)):
+        mirror = attempt % 2 == 1 and source.startswith(GNU_SERVER)
+        if mirror:
+            package = package | {"source": source.replace(GNU_SERVER, GNU_MIRRORS, 1)}
+        else:
+            package = package | {"source": source}
         try:
             return download(package, tarball)
         except (OSError, subprocess.CalledProcessError) as error:
             missing = isinstance(error, urllib.error.HTTPError) and error.code in (403, 404, 410)
-            if delay is None or missing:
+            if delay is None or (missing and not mirror):
                 raise
             print(f"    {error}: trying again in {delay} s", file=sys.stderr, flush=True)
             time.sleep(delay)
@@ -194,6 +208,10 @@ def fetch_source(package, directory, sources):
             f"  expected {package['sha256']}\n  actual   {actual}"
         )
     return tarball
+
+
+# 1980-01-01, the first date that a zip file can have.
+OLDEST_DATE = 315532800
 
 
 def extract(tarball, directory):
@@ -286,6 +304,28 @@ def check_paths(files_dir, directory):
             raise RecipeError(f"{path.relative_to(files_dir)} has a path in the build directory")
 
 
+def compress_manuals(files_dir):
+    """Compress the manual pages with gzip, and keep the links between them."""
+    manuals = files_dir / "usr/share/man"
+    compressed = {}  # By inode, because some pages are hard links to each other.
+    for path in sorted(manuals.rglob("*")):
+        if path.is_dir() or path.suffix == ".gz":
+            continue
+        new = path.with_name(path.name + ".gz")
+        if path.is_symlink():
+            target = os.readlink(path)
+            new.symlink_to(target if target.endswith(".gz") else target + ".gz")
+        elif first := compressed.get(path.stat().st_ino):
+            os.link(first, new)
+        else:
+            # No timestamp, so that equal pages pack equally.
+            new.write_bytes(gzip.compress(path.read_bytes(), mtime=0))
+            new.chmod(0o644)
+            if path.stat().st_nlink > 1:
+                compressed[path.stat().st_ino] = new
+        path.unlink()
+
+
 def toml_value(value):
     # JSON strings, integers and arrays of strings are also valid TOML.
     return json.dumps(value, ensure_ascii=False)
@@ -369,7 +409,8 @@ def build(recipe, recipe_dir, output, packages, sources):
             print(f"==> Fetching {recipe['package']['source']}", flush=True)
             source = extract(fetch_source(recipe["package"], work, sources), work / "source")
             # The top directory's timestamp comes from the tarball, so it is stable.
-            mtime = int(source.stat().st_mtime)
+            # gzip and zip cannot store 1970, the date of sources without one.
+            mtime = max(int(source.stat().st_mtime), OLDEST_DATE)
         else:
             source = work / "source"
             source.mkdir()
@@ -394,6 +435,7 @@ def build(recipe, recipe_dir, output, packages, sources):
 
         if packages:
             check_paths(files_dir, sysroot)
+        compress_manuals(files_dir)
         print("==> Packing", flush=True)
         (staging / "METADATA.toml").write_text(
             make_metadata(recipe, files_dir), encoding="utf-8"

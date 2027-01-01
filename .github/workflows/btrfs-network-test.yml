@@ -4,6 +4,8 @@ on:
   pull_request:
     paths:
       - "recipes/core/**"
+      - scripts/build-dependencies.txt
+      - scripts/build-packages.py
       - scripts/build-recipe.py
       - scripts/published_index.py
       - "tests/**"
@@ -26,7 +28,7 @@ jobs:
       (github.event.workflow_run.conclusion == 'success' &&
        github.event.workflow_run.event != 'pull_request')
     runs-on: ubuntu-latest
-    timeout-minutes: 120
+    timeout-minutes: 180
     # This runs code from pull requests, so it gets no write access.
     permissions:
       contents: read
@@ -36,18 +38,13 @@ jobs:
         with:
           persist-credentials: false
 
-      # The build dependencies are the same as in build-packages.yml, for packages that
-      # are not published yet.
+      # This includes what packages need to build, for those that are not published yet.
       - name: Install tools
         run: |
           sudo apt-get update
-          sudo apt-get install -y --no-install-recommends \
-            build-essential meson ninja-build zstd bc bison flex libssl-dev \
-            libelf-dev dwarves kmod libcap-dev m4 nasm gawk texinfo pkg-config \
-            gcc-mingw-w64-x86-64 libarchive-tools libblkid-dev libexpat1-dev \
-            liblzo2-dev libncurses-dev libreadline-dev libzstd-dev uuid-dev \
-            zlib1g-dev dosfstools e2fsprogs fakeroot fdisk mtools musl-tools \
-            ovmf qemu-system-x86
+          { grep -v '^#' scripts/build-dependencies.txt; echo dosfstools e2fsprogs fakeroot fdisk \
+            mtools musl-tools openssl ovmf qemu-system-x86; } |
+            xargs sudo apt-get install -y --no-install-recommends
           rustup target add x86_64-unknown-linux-musl
 
       - name: Compile xps
@@ -60,10 +57,9 @@ jobs:
         env:
           RELEASE: https://github.com/${{ github.repository }}/releases/download/x86_64_v3-rolling
         run: |
-          tests/get-packages.py --release "$RELEASE" --output repository \
-            binutils btrfs-progs busybox ca-certificates dbus dhcpcd dinit expat \
-            glibc iwd limine linux-mainline lzo ncurses readline sbctl shim \
-            util-linux wireless-regdb xync-boot xync-filesystem zlib zstd
+          tests/get-packages.py --release "$RELEASE" --output repository --with-depends \
+            btrfs-progs busybox ca-certificates dhcpcd dinit iwd linux-mainline \
+            util-linux wireless-regdb xync-boot xync-filesystem
 
       - name: Build the disk image
         run: tests/secure-boot/build-disk.sh --btrfs --repository repository --output disk
