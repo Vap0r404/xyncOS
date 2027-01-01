@@ -122,14 +122,15 @@ def make_system(vm):
 
 
 def test_flatpak(vm):
-    remotes = as_user(vm, "flatpak remotes --columns=name,options")
+    # On a terminal, Flatpak adds a line with the names of the columns.
+    remotes = as_user(vm, "flatpak remotes --columns=name,options | cat")
     check(remotes.split() == ["flathub", "user"], f"the remotes are {remotes!r}")
-    url = as_user(vm, "flatpak remotes --columns=url")
+    url = as_user(vm, "flatpak remotes --columns=url | cat")
     check(url == "https://dl.flathub.org/repo/", f"Flathub is at {url!r}")
-    remotes = as_user(vm, "flatpak remotes --columns=name", user="second")
+    remotes = as_user(vm, "flatpak remotes --columns=name | cat", user="second")
     check(remotes == "flathub", f"the other user has {remotes!r}")
     as_user(vm, "flatpak remote-delete --user flathub", user="second")
-    check(as_user(vm, "flatpak remotes", user="second") == "", "Flathub came back")
+    check(as_user(vm, "flatpak remotes | cat", user="second") == "", "Flathub came back")
     passed("each user has Flathub, and can remove it")
 
     # The list of programs, which Flathub signs.

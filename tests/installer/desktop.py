@@ -72,7 +72,7 @@ def providers(test, vm):
     def shell(command, timeout=120):
         return vm.run(f"su -l ada -c 'zsh -ic \"{command}\"' 2>&1", timeout)
 
-    remotes = shell("flatpak remotes --columns=name")
+    remotes = shell("flatpak remotes --columns=name | cat")
     check(remotes == "flathub", f"the remotes of Flatpak are {remotes!r}")
     info = shell("podman info --format {{.Host.Security.Rootless}},{{.Store.GraphDriverName}}")
     check(info == "true,overlay", f"podman info says {info!r}")
