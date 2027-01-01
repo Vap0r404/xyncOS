@@ -5,8 +5,8 @@ Usage: run.py [--logs DIR] DIRECTORY
 
 DIRECTORY has disk.img from `secure-boot/build-disk.sh --providers`. Secure Boot is enforced with
 Microsoft's keys. The tests check that:
-  - `xps install xync-providers` makes a snapshot, and gives every user a range of IDs of their
-    own, and the only user Nix. No program has more rights than it needs
+  - every user has a range of IDs, and `xps install xync-providers` makes a snapshot and gives
+    Nix to the only user. No program has more rights than it needs
   - a normal user can start a sandbox with bubblewrap
   - Flathub is there for each user, comes back only if the user wants it, and its signature
     is checked. A program of Flatpak runs in its sandbox
@@ -73,7 +73,7 @@ class Files(http.server.SimpleHTTPRequestHandler):
 
 def test_installation(vm):
     vm.run("install -d -m 700 -o tester -g tester /home/tester && mkdir -p /.snapshots")
-    vm.run("! test -e /etc/subuid && ! test -e /nix")
+    vm.run("! test -e /nix")
     output = vm.run("xps sync && xps install xync-providers 2>&1", 1500)
     print(output, flush=True)
     check("warning" not in output.lower(), "xps or a hook printed a warning")

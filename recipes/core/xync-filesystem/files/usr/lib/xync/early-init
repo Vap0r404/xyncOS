@@ -19,7 +19,8 @@ mount_once tmpfs nosuid,nodev,mode=1777 tmpfs /dev/shm
 
 # Present only when the kernel or the firmware supports them.
 if [ -d /sys/fs/cgroup ]; then
-  mount_once cgroup2 nosuid,noexec,nodev,nsdelegate cgroup2 /sys/fs/cgroup
+  mount_once cgroup2 nosuid,noexec,nodev,nsdelegate cgroup2 /sys/fs/cgroup ||
+    echo "early-init: cannot mount the control groups, which containers need" >&2
 fi
 if [ -d /sys/kernel/security ]; then
   mount_once securityfs nosuid,noexec,nodev securityfs /sys/kernel/security

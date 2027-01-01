@@ -174,6 +174,8 @@ if { $graphics || $devel || $providers; } && ! $dry_run; then
   echo "tester:x:1000:" >> "$rootfs/etc/group"
   echo "tester::19000:0:99999:7:::" >> "$rootfs/etc/shadow"
   sed -i -E 's/^((audio|power|seat):.*:)$/\1tester/' "$rootfs/etc/group"
+  # Like xcellent, after making the account.
+  XPS_ROOT="$rootfs" "$rootfs/usr/lib/xps/hooks/subordinate-ids"
 fi
 if ! $dry_run; then
   mkdir -p "$rootfs/etc/kernel" "$rootfs/root/repository"
