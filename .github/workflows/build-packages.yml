@@ -24,6 +24,7 @@ on:
       - tests/get-packages.py
       - tests/secure-boot/build-disk.sh
       - "tests/self-hosting/**"
+      - "tests/sources/**"
       - tests/vm.py
       - "xcellent/**"
       - "xps/**"
@@ -538,6 +539,63 @@ jobs:
           path: providers-logs
           if-no-files-found: ignore
 
+  test-sources:
+    name: Test xps with all sources
+    needs: [select, build, desktop]
+    if: >-
+      !cancelled() && needs.desktop.result == 'success' &&
+      contains(fromJSON('["success", "skipped"]'), needs.build.result)
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    permissions:
+      contents: read
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - name: Install tools
+        timeout-minutes: 20
+        run: |
+          scripts/install-tools.sh \
+            binutils dosfstools e2fsprogs fakeroot fdisk mtools musl-tools ovmf \
+            python3-virt-firmware qemu-system-x86 zstd
+          rustup target add x86_64-unknown-linux-musl
+
+      - name: Compile xps
+        working-directory: xps
+        env:
+          RUSTFLAGS: -C target-cpu=x86-64-v3
+        run: cargo build --release --locked --target x86_64-unknown-linux-musl
+
+      - name: Get the packages
+        uses: actions/download-artifact@v8
+        with:
+          pattern: "{package,desktop}-*"
+          path: repository
+          merge-multiple: true
+
+      - name: Get the packages that did not change
+        run: |
+          tests/get-packages.py --release "$RELEASE" --output repository --with-depends \
+            btrfs-progs busybox ca-certificates dhcpcd htop linux-mainline opendoas util-linux \
+            xync-boot xync-filesystem xync-providers
+
+      - name: Build the disk image
+        run: tests/secure-boot/build-disk.sh --providers --repository repository --output disk
+
+      - name: Use programs from all sources in the VM
+        run: tests/sources/run.py --logs sources-logs disk
+
+      - name: Upload logs
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: sources-logs
+          path: sources-logs
+          if-no-files-found: ignore
+
   publish:
     name: Publish to rolling release
     needs:
@@ -548,6 +606,7 @@ jobs:
       - test-desktops
       - test-self-hosting
       - test-providers
+      - test-sources
     # Publish nothing if a job failed. Jobs without work are skipped. A job that runs out of
     # time counts as cancelled, not as failed.
     if: >-

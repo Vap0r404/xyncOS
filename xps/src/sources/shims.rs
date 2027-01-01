@@ -80,7 +80,9 @@ impl Shim {
         };
         format!(
             "#!/bin/sh\n# Made by xps. To start another one: xps default {name} SOURCE\n\
-             {MARK}{} {id} {target} {kind}\n{start}\n",
+             {MARK}{} {id} {target} {kind}\n\
+             # doas keeps the PATH, but root only gets programs of xyncOS.\n\
+             [ \"$(/usr/bin/id -u)\" != 0 ] || exec '/usr/bin/{name}' \"$@\"\n{start}\n",
             source.key()
         )
     }
