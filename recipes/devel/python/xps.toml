@@ -30,6 +30,17 @@ steps = [
   # It compiles the modules too. With SOURCE_DATE_EPOCH these files have a checksum of the
   # source and not its date, which changes in the package.
   'make DESTDIR="$PKGDIR" install',
+  # Python keeps the options of its build for modules. Take the temporary directory with our
+  # packages out of them.
+  '''
+  find "$PKGDIR/usr" \( -name "Makefile" -o -name "python*-config*" -o -name "*.pc" \
+    -o -name "_sysconfig*.py" -o -name "_sysconfig*.json" -o -name "build-details.json" \) -type f \
+    -exec sed -i -E "s|-ffile-prefix-map=[^ '\"]*||g; s|/[^ '\"]*/sysroot/|/|g" {} +
+  for name in "$PKGDIR"/usr/lib/python3*/_sysconfig*.py; do
+    LD_LIBRARY_PATH="$PWD:${LD_LIBRARY_PATH-}" ./python -m compileall -q -f -o 0 -o 1 -o 2 \
+      -s "$PKGDIR" "$name"
+  done
+  ''',
   'cd "$PKGDIR/usr/lib/python${VERSION%.*}"',
   # Modules that failed to build are only a warning.
   'for name in _bz2 _ctypes _curses _hashlib _lzma _sqlite3 _ssl _uuid _zstd pyexpat readline zlib; do compgen -G "lib-dynload/$name.*.so" > /dev/null; done',
