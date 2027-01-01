@@ -13,7 +13,8 @@
 #                 packages. The image has a repository with the other packages.
 #   --graphics    like --btrfs, with xync-wayland-base, sway and a user named tester
 #   --devel       like --btrfs, with base-devel, rust and a user named tester
-#   --providers   like --btrfs, with a user named tester. The repository in the image has
+#   --providers   like --btrfs, with a user named tester, and /home in the subvolume @home,
+#                 as xcellent does, so that rollback leaves it alone. The repository in the image has
 #                 everything in DIR, such as xync-providers to install.
 #   --output      new directory for disk.img and mok.cer, the certificate to enroll
 #
@@ -184,6 +185,9 @@ if ! $dry_run; then
   # The old kernel may have its character sets as modules, which are not installed.
   printf '%s\n' "LABEL=xyncos-root / $type $mount_options 0 1" \
     "LABEL=XYNC-ESP /boot vfat umask=0077,iocharset=default 0 2" >> "$rootfs/etc/fstab"
+  if $providers; then
+    echo "LABEL=xyncos-root /home btrfs subvol=@home 0 0" >> "$rootfs/etc/fstab"
+  fi
   echo 'repository = "file:///root/repository"' > "$rootfs/etc/xps/xps.conf"
   cp "$repository"/repo.toml{,.sig} "${repository_files[@]}" "$rootfs/root/repository/"
 fi
@@ -216,6 +220,11 @@ truncate -s "${root_mib}M" "$work/root.img"
 if $btrfs; then
   mkdir "$work/top"
   mv "$rootfs" "$work/top/@"
+  subvolumes=(--subvol rw:@)
+  if $providers; then
+    mkdir "$work/top/@home"
+    subvolumes+=(--subvol rw:@home)
+  fi
   # A helper of D-Bus is not readable, not even for a normal user who owns the file.
   run chmod -R u+r "$work/top/@"
   # Use the packaged mkfs.btrfs with the packaged libraries. Older versions do not have
@@ -225,10 +234,10 @@ if $btrfs; then
   # the same image every time. That is what the other two variables are for.
   # shellcheck disable=SC2016
   run env SOURCE_DATE_EPOCH="$(date +%s)" DETERMINISTIC_SEED=1 \
-    fakeroot sh -c 'lib=$1/@/usr/lib; exec "$lib/ld-linux-x86-64.so.2" \
-    --library-path "$lib:$LD_LIBRARY_PATH" "$1/@/usr/bin/mkfs.btrfs" -q -L xyncos-root \
-    --uuid "$3" --rootdir "$1" --subvol rw:@ "$2"' sh "$work/top" "$work/root.img" \
-    "$(cat /proc/sys/kernel/random/uuid)"
+    fakeroot sh -c 'top=$1 lib=$1/@/usr/lib; shift; exec "$lib/ld-linux-x86-64.so.2" \
+    --library-path "$lib:$LD_LIBRARY_PATH" "$top/@/usr/bin/mkfs.btrfs" -q -L xyncos-root \
+    --rootdir "$top" "$@"' sh "$work/top" "${subvolumes[@]}" \
+    --uuid "$(cat /proc/sys/kernel/random/uuid)" "$work/root.img"
 else
   run fakeroot mke2fs -q -t ext4 -L xyncos-root -d "$rootfs" "$work/root.img"
 fi
