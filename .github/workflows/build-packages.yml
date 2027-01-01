@@ -11,6 +11,7 @@ on:
     paths:
       - "recipes/**"
       - scripts/build-dependencies.txt
+      - scripts/install-tools.sh
       - scripts/build-packages.py
       - scripts/build-recipe.py
       - scripts/build-requirements.txt
@@ -145,9 +146,7 @@ jobs:
         # The package servers sometimes hang.
         timeout-minutes: 20
         run: |
-          sudo apt-get update
-          grep -v '^#' scripts/build-dependencies.txt |
-            xargs sudo apt-get install -y --no-install-recommends
+          scripts/install-tools.sh --build
 
       - name: Build package
         env:
@@ -181,9 +180,7 @@ jobs:
         # The package servers sometimes hang.
         timeout-minutes: 20
         run: |
-          sudo apt-get update
-          grep -v '^#' scripts/build-dependencies.txt |
-            xargs sudo apt-get install -y --no-install-recommends
+          scripts/install-tools.sh --build
           # Mesa and others need a newer Meson, with these modules in its Python.
           python3 -m venv "$HOME/meson"
           "$HOME/meson/bin/pip" install --only-binary :all: --require-hashes \
@@ -224,9 +221,7 @@ jobs:
         # The package servers sometimes hang.
         timeout-minutes: 20
         run: |
-          sudo apt-get update
-          grep -v '^#' scripts/build-dependencies.txt |
-            xargs sudo apt-get install -y --no-install-recommends
+          scripts/install-tools.sh --build
           # Mesa and others need a newer Meson, with these modules in its Python.
           python3 -m venv "$HOME/meson"
           "$HOME/meson/bin/pip" install --only-binary :all: --require-hashes \
@@ -290,8 +285,7 @@ jobs:
       - name: Install tools
         timeout-minutes: 20
         run: |
-          sudo apt-get update
-          sudo apt-get install -y --no-install-recommends \
+          scripts/install-tools.sh \
             binutils dosfstools e2fsprogs fakeroot fdisk mtools musl-tools ovmf \
             python3-virt-firmware qemu-system-x86 zstd
           rustup target add x86_64-unknown-linux-musl
@@ -357,8 +351,7 @@ jobs:
       - name: Install tools
         timeout-minutes: 20
         run: |
-          sudo apt-get update
-          sudo apt-get install -y --no-install-recommends \
+          scripts/install-tools.sh \
             binutils cpio dosfstools fdisk kmod mtools musl-tools openssl ovmf \
             python3-virt-firmware qemu-system-x86 sbsigntool squashfs-tools \
             systemd-boot-efi systemd-ukify xorriso zstd
@@ -442,8 +435,7 @@ jobs:
       - name: Install musl toolchain
         timeout-minutes: 20
         run: |
-          sudo apt-get update
-          sudo apt-get install -y --no-install-recommends musl-tools zstd
+          scripts/install-tools.sh musl-tools zstd
           rustup target add x86_64-unknown-linux-musl
 
       - name: Compile xps

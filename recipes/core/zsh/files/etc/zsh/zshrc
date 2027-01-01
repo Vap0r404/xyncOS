@@ -91,7 +91,14 @@ alias ls='ls --color=auto' grep='grep --color=auto'
 alias ll='ls -lh' la='ls -lhA'
 
 # --- Suggestions from the history, which Right accepts, and colours while typing ---
-ZSH_AUTOSUGGEST_HIGHLIGHT_STYLE='fg=8'
+# They have to look different from what was typed, also with fewer than 16 colours.
+if [[ $TERM == linux ]]; then
+  ZSH_AUTOSUGGEST_HIGHLIGHT_STYLE='fg=black,bold' # Dark grey on the text console.
+elif (( ${terminfo[colors]:-0} < 16 )); then
+  ZSH_AUTOSUGGEST_HIGHLIGHT_STYLE='underline'
+else
+  ZSH_AUTOSUGGEST_HIGHLIGHT_STYLE='fg=8'
+fi
 ZSH_AUTOSUGGEST_BUFFER_MAX_SIZE=200
 ZSH_HIGHLIGHT_MAXLENGTH=2000
 if [[ $TERM != dumb ]]; then
@@ -101,5 +108,10 @@ if [[ $TERM != dumb ]]; then
     /usr/share/zsh/plugins/zsh-syntax-highlighting/zsh-syntax-highlighting.zsh; do
     [[ ! -r $file ]] || source "$file"
   done
+  # Deleting hides the suggestion until the next letter, so that it does not seem to stay.
+  ZSH_AUTOSUGGEST_CLEAR_WIDGETS+=(
+    backward-delete-char backward-delete-word backward-kill-word backward-kill-line
+    delete-char delete-word kill-word kill-line kill-whole-line
+  )
   unset file
 fi

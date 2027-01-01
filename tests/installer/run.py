@@ -246,9 +246,28 @@ class Test:
         # What a program that starts sh gets.
         vm.send("sh -c 'echo prompt=$PS1='")
         vm.expect(r"(?s)\nprompt=[^%\n]*=\r?\n.*ada@box:~\$ ")
+        self.suggestion(vm)
         # On its own: a match skips all output that is there, also the next login prompt.
         vm.send("exit")
         self.passed("zsh starts with its settings, completion, suggestions and colours")
+
+    def suggestion(self, vm):
+        """Accept a suggestion and delete the end of it, which must not come back."""
+        vm.send("true first-word")
+        vm.expect(r"(?s)first-word.*ada@box:~\$ ")
+        vm.serial.sendall(b"true f")
+        vm.expect("irst-word")
+        vm.serial.sendall(b"\x1b[C")
+        time.sleep(3)
+        vm.mark = len(vm.raw)
+        vm.serial.sendall(b"\x7f" * 4)
+        time.sleep(3)
+        rest = vm.text()
+        # The rest of the line can be written again, to colour it.
+        check("\b" in rest and not re.search("[word]", rest.replace("true", "").replace("first-", "")),
+              f"deleted text comes back: {rest!r}")
+        vm.send("")
+        vm.expect(r"ada@box:~\$ ")
 
     def installed(self, vm):
         self.shell(vm)

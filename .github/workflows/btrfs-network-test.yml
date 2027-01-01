@@ -5,6 +5,7 @@ on:
     paths:
       - "recipes/core/**"
       - scripts/build-dependencies.txt
+      - scripts/install-tools.sh
       - scripts/build-packages.py
       - scripts/build-recipe.py
       - scripts/published_index.py
@@ -41,10 +42,8 @@ jobs:
       # This includes what packages need to build, for those that are not published yet.
       - name: Install tools
         run: |
-          sudo apt-get update
-          { grep -v '^#' scripts/build-dependencies.txt; echo dosfstools e2fsprogs fakeroot fdisk \
-            mtools musl-tools openssl ovmf qemu-system-x86; } |
-            xargs sudo apt-get install -y --no-install-recommends
+          scripts/install-tools.sh --build dosfstools e2fsprogs fakeroot fdisk \
+            mtools musl-tools openssl ovmf qemu-system-x86
           rustup target add x86_64-unknown-linux-musl
 
       - name: Compile xps
