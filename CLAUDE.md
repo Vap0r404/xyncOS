@@ -598,4 +598,6 @@ tests/providers/run.py DISK
 - Never commit private keys, including Secure Boot and module signing keys, or
   tokens. Read them from a path given at build time.
 - Do not commit build output: ISOs, kernels, packages or source tarballs.
+- Do not put links to Claude sessions into commits, pull requests or comments. This repository is
+  public.
 - Do not install to, mount over or change the boot configuration of the host.
