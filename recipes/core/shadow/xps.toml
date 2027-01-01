@@ -1,7 +1,7 @@
 [package]
 name = "shadow"
 version = "4.21.1"
-release = 1
+release = 2
 description = "Tools for accounts, such as passwd, useradd and login"
 license = "BSD-3-Clause"
 source = "https://github.com/shadow-maint/shadow/releases/download/4.21.1/shadow-4.21.1.tar.xz"
@@ -35,10 +35,11 @@ steps = [
     fi
   done
   ''',
-  # Only passwd runs as root for normal users, who could not change their password otherwise.
+  # Only these run as root for normal users. They could not change their password otherwise, and
+  # the other two give a container the IDs that /etc/subuid and /etc/subgid have for its user.
   # To become root, there is doas.
   'find "$PKGDIR" -type f -perm /6000 -exec chmod u-s,g-s {} +',
-  'chmod 4755 "$PKGDIR/usr/bin/passwd"',
+  'chmod 4755 "$PKGDIR"/usr/bin/{passwd,newuidmap,newgidmap}',
   'rm -rf "$PKGDIR"/usr/share/{doc,info}',
   'grep -rlZP "\A\x7fELF" "$PKGDIR/usr" | xargs -0 strip --strip-unneeded',
   'cp -r "$RECIPE_DIR/files/." "$PKGDIR"',
@@ -46,4 +47,4 @@ steps = [
 ]
 
 [hooks]
-post_install = ["password-dates"]
+post_install = ["password-dates", "subordinate-ids"]

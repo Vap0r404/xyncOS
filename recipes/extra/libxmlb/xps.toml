@@ -1,0 +1,26 @@
+[package]
+name = "libxmlb"
+version = "0.3.30"
+release = 1
+description = "Library to search large XML files quickly"
+license = "LGPL-2.1-or-later"
+source = "https://github.com/hughsie/libxmlb/releases/download/0.3.30/libxmlb-0.3.30.tar.xz"
+sha256 = "2cb894b873aac5fc9e9b6228d4e795f7236d16e429ed2de8f95179a131be3a68"
+depends = ["glib", "glibc", "xz", "zstd"]
+
+[build]
+depends = ["gcc", "glib", "meson", "ninja", "pkgconf", "xz", "zstd"]
+cflags = "-O3 -march=x86-64-v3 -flto=auto"
+cxxflags = "-O3 -march=x86-64-v3 -flto=auto"
+steps = [
+  '''
+  meson setup build --prefix=/usr --libdir=lib --sbindir=bin --libexecdir=lib \
+    --sysconfdir=/etc --localstatedir=/var --buildtype=plain --wrap-mode=nodownload \
+    -Dgtkdoc=false -Dintrospection=false -Dtests=false -Dstemmer=false -Dcli=false
+  ''',
+  'ninja -C build',
+  'DESTDIR="$PKGDIR" ninja -C build install',
+  'rm -rf "$PKGDIR"/usr/share/{doc,info}',
+  'grep -rlZP "\A\x7fELF" "$PKGDIR/usr" | xargs -0 strip --strip-unneeded',
+  'install -Dm644 LICENSE "$PKGDIR/usr/share/licenses/libxmlb/LICENSE"',
+]

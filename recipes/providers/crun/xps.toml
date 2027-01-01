@@ -1,0 +1,28 @@
+[package]
+name = "crun"
+version = "1.32"
+release = 1
+description = "Starts containers, for Podman"
+license = "GPL-2.0-or-later AND LGPL-2.1-or-later"
+source = "https://github.com/containers/crun/releases/download/1.32/crun-1.32.tar.gz"
+sha256 = "7ee9404fddd0def1ad6d2e9de9db0e0afb998a14919d9320447122611386b2bb"
+depends = ["glibc", "json-c", "libcap", "libseccomp"]
+
+[build]
+depends = ["gcc", "json-c", "libcap", "libseccomp", "make", "pkgconf", "python"]
+cflags = "-O3 -march=x86-64-v3 -flto=auto"
+cxxflags = "-O3 -march=x86-64-v3 -flto=auto"
+steps = [
+  '''
+  ./configure --prefix=/usr --libdir=/usr/lib --bindir=/usr/bin --sbindir=/usr/bin \
+    --libexecdir=/usr/lib --sysconfdir=/etc --localstatedir=/var --disable-static \
+    --disable-systemd --disable-criu --enable-embedded-blake3
+  ''',
+  'make -j"$(nproc)"',
+  'make install DESTDIR="$PKGDIR"',
+  'rm -f "$PKGDIR"/usr/lib/*.la',
+  'rm -rf "$PKGDIR"/usr/{include,lib}',
+  'rm -rf "$PKGDIR"/usr/share/{doc,info}',
+  'grep -rlZP "\A\x7fELF" "$PKGDIR/usr" | xargs -0 strip --strip-unneeded',
+  'install -Dm644 COPYING "$PKGDIR/usr/share/licenses/crun/COPYING"',
+]

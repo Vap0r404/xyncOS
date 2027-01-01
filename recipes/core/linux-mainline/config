@@ -261,3 +261,29 @@ CONFIG_CRYPTO_AES_NI_INTEL=y
 # Otherwise a program that root starts as another user can type commands into the terminal
 # of root.
 # CONFIG_LEGACY_TIOCSTI is not set
+
+# --- Sandboxes and containers without root: Flatpak, Podman, Distrobox and Nix ---
+# Every user can make a user namespace, where they are root over their own files only. It also
+# lets them reach more code of the kernel, so `user.max_user_namespaces = 0` in /etc/sysctl.d
+# turns it off again on computers that do not need it.
+CONFIG_NAMESPACES=y
+CONFIG_USER_NS=y
+CONFIG_PID_NS=y
+CONFIG_NET_NS=y
+CONFIG_UTS_NS=y
+CONFIG_IPC_NS=y
+CONFIG_SECCOMP_FILTER=y
+CONFIG_FUSE_FS=y
+CONFIG_TUN=y
+CONFIG_VETH=y
+CONFIG_BRIDGE=m
+CONFIG_POSIX_MQUEUE=y
+CONFIG_CGROUPS=y
+CONFIG_CGROUP_PIDS=y
+CONFIG_CGROUP_FREEZER=y
+CONFIG_CGROUP_BPF=y
+CONFIG_BPF_SYSCALL=y
+# Only root can load programs into the kernel.
+CONFIG_BPF_UNPRIV_DEFAULT_OFF=y
+CONFIG_MEMCG=y
+CONFIG_CPUSETS=y

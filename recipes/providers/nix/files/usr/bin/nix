@@ -1,0 +1,58 @@
+#!/bin/sh
+# Start Nix. Its programs only work in /nix/store, where the user that owns /nix unpacks them at
+# the first start and after an update of the package. All commands of Nix are links to this file.
+set -eu
+
+# What the package has: `archive`, and `store`, the directory of Nix in the store.
+archive='' store=''
+# shellcheck source=/dev/null  # Made when the package is built.
+. /usr/lib/nix/release
+name=${0##*/}
+
+if [ "$(id -u)" = 0 ]; then
+  echo "$name: run this as the user that owns /nix, not as root" >&2
+  exit 1
+fi
+if [ ! -O /nix ] || [ ! -w /nix ]; then
+  echo "$name: Nix is for one user of this computer, and that is not you." >&2
+  if [ -e /home/.nix ]; then
+    echo "It belongs to $(stat -c %U /home/.nix)." >&2
+  else
+    echo "To get it: doas nix-setup $(id -un)" >&2
+  fi
+  exit 1
+fi
+
+# Something in gcroots keeps `nix store gc` from deleting it, and is the last step here.
+root=/nix/var/nix/gcroots/xyncos
+unpack() {
+  [ "$(readlink "$root" 2> /dev/null)" != "$store" ] || [ ! -x "$store/bin/nix" ] || return 0
+  echo "$name: preparing Nix, which is only needed once" >&2
+  rm -rf /nix/var/xyncos/new
+  mkdir -p /nix/store /nix/var/nix/gcroots /nix/var/xyncos/new
+  tar --zstd -xf "$archive" -C /nix/var/xyncos/new --no-same-owner
+  for path in /nix/var/xyncos/new/store/*; do
+    target=/nix/store/${path##*/}
+    if [ ! -e "$target" ]; then
+      # A directory has to be writable to move it.
+      [ ! -d "$path" ] || chmod u+w "$path"
+      mv "$path" "$target"
+      chmod a-w "$target"
+    fi
+  done
+  "$store/bin/nix-store" --load-db < /nix/var/xyncos/new/.reginfo
+  chmod -R u+w /nix/var/xyncos/new
+  rm -rf /nix/var/xyncos/new
+  ln -sfn "$store" "$root"
+}
+if [ "$(readlink "$root" 2> /dev/null)" != "$store" ] || [ ! -x "$store/bin/nix" ]; then
+  mkdir -p /nix/var/xyncos
+  # Two commands at once must not unpack it both.
+  exec 9> /nix/var/xyncos/lock
+  flock 9
+  unpack
+  exec 9>&-
+fi
+
+export NIX_SSL_CERT_FILE="${NIX_SSL_CERT_FILE:-/etc/ssl/certs/ca-certificates.crt}"
+exec "$store/bin/$name" "$@"

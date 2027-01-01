@@ -42,6 +42,11 @@ fn erase_disk() {
     assert!(!plan.contains("secret"), "a password is shown");
     assert!(position("xync-desktop-hyprland") < position("/etc/skel/.config to /mnt/home/ada/"));
     position("+ write /mnt/etc/motd");
+    // Both need the account.
+    let account = position("/mnt/etc/passwd");
+    assert!(account < position("+ chroot /mnt /usr/lib/xps/hooks/subordinate-ids"));
+    assert!(account < position("+ chroot /mnt /usr/bin/nix-setup --no-mount ada"));
+    position("xync-providers");
 }
 
 #[test]
@@ -65,9 +70,10 @@ fn encrypts_the_root_partition() {
 #[test]
 fn installs_without_a_desktop() {
     let plan = plan("mode = \"erase-disk\"\ndisk = \"/dev/sda\"\ndesktop = \"none\"");
-    for text in ["xync-desktop", "skel", "motd", "xync-session"] {
+    for text in ["xync-desktop", "skel", "motd", "xync-session", "xync-providers", "nix-setup"] {
         assert!(!plan.contains(text), "{text}");
     }
+    assert!(plan.contains("hooks/subordinate-ids"));
 }
 
 #[test]

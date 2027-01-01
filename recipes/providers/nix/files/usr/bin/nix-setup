@@ -1,0 +1,69 @@
+#!/bin/sh
+# Give Nix to a user of this computer. Only one can have it, because whoever can write to /nix
+# can change the programs in it.
+#
+# Usage: nix-setup [--dry-run] [--no-mount] USER
+#
+# The files are in /home/.nix, which is mounted at /nix. `early-init` does that at every start.
+set -eu
+umask 022
+
+usage() {
+  echo "usage: nix-setup [--dry-run] [--no-mount] USER" >&2
+  exit 2
+}
+
+dry_run=false
+mount=true
+while [ $# -gt 1 ]; do
+  case $1 in
+    --dry-run) dry_run=true ;;
+    --no-mount) mount=false ;;
+    *) usage ;;
+  esac
+  shift
+done
+[ $# -eq 1 ] || usage
+case $1 in -* | '') usage ;; esac
+user=$1
+
+run() {
+  if $dry_run; then
+    echo "+ $*"
+  else
+    "$@"
+  fi
+}
+
+uid=$(id -u -- "$user")
+gid=$(id -g -- "$user")
+if [ "$uid" -lt 1000 ] || [ "$uid" -gt 60000 ]; then
+  echo "nix-setup: $user is not a normal user" >&2
+  exit 1
+fi
+if ! $dry_run && [ "$(id -u)" != 0 ]; then
+  echo "nix-setup: only root can do this: doas nix-setup $user" >&2
+  exit 1
+fi
+if [ -L /home/.nix ] || [ -L /nix ]; then
+  echo "nix-setup: /home/.nix and /nix must not be links" >&2
+  exit 1
+fi
+if [ -e /home/.nix ] && [ "$(stat -c %u /home/.nix)" != "$uid" ]; then
+  echo "nix-setup: /home/.nix belongs to $(stat -c %U /home/.nix) already" >&2
+  exit 1
+fi
+if [ -d /nix ] && ! mountpoint -q /nix && [ -n "$(ls -A /nix)" ]; then
+  echo "nix-setup: there are files in /nix already, from another installation of Nix" >&2
+  exit 1
+fi
+
+[ -d /nix ] || run mkdir /nix
+if [ ! -d /home/.nix ]; then
+  run mkdir /home/.nix
+  run chown "$uid:$gid" /home/.nix
+fi
+if $mount && ! mountpoint -q /nix; then
+  run mount --bind /home/.nix /nix
+  run mount -o remount,bind,nosuid,nodev /nix
+fi

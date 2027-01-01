@@ -1,0 +1,42 @@
+[package]
+name = "flatpak"
+version = "1.18.6"
+release = 1
+description = "Installs desktop applications from Flathub, each in a sandbox"
+license = "LGPL-2.1-or-later"
+source = "https://github.com/flatpak/flatpak/releases/download/1.18.6/flatpak-1.18.6.tar.xz"
+sha256 = "a822afacfc3a36196dbf7fa567f8d366114779564146903fceef0805b5147a14"
+depends = [
+  "appstream", "bubblewrap", "ca-certificates", "curl", "dbus", "fuse3", "gdk-pixbuf", "glib",
+  "glibc", "gpgme", "json-glib", "libarchive", "libseccomp", "libxau", "libxml2", "ostree",
+  "shared-mime-info", "wayland", "xdg-dbus-proxy", "xync-filesystem", "zstd",
+]
+
+[build]
+depends = [
+  "appstream", "bison", "bubblewrap", "curl", "fuse3", "gcc", "gdk-pixbuf", "glib", "gpgme",
+  "json-glib", "libarchive", "libcap", "libseccomp", "libxau", "libxml2", "meson", "ninja",
+  "ostree", "pkgconf", "python3-pyparsing", "wayland", "wayland-protocols", "xdg-dbus-proxy",
+  "xmlto", "xsltproc", "zstd",
+]
+cflags = "-O3 -march=x86-64-v3 -flto=auto"
+cxxflags = "-O3 -march=x86-64-v3 -flto=auto"
+steps = [
+  # Without the system helper, which needs polkit: users install their programs for themselves.
+  '''
+  meson setup build --prefix=/usr --libdir=lib --sbindir=bin --libexecdir=lib \
+    --sysconfdir=/etc --localstatedir=/var --buildtype=plain --wrap-mode=nodownload \
+    -Dsystem_helper=disabled -Dsystemd=disabled -Dselinux_module=disabled -Dmalcontent=disabled \
+    -Ddconf=disabled -Dgir=disabled -Dgtkdoc=disabled -Ddocbook_docs=disabled -Dman=enabled -Dtests=false \
+    -Dseccomp=enabled -Dxauth=enabled -Dwayland_security_context=enabled -Dlibzstd=enabled \
+    -Dsystem_bubblewrap=/usr/bin/bwrap -Dsystem_dbus_proxy=/usr/bin/xdg-dbus-proxy \
+    -Dsystem_fusermount=/usr/bin/fusermount3 -Dprofile_dir=/etc/profile.d
+  ''',
+  'ninja -C build',
+  'DESTDIR="$PKGDIR" ninja -C build install',
+  'rm -rf "$PKGDIR"/usr/lib/{systemd,sysusers.d,tmpfiles.d} "$PKGDIR"/usr/share/{fish,gdm}',
+  'cp -r "$RECIPE_DIR/files/." "$PKGDIR"',
+  'rm -rf "$PKGDIR"/usr/share/{doc,info}',
+  'grep -rlZP "\A\x7fELF" "$PKGDIR/usr" | xargs -0 strip --strip-unneeded',
+  'install -Dm644 COPYING "$PKGDIR/usr/share/licenses/flatpak/COPYING"',
+]

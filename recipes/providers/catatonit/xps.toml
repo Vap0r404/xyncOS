@@ -1,0 +1,23 @@
+[package]
+name = "catatonit"
+version = "0.2.1"
+release = 1
+description = "First process of a container, which cleans up after the others"
+license = "GPL-2.0-or-later"
+source = "https://github.com/openSUSE/catatonit/releases/download/v0.2.1/catatonit.tar.xz"
+sha256 = "9950425501af862e12f618bdc930ea755c46db6a16072a1462b4fc93b2bd59bc"
+depends = ["xync-filesystem"]
+
+[build]
+depends = ["autoconf", "automake", "gcc", "glibc-static", "libtool", "make"]
+cflags = "-O2 -march=x86-64-v3"
+cxxflags = "-O2 -march=x86-64-v3"
+steps = [
+  # It runs in containers of any system, so it has to be static.
+  'autoreconf -fi',
+  './configure --prefix=/usr --libexecdir=/usr/lib/podman --bindir=/usr/lib/podman',
+  'make -j"$(nproc)"',
+  'make install DESTDIR="$PKGDIR"',
+  'grep -rlZP "\A\x7fELF" "$PKGDIR/usr" | xargs -0 strip --strip-unneeded',
+  'install -Dm644 COPYING "$PKGDIR/usr/share/licenses/catatonit/COPYING"',
+]

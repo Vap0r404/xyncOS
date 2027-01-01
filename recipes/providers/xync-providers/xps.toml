@@ -1,0 +1,12 @@
+[package]
+name = "xync-providers"
+version = "0.1.0"
+release = 1
+description = "Other sources of programs: Flatpak with Flathub, Podman, Distrobox and Nix"
+license = "EPL-2.0"
+depends = ["distrobox", "flatpak", "nix", "podman"]
+
+[build]
+steps = [
+  'install -Dm644 "$RECIPE_DIR/../../../LICENSE" "$PKGDIR/usr/share/licenses/xync-providers/LICENSE"',
+]

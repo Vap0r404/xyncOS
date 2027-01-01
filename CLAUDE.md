@@ -10,7 +10,7 @@ Look at the tree before relying on a tool.
 | --- | --- | --- |
 | `xps/` | the `xps` package manager, in Rust | working |
 | `xcellent/` | `xcellent`, the installer, in Rust | working |
-| `recipes/<category>/<name>/xps.toml` | package recipes (`core`, `desktop`, `devel`, `extra`, `wayland`) | `core` has the base system, `devel` the compilers and build tools, `extra` the everyday tools, the firewall and encryption, `wayland` the graphics, sound and desktops, `desktop` is empty |
+| `recipes/<category>/<name>/xps.toml` | package recipes (`core`, `desktop`, `devel`, `extra`, `providers`, `wayland`) | `core` has the base system, `devel` the compilers and build tools, `extra` the everyday tools, the firewall and encryption, `providers` Flatpak, Podman, Distrobox and Nix, `wayland` the graphics, sound and desktops, `desktop` is empty |
 | `scripts/build-dependencies.txt` | the Ubuntu packages that building all recipes needs | working |
 | `scripts/install-tools.sh` | installs Ubuntu packages in the workflows, and avoids slow servers | working |
 | `scripts/build-recipe.py` | builds an `.xps` package from a recipe | working |
@@ -24,6 +24,7 @@ Look at the tree before relying on a tool.
 | `tests/graphics/` | starts a Wayland desktop from the packages in QEMU | working |
 | `tests/installer/` | installs from the live ISO: alone, next to Windows, and with each desktop | working |
 | `tests/self-hosting/` | builds and installs packages with `xps build` on an installed system | working |
+| `tests/providers/` | uses Flatpak, Podman, Distrobox and Nix as a normal user on an installed system | working |
 | `tests/xync-stub/` | runs the EFI stub on the build host with broken images | working |
 | `iso-builder/` | builds the signed live ISO and boots it in QEMU | working |
 
@@ -32,7 +33,8 @@ Look at the tree before relying on a tool.
   command, flag or recipe field, or report one as run. If a task depends on an
   undefined part, ask, or propose a definition in the PR description.
 - `recipes/core/xync-boot` has the `rebuild-uki` and `sign-efi` hooks, and `glibc` the hook
-  `locale-gen`, and `shadow` the hook `password-dates`. xps skips other hooks with a warning.
+  `locale-gen`, `shadow` the hooks `password-dates` and `subordinate-ids`, and `nix` the hook
+  `nix-directory`. xps skips other hooks with a warning.
 - Boot services are in `recipes/core/xync-filesystem/files/etc/dinit.d/`. A
   package's own services go to `/etc/dinit.d/` from its recipe. Users enable a
   service with a link in `/etc/dinit.d/boot.d/`.
@@ -196,7 +198,9 @@ shellcheck -x path/to/script.sh  # add -s bash if the file has no shebang
   BusyBox and GNU have, or call `busybox NAME`.
 - `xync-cli-tools` has the everyday tools. `xcellent` installs it by default.
 - Keep manual pages: `build-recipe.py` compresses those in `/usr/share/man`.
-- Only `passwd` of `shadow` is set-user-ID. `doas` replaces `su` and `sudo` for users.
+- Only `doas`, `passwd`, `newuidmap`, `newgidmap` and `fusermount3` are set-user-ID, and
+  `tests/providers/` fails if there is another one. Packages cannot have file capabilities, because
+  `.xps` files do not keep them. `doas` replaces `su` and `sudo` for users.
 - Settings of interactive shells go to `/etc/profile.d/NAME.sh`, which `/etc/shrc` and
   `/etc/zsh/zshrc` read. Write them for `sh`.
 - zsh is the shell of every user, with its settings in `recipes/core/zsh/files/etc/zsh/`. The
@@ -541,6 +545,39 @@ tests/installer/run.py --only desktop --repository DIR dist/xyncos-rolling-x86_6
 
 - The package names are in `.github/workflows/build-packages.yml`, which does the same before
   it publishes anything.
+
+## Flatpak, Podman, Distrobox and Nix
+
+- They are in `recipes/providers/`, and their libraries in `recipes/extra/`. `xync-providers`
+  pulls in all four. `xcellent` installs it together with a desktop.
+- They work for normal users without a service of root. Do not add polkit, the system helper of
+  Flatpak, the daemon of Nix, or the socket of Podman.
+- The kernel option `CONFIG_USER_NS` is on for them. `user.max_user_namespaces = 0` turns user
+  namespaces off.
+- The hook `subordinate-ids` gives every user a range in `/etc/subuid` and `/etc/subgid`.
+  `xcellent` calls it after it has made the account.
+- Users add Flathub for themselves, by `/etc/profile.d/flatpak.sh` at their first login. Its key
+  is in `flathub.flatpakrepo`, and expires on 2027-06-14: get the new file before that.
+- Podman must use the storage driver `overlay`, for root too: its driver for Btrfs makes
+  subvolumes in the root file system, with which `xps rollback` refuses to work.
+- Podman 6 has no `slirp4netns` anymore. `pasta`, from the package `passt`, replaces it.
+- Nix is upstream's own build, because its programs only work in `/nix/store`. It belongs to one
+  user, which `nix-setup USER` chooses. `/home/.nix` is mounted at `/nix`, so that snapshots and
+  `xps rollback` leave it alone.
+- What Nix installs comes last in `PATH`: programs of xyncOS start if there are two.
+- After a change to one of these, to the kernel's options for them, or to `early-init`, run this
+  as a normal user. It needs internet access. It is a part of
+  `.github/workflows/build-packages.yml`:
+
+```bash
+shellcheck -x tests/secure-boot/build-disk.sh
+shellcheck recipes/providers/nix/files/usr/bin/* recipes/providers/nix/files/usr/lib/xps/hooks/*
+shellcheck -s sh recipes/providers/*/files/etc/profile.d/*.sh
+python3 -m py_compile tests/vm.py tests/get-packages.py tests/providers/run.py
+tests/get-packages.py --with-depends --release URL --output DIR NAME...
+tests/secure-boot/build-disk.sh --providers --repository DIR --output DISK
+tests/providers/run.py DISK
+```
 
 ## Safety
 

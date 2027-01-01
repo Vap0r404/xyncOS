@@ -20,6 +20,7 @@ on:
       - "iso-builder/**"
       - "tests/graphics/**"
       - "tests/installer/**"
+      - "tests/providers/**"
       - tests/get-packages.py
       - tests/secure-boot/build-disk.sh
       - "tests/self-hosting/**"
@@ -119,7 +120,7 @@ jobs:
           json="$(jq -cn '$ARGS.positional' --args "${core[@]}")"
           test=false
           if [ "${#desktop[@]}" -gt 0 ] || grep -qE \
-            '^(iso-builder/|xcellent/|tests/(graphics/|installer/|get-packages|vm|secure-boot/build-disk)|scripts/build-packages|recipes/(core|devel)/)' \
+            '^(iso-builder/|xcellent/|tests/(graphics/|installer/|providers/|get-packages|vm|secure-boot/build-disk)|scripts/build-packages|recipes/(core|devel)/)' \
             <<< "$changed"; then
             test=true
           fi
@@ -397,7 +398,8 @@ jobs:
             dinit gcc-libs glibc iwd kbd libxcrypt limine linux-firmware-network \
             linux-mainline metalog nftables opendoas sbctl shim util-linux wireless-regdb \
             xync-base xync-boot xync-cli-tools xync-filesystem zsh \
-            xync-desktop-hyprland xync-desktop-niri xync-desktop-swayfx
+            xync-desktop-hyprland xync-desktop-niri xync-desktop-swayfx \
+            xync-providers
           tests/get-packages.py --release "$RELEASE" --output repository xcellent
 
       - name: Check the libraries that the packages need
@@ -479,9 +481,73 @@ jobs:
           path: self-hosting-logs
           if-no-files-found: ignore
 
+  test-providers:
+    name: Test Flatpak, Podman and Nix
+    needs: [select, build, desktop]
+    if: >-
+      !cancelled() && needs.desktop.result == 'success' &&
+      contains(fromJSON('["success", "skipped"]'), needs.build.result)
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    permissions:
+      contents: read
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - name: Install tools
+        timeout-minutes: 20
+        run: |
+          scripts/install-tools.sh \
+            binutils dosfstools e2fsprogs fakeroot fdisk mtools musl-tools ovmf \
+            python3-virt-firmware qemu-system-x86 zstd
+          rustup target add x86_64-unknown-linux-musl
+
+      - name: Compile xps
+        working-directory: xps
+        env:
+          RUSTFLAGS: -C target-cpu=x86-64-v3
+        run: cargo build --release --locked --target x86_64-unknown-linux-musl
+
+      - name: Get the packages
+        uses: actions/download-artifact@v8
+        with:
+          pattern: "{package,desktop}-*"
+          path: repository
+          merge-multiple: true
+
+      - name: Get the packages that did not change
+        run: |
+          tests/get-packages.py --release "$RELEASE" --output repository --with-depends \
+            btrfs-progs busybox ca-certificates dhcpcd linux-mainline opendoas util-linux \
+            xync-boot xync-filesystem xync-providers
+
+      - name: Build the disk image
+        run: tests/secure-boot/build-disk.sh --providers --repository repository --output disk
+
+      - name: Use Flatpak, Podman, Distrobox and Nix in the VM
+        run: tests/providers/run.py --logs providers-logs disk
+
+      - name: Upload logs
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: providers-logs
+          path: providers-logs
+          if-no-files-found: ignore
+
   publish:
     name: Publish to rolling release
-    needs: [select, build, desktop, test-graphics, test-desktops, test-self-hosting]
+    needs:
+      - select
+      - build
+      - desktop
+      - test-graphics
+      - test-desktops
+      - test-self-hosting
+      - test-providers
     # Publish nothing if a job failed. Jobs without work are skipped. A job that runs out of
     # time counts as cancelled, not as failed.
     if: >-

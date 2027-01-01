@@ -65,9 +65,16 @@ const PACKAGES: [&str; 27] = [
     "zsh",
 ];
 
+/// Flatpak, Podman, Distrobox and Nix. They come with every desktop.
+const PROVIDERS: &str = "xync-providers";
+
 /// Everything to install.
 fn packages(desktop: Desktop, encrypted: bool) -> Vec<&'static str> {
-    PACKAGES.into_iter().chain(encrypted.then_some("cryptsetup")).chain(desktop.package()).collect()
+    PACKAGES
+        .into_iter()
+        .chain(encrypted.then_some("cryptsetup"))
+        .chain(desktop.package().into_iter().flat_map(|package| [package, PROVIDERS]))
+        .collect()
 }
 
 fn step(text: &str) {
@@ -347,6 +354,12 @@ fn fill(
     system.run("chroot", &[ROOT, "/usr/bin/locale-gen"])?;
     // There is nothing to correct yet, and there will not be anything later.
     system.run("chroot", &[ROOT, "/usr/lib/xps/hooks/password-dates"])?;
+    // For containers of the new user, also if Podman is only installed later.
+    system.run("chroot", &[ROOT, "/usr/lib/xps/hooks/subordinate-ids"])?;
+    if config.desktop != Desktop::None {
+        // Not mounted here, because this is not the running system.
+        system.run("chroot", &[ROOT, "/usr/bin/nix-setup", "--no-mount", &config.user.name])?;
+    }
 
     step("Installing the boot files");
     // Kernels and keys that an earlier installation left there no longer work.
@@ -636,6 +649,7 @@ mod tests {
     #[test]
     fn adds_the_package_of_the_desktop() {
         assert!(packages(Desktop::Hyprland, false).contains(&"xync-desktop-hyprland"));
+        assert!(packages(Desktop::Hyprland, false).contains(&PROVIDERS));
         assert_eq!(packages(Desktop::None, false), PACKAGES);
         assert!(packages(Desktop::None, true).contains(&"cryptsetup"));
     }

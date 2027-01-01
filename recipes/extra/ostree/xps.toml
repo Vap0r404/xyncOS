@@ -1,0 +1,37 @@
+[package]
+name = "ostree"
+version = "2026.8"
+release = 1
+description = "Keeps versions of file trees, such as the programs of Flatpak"
+license = "LGPL-2.0-or-later"
+source = "https://github.com/ostreedev/ostree/releases/download/v2026.8/libostree-2026.8.tar.xz"
+sha256 = "d21add5ffaabfdbacfe267be3d6dfefb739935f07ae8e105ff0d3c1c32c6efb9"
+depends = [
+  "curl", "fuse3", "glib", "glibc", "gpgme", "libarchive", "libgpg-error", "openssl",
+  "util-linux", "xz", "zlib",
+]
+
+[build]
+depends = [
+  "bison", "curl", "fuse3", "gcc", "glib", "gpgme", "libarchive", "libext2fs-devel",
+  "libgpg-error", "make", "openssl", "pkgconf", "util-linux", "xsltproc", "xz", "zlib",
+]
+cflags = "-O3 -march=x86-64-v3 -flto=auto"
+cxxflags = "-O3 -march=x86-64-v3 -flto=auto"
+steps = [
+  '''
+  ./configure --prefix=/usr --libdir=/usr/lib --bindir=/usr/bin --sbindir=/usr/bin \
+    --libexecdir=/usr/lib --sysconfdir=/etc --localstatedir=/var --disable-static \
+    --with-curl --without-soup --without-soup3 --with-openssl --with-gpgme --without-avahi \
+    --without-libsystemd --without-selinux --without-dracut --without-mkinitcpio --without-composefs \
+    --disable-introspection --disable-gtk-doc --disable-man-html --with-builtin-grub2-mkconfig=no
+  ''',
+  'make -j"$(nproc)"',
+  'make install DESTDIR="$PKGDIR"',
+  'rm -f "$PKGDIR"/usr/lib/*.la',
+  # xyncOS does not start from OSTree. Only the library, `ostree` and rofiles-fuse are for Flatpak.
+  'rm -rf "$PKGDIR"/usr/lib/{ostree,systemd,tmpfiles.d} "$PKGDIR"/etc/ostree "$PKGDIR"/usr/share/ostree',
+  'rm -rf "$PKGDIR"/usr/share/{doc,info}',
+  'grep -rlZP "\A\x7fELF" "$PKGDIR/usr" | xargs -0 strip --strip-unneeded',
+  'install -Dm644 COPYING "$PKGDIR/usr/share/licenses/ostree/COPYING"',
+]

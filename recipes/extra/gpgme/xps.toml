@@ -1,0 +1,28 @@
+[package]
+name = "gpgme"
+version = "2.3.1"
+release = 1
+description = "Library to use GnuPG in programs"
+license = "LGPL-2.1-or-later"
+source = "https://www.gnupg.org/ftp/gcrypt/gpgme/gpgme-2.3.1.tar.bz2"
+sha256 = "2bf94e0e677e5a8fc31f79dd323f91c5416b36fb851058bc1e8bce39f2642434"
+depends = ["glibc", "gnupg", "libassuan", "libgpg-error"]
+
+[build]
+depends = ["gcc", "make", "libassuan", "libgpg-error", "pkgconf"]
+cflags = "-O3 -march=x86-64-v3 -flto=auto"
+cxxflags = "-O3 -march=x86-64-v3 -flto=auto"
+steps = [
+  '''
+  ./configure --prefix=/usr --libdir=/usr/lib --bindir=/usr/bin --sbindir=/usr/bin \
+    --libexecdir=/usr/lib --sysconfdir=/etc --localstatedir=/var --disable-static \
+    --disable-gpgconf-test --disable-gpg-test --disable-gpgsm-test --disable-g13-test
+  ''',
+  'make -j"$(nproc)"',
+  'make install DESTDIR="$PKGDIR"',
+  'rm -f "$PKGDIR"/usr/lib/*.la',
+  'rm -rf "$PKGDIR/usr/share/common-lisp"',
+  'rm -rf "$PKGDIR"/usr/share/{doc,info}',
+  'grep -rlZP "\A\x7fELF" "$PKGDIR/usr" | xargs -0 strip --strip-unneeded',
+  'install -Dm644 COPYING.LESSER "$PKGDIR/usr/share/licenses/gpgme/COPYING.LESSER"',
+]

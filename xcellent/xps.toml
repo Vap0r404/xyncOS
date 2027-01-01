@@ -3,7 +3,7 @@
 [package]
 name = "xcellent"
 # The same as in Cargo.toml.
-version = "0.5.0"
+version = "0.6.0"
 release = 1
 description = "The xyncOS installer"
 license = "EPL-2.0"

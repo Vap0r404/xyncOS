@@ -1,0 +1,23 @@
+[package]
+name = "netavark"
+version = "2.1.0"
+release = 1
+description = "Sets up the networks of containers, for Podman"
+license = "Apache-2.0"
+source = "https://github.com/containers/netavark/archive/refs/tags/v2.1.0.tar.gz"
+sha256 = "96677048168ddd1abe313e4c2e17f1cace72b60ee1bac8ca12a4bd7dfcadfbbb"
+depends = ["aardvark-dns", "gcc-libs", "glibc", "nftables"]
+
+[build]
+depends = ["gcc", "protobuf-compiler", "rust"]
+steps = [
+  '''
+  # Cargo.lock pins the checksum of every crate.
+  export CARGO_HOME="$PWD/.cargo-home"
+  export RUSTFLAGS="-C target-cpu=x86-64-v3 --remap-path-prefix=$PWD=/build"
+  cargo build --release --locked
+  ''',
+  'install -Dm755 target/release/netavark "$PKGDIR/usr/lib/podman/netavark"',
+  'grep -rlZP "\A\x7fELF" "$PKGDIR/usr" | xargs -0 strip --strip-unneeded',
+  'install -Dm644 LICENSE "$PKGDIR/usr/share/licenses/netavark/LICENSE"',
+]

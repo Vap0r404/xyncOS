@@ -1,0 +1,37 @@
+[package]
+name = "gnupg"
+version = "2.5.25"
+release = 1
+description = "Signs, encrypts and checks files with OpenPGP"
+license = "GPL-3.0-or-later"
+source = "https://www.gnupg.org/ftp/gcrypt/gnupg/gnupg-2.5.25.tar.bz2"
+sha256 = "cb92f9dd4815d2206682a0eb93e9dec884cf9bcead374ae6a7ca91df9f250091"
+depends = [
+  "bzip2", "glibc", "libassuan", "libgcrypt", "libgpg-error", "libksba", "npth", "pinentry",
+  "readline", "sqlite", "zlib",
+]
+
+[build]
+# Without a library for TLS it cannot get keys from servers that only speak HTTPS.
+depends = [
+  "gcc", "make", "bzip2", "libassuan", "libgcrypt", "libgpg-error", "libksba", "npth", "readline",
+  "sqlite", "zlib", "pkgconf",
+]
+cflags = "-O3 -march=x86-64-v3 -flto=auto"
+cxxflags = "-O3 -march=x86-64-v3 -flto=auto"
+steps = [
+  '''
+  ./configure --prefix=/usr --libdir=/usr/lib --bindir=/usr/bin --sbindir=/usr/bin \
+    --libexecdir=/usr/lib/gnupg --sysconfdir=/etc --localstatedir=/var --disable-static \
+    --disable-nls --disable-ldap --disable-gnutls --disable-ntbtls --disable-card-support \
+    --disable-tpm2d --disable-tests --with-pinentry-pgm=/usr/bin/pinentry
+  ''',
+  'make -j"$(nproc)"',
+  'make install DESTDIR="$PKGDIR"',
+  'rm -f "$PKGDIR"/usr/lib/*.la',
+  # The texts that gpg shows are in English only, so its help is too.
+  'rm -f "$PKGDIR"/usr/share/gnupg/help.*.txt "$PKGDIR/usr/bin/gpg-authcode-sign.sh"',
+  'rm -rf "$PKGDIR"/usr/share/{doc,info}',
+  'grep -rlZP "\A\x7fELF" "$PKGDIR/usr" | xargs -0 strip --strip-unneeded',
+  'install -Dm644 COPYING "$PKGDIR/usr/share/licenses/gnupg/COPYING"',
+]

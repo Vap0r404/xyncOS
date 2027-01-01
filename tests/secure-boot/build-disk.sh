@@ -1,9 +1,9 @@
 #!/usr/bin/env bash
 # Build a disk image of an installed xyncOS, for the tests in secure-boot/,
-# btrfs-network/, graphics/ and self-hosting/.
+# btrfs-network/, graphics/, self-hosting/ and providers/.
 #
 # Usage: build-disk.sh [--dry-run] --repository DIR
-#          (--old-kernel FILE | --btrfs | --graphics | --devel) --output DIR
+#          (--old-kernel FILE | --btrfs | --graphics | --devel | --providers) --output DIR
 #   --repository  directory from get-packages.py, with xps, all packages, and the key that
 #                 their index is signed with
 #   --old-kernel  another kernel, older than linux-mainline. It is installed first,
@@ -13,6 +13,8 @@
 #                 packages. The image has a repository with the other packages.
 #   --graphics    like --btrfs, with xync-wayland-base, sway and a user named tester
 #   --devel       like --btrfs, with base-devel, rust and a user named tester
+#   --providers   like --btrfs, with a user named tester. The repository in the image has
+#                 everything in DIR, such as xync-providers to install.
 #   --output      new directory for disk.img and mok.cer, the certificate to enroll
 #
 # Runs without root. The boot files are made by the hooks in the xync-boot package.
@@ -25,6 +27,7 @@ old_kernel=
 btrfs=false
 graphics=false
 devel=false
+providers=false
 output=
 esp_mib=256
 root_mib=2048
@@ -49,6 +52,7 @@ while [ $# -gt 0 ]; do
     --btrfs) btrfs=true ;;
     --graphics) btrfs=true graphics=true ;;
     --devel) btrfs=true devel=true ;;
+    --providers) btrfs=true providers=true ;;
     --repository | --old-kernel | --output)
       [ $# -ge 2 ] || die "$1 needs a value"
       name="${1#--}"
@@ -67,7 +71,11 @@ done
 [ ! -e "$output" ] || die "$output already exists"
 if $btrfs; then
   [ -z "$old_kernel" ] || die "--old-kernel does not go together with the other kinds of images"
-  if $graphics && $devel; then die "--graphics and --devel do not go together"; fi
+  kinds=0
+  for kind in $graphics $devel $providers; do
+    if $kind; then kinds=$((kinds + 1)); fi
+  done
+  [ "$kinds" -le 1 ] || die "--graphics, --devel and --providers do not go together"
 else
   [ -r "$old_kernel" ] || die "cannot read the old kernel: ${old_kernel:-none given}"
 fi
@@ -109,6 +117,10 @@ if $btrfs; then
   elif $devel; then
     packages+=(base-devel opendoas rust)
     repository_files=()
+    root_mib=8192
+  elif $providers; then
+    packages+=(opendoas)
+    repository_files=("$repository"/*.xps)
     root_mib=8192
   else
     # Something to install in the VM.
@@ -156,7 +168,7 @@ run sed -i 's/^root:!:/root::/' "$rootfs/etc/shadow"
 for service in "${services[@]}"; do
   run ln -s "../$service" "$rootfs/etc/dinit.d/boot.d/$service"
 done
-if { $graphics || $devel; } && ! $dry_run; then
+if { $graphics || $devel || $providers; } && ! $dry_run; then
   # The same groups that xcellent adds a user to.
   echo "tester:x:1000:1000::/home/tester:/bin/sh" >> "$rootfs/etc/passwd"
   echo "tester:x:1000:" >> "$rootfs/etc/group"
