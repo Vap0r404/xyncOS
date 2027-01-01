@@ -10,6 +10,9 @@ on:
       - "xcellent/**"
       # The installer edits these files.
       - "recipes/core/xync-filesystem/files/etc/**"
+      - scripts/build-recipe.py
+      - scripts/install-tools.sh
+      - .github/workflows/build-xcellent.yml
 
 permissions: {}
 
@@ -42,7 +45,6 @@ jobs:
   build:
     name: Build static binary
     needs: check
-    if: github.event_name == 'push'
     runs-on: ubuntu-latest
     timeout-minutes: 30
     permissions:
@@ -57,7 +59,7 @@ jobs:
 
       - name: Install musl toolchain
         run: |
-          scripts/install-tools.sh musl-tools zstd
+          ../scripts/install-tools.sh musl-tools zstd
           rustup target add "$TARGET"
 
       - name: Build
@@ -88,6 +90,7 @@ jobs:
   publish:
     name: Publish to rolling release
     needs: build
+    if: github.event_name == 'push'
     runs-on: ubuntu-latest
     timeout-minutes: 15
     # Shared with build-packages.yml. GitHub keeps only the newest waiting run;
@@ -107,7 +110,7 @@ jobs:
       - name: Install musl toolchain
         timeout-minutes: 20
         run: |
-          scripts/install-tools.sh musl-tools zstd
+          ../scripts/install-tools.sh musl-tools zstd
           rustup target add x86_64-unknown-linux-musl
 
       - name: Compile xps
