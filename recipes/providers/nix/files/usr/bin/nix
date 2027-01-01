@@ -2,6 +2,9 @@
 # Start Nix. Its programs only work in /nix/store, where the user that owns /nix unpacks them at
 # the first start and after an update of the package. All commands of Nix are links to this file.
 set -eu
+# `xps default` can put programs from other sources into the PATH. This script needs ours.
+user_path=$PATH
+PATH=/usr/bin
 
 # What the package has: `archive`, and `store`, the directory of Nix in the store.
 archive='' store=''
@@ -59,4 +62,5 @@ if [ "$(readlink "$root" 2> /dev/null)" != "$store" ] || [ ! -x "$store/bin/nix"
 fi
 
 export NIX_SSL_CERT_FILE="${NIX_SSL_CERT_FILE:-/etc/ssl/certs/ca-certificates.crt}"
+PATH=$user_path
 exec "$store/bin/$name" "$@"

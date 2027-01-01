@@ -16,6 +16,7 @@ use crate::db;
 use crate::package::{self, Package, PackageInfo};
 use crate::root::{self, Root};
 use crate::sign;
+use crate::sources::Source;
 
 const DEFAULT_REPOSITORY: &str =
     "https://github.com/Vap0r404/xyncOS/releases/download/x86_64_v3-rolling";
@@ -34,6 +35,8 @@ pub struct Config {
     pub keep_snapshots: NonZeroUsize,
     /// Whether to prune after each transaction.
     pub auto_prune: bool,
+    /// Where else `xps` looks for programs.
+    pub sources: Vec<Source>,
 }
 
 impl Default for Config {
@@ -42,6 +45,7 @@ impl Default for Config {
             repository: DEFAULT_REPOSITORY.to_owned(),
             keep_snapshots: const { NonZeroUsize::new(10).unwrap() },
             auto_prune: true,
+            sources: Source::OTHERS.to_vec(),
         }
     }
 }
@@ -176,6 +180,19 @@ pub fn download(url: &str, output: &Path) -> Result<()> {
     Ok(())
 }
 
+/// The version of a file on a server, or nothing if the server does not say.
+pub fn etag(url: &str) -> Result<String> {
+    let response = client()?.head(url).send()?.error_for_status()?;
+    let tag = response.headers().get(reqwest::header::ETAG).and_then(|tag| tag.to_str().ok());
+    Ok(tag.unwrap_or_default().to_owned())
+}
+
+/// Read a file from a server. The caller has to check it, and to stop reading at some point.
+pub fn open(url: &str) -> Result<impl Read + use<>> {
+    println!("Fetching {url}");
+    Ok(client()?.get(url).send()?.error_for_status()?)
+}
+
 /// Whether the server said that there is no such file, so that trying again is useless.
 pub fn is_missing(error: &anyhow::Error) -> bool {
     let status = error.downcast_ref::<reqwest::Error>().and_then(reqwest::Error::status);
@@ -282,7 +299,10 @@ pub fn search(root: &Root, query: &str) -> Result<()> {
             continue;
         }
         let mark = if installed.contains_key(name) { " [installed]" } else { "" };
-        println!("{name} {}-{}{mark}\n    {}", entry.version, entry.release, entry.description);
+        println!(
+            "[xyncOS] {name} {}-{}{mark}\n    {}",
+            entry.version, entry.release, entry.description
+        );
     }
     Ok(())
 }

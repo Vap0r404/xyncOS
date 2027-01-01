@@ -4,6 +4,10 @@
 #
 # Usage: xync-session COMPOSITOR [ARGUMENT...]
 set -eu
+# `xps default` can put programs from other sources into the PATH. This script and the services
+# need ours, and only the desktop gets what the user has chosen.
+user_path=$PATH
+PATH=/usr/bin
 
 if [ $# -eq 0 ]; then
   echo "usage: xync-session COMPOSITOR [ARGUMENT...]" >&2
@@ -34,7 +38,8 @@ fi
 
 # Start again inside a session bus, which ends together with this script.
 if [ -z "${DBUS_SESSION_BUS_ADDRESS:-}" ]; then
-  exec dbus-run-session -- "$0" "$@"
+  PATH=$user_path
+  exec /usr/bin/dbus-run-session -- "$0" "$@"
 fi
 
 export XDG_SESSION_TYPE=wayland
@@ -90,4 +95,7 @@ stop_services() {
 trap stop_services EXIT
 trap 'exit 1' HUP INT TERM
 
-"$@"
+(
+  PATH=$user_path
+  exec "$@"
+)

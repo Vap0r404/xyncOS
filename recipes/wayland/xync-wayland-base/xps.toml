@@ -1,7 +1,7 @@
 [package]
 name = "xync-wayland-base"
 version = "0.1.0"
-release = 5
+release = 6
 description = "Everything a Wayland desktop needs except for the compositor"
 license = "EPL-2.0"
 depends = [

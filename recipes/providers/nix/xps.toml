@@ -1,7 +1,7 @@
 [package]
 name = "nix"
 version = "2.36.1"
-release = 1
+release = 2
 description = "Package manager with many command line and developer tools, for one user"
 license = "LGPL-2.1-or-later"
 source = "https://releases.nixos.org/nix/nix-2.36.1/nix-2.36.1-x86_64-linux.tar.xz"

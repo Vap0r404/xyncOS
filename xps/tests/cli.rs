@@ -686,3 +686,29 @@ fn leaves_no_package_after_a_failed_build() {
         assert_eq!(fs::read_dir(fixture.tmp.path()).unwrap().count(), 3);
     }
 }
+
+#[test]
+fn other_sources_need_the_running_system() {
+    let mut fixture = Fixture::new();
+    fixture.publish("git", &Spec { version: "2", ..Spec::default() });
+    fixture.xps(&["install", "xyncos:git"]);
+    assert_eq!(fixture.xps(&["list"]), "[xyncOS] git 2-1\n");
+    assert!(fixture.xps(&["search", "GIT"]).starts_with("[xyncOS] git 2-1 [installed]\n"));
+    for args in [
+        &["install", "arch:git"][..],
+        &["install", "git", "nix:git"],
+        &["remove", "debian:git"],
+        &["list", "git"],
+        &["upgrade", "--all"],
+        &["sync", "--others"],
+        &["default", "git", "arch"],
+        &["run", "arch:git"],
+    ] {
+        let (ok, output) = fixture.run(args);
+        assert!(!ok && output.contains("only work in the running system"), "{args:?}: {output}");
+    }
+    for name in ["fedora:git", "arch:--root", "flathub:a;b"] {
+        assert!(!fixture.run(&["install", name]).0, "{name}");
+    }
+    assert_eq!(fixture.xps(&["list"]), "[xyncOS] git 2-1\n");
+}

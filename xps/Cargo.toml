@@ -1,6 +1,6 @@
 [package]
 name = "xps"
-version = "0.5.0"
+version = "0.6.0"
 edition = "2024"
 rust-version = "1.91"
 description = "The xync packaging system"
@@ -10,6 +10,7 @@ publish = false
 
 [dependencies]
 anyhow = "1"
+brotli-decompressor = "6.4.3"
 clap = { version = "4", features = ["derive"] }
 ed25519-dalek = { version = "3.0.0", default-features = false, features = ["zeroize"] }
 # Compresses manual pages, without a C library.
@@ -24,6 +25,7 @@ reqwest = { version = "0.12", default-features = false, features = [
 ] }
 rustix = { version = "1", features = ["fs", "process", "thread"] }
 serde = { version = "1", features = ["derive"] }
+serde_json = "1.0.158"
 sha2 = "0.11"
 tar = "0.4"
 tempfile = "3"
