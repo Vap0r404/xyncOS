@@ -1,0 +1,35 @@
+--- a/cmd/distrobox/main.go
++++ b/cmd/distrobox/main.go
+@@ -21,9 +21,12 @@
+ 
+ import (
+ 	"context"
++	"errors"
+ 	"log"
+ 	"os"
++	"os/exec"
+ 	"os/signal"
++	"strings"
+ 	"syscall"
+ 
+ 	"github.com/89luca89/distrobox/internal/cli"
+@@ -31,9 +34,17 @@
+ )
+ 
+ func main() {
+-	if err := run(); err != nil {
+-		log.Fatal(err)
++	err := run()
++	if err == nil {
++		return
+ 	}
++	// A program in a box ends with its own status, for example 1 if grep finds nothing. What it
++	// had to say about that is on the terminal already.
++	isProgram := strings.Contains(err.Error(), "error running the interactive command")
++	if exit := (*exec.ExitError)(nil); isProgram && errors.As(err, &exit) && exit.ExitCode() > 0 {
++		os.Exit(exit.ExitCode())
++	}
++	log.Fatal(err)
+ }
+ 
+ func run() error {

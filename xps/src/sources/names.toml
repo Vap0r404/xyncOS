@@ -1,0 +1,96 @@
+# Programs that have other names in other sources than in our own repository. The key is the name
+# that users type. Sources that are missing here use the same name. Flathub's are found by the
+# name of the program too, so they are only needed if that differs.
+
+[chromium]
+flathub = "org.chromium.Chromium"
+
+[discord]
+flathub = "com.discordapp.Discord"
+
+[fd]
+debian = "fd-find"
+
+[firefox]
+flathub = "org.mozilla.firefox"
+debian = "firefox-esr"
+
+[gimp]
+flathub = "org.gimp.GIMP"
+
+[github-cli]
+debian = "gh"
+nix = "gh"
+
+[gnome-calculator]
+flathub = "org.gnome.Calculator"
+
+[gnome-text-editor]
+flathub = "org.gnome.TextEditor"
+
+[golang]
+arch = "go"
+nix = "go"
+
+[libreoffice]
+flathub = "org.libreoffice.LibreOffice"
+arch = "libreoffice-fresh"
+
+[linux-headers]
+debian = "linux-libc-dev"
+nix = "linuxHeaders"
+arch = "linux-api-headers"
+
+[mpv]
+flathub = "io.mpv.Mpv"
+
+[neovim]
+flathub = "io.neovim.nvim"
+
+[ninja]
+debian = "ninja-build"
+
+[obs-studio]
+flathub = "com.obsproject.Studio"
+
+[openssh]
+debian = "openssh-client"
+
+[pkgconf]
+nix = "pkg-config"
+
+[procps-ng]
+debian = "procps"
+nix = "procps"
+
+[python]
+debian = "python3"
+nix = "python3"
+
+[rust]
+debian = "rustc"
+nix = "rustc"
+
+[signal]
+flathub = "org.signal.Signal"
+arch = "signal-desktop"
+nix = "signal-desktop"
+
+[steam]
+flathub = "com.valvesoftware.Steam"
+
+[telegram]
+flathub = "org.telegram.desktop"
+arch = "telegram-desktop"
+debian = "telegram-desktop"
+nix = "telegram-desktop"
+
+[thunderbird]
+flathub = "org.mozilla.Thunderbird"
+
+[vlc]
+flathub = "org.videolan.VLC"
+
+[vscode]
+flathub = "com.visualstudio.code"
+arch = "visual-studio-code-bin"

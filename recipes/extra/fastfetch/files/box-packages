@@ -5,6 +5,8 @@
 # Podman. This starts no box and mounts nothing: a box is a stack of directories, and this reads
 # their lists of packages.
 set -eu
+# Not programs from other sources, which `xps default` can put into the PATH.
+PATH=/usr/bin
 
 if [ "${1:-}" != --inside ]; then
   # Without boxes, do not even start Podman.

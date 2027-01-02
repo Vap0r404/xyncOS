@@ -16,6 +16,12 @@ mkdir -p /dev/pts /dev/shm /run/lock
 [ -d /run/user ] || mkdir -m 1777 /run/user
 mount_once devpts nosuid,noexec,gid=5,mode=0620 devpts /dev/pts
 mount_once tmpfs nosuid,nodev,mode=1777 tmpfs /dev/shm
+# The kernel does not make these, and of the device managers only eudev does. Bash needs the first
+# one for <(...), also in containers.
+[ -e /dev/fd ] || ln -s /proc/self/fd /dev/fd
+[ -e /dev/stdin ] || ln -s /proc/self/fd/0 /dev/stdin
+[ -e /dev/stdout ] || ln -s /proc/self/fd/1 /dev/stdout
+[ -e /dev/stderr ] || ln -s /proc/self/fd/2 /dev/stderr
 
 # Present only when the kernel or the firmware supports them.
 if [ -d /sys/fs/cgroup ]; then
