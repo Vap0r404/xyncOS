@@ -186,8 +186,8 @@ xps remove arch:git         # ours stays
   say yes. Programs from Arch, Debian and Nix can use all of your files.
 - Nothing from other sources runs as root. Snapshots do not cover it, because it is in `/home`.
 
-The desktops bring all of this along. Without one, run `xps install xync-providers`, and log in
-again. Nix is for one user, whom `doas nix-setup USER` chooses if there is more than one.
+If you choose a desktop in the installer, all of this is there from the start. Otherwise run
+`xps install xync-providers`, and log in again. Nix is for one user, whom `doas nix-setup USER` chooses if there is more than one.
 
 ### Shell and root
 
