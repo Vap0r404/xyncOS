@@ -3,6 +3,9 @@
 type = process
 command = /usr/bin/agetty --noclear tty1 linux
 restart = true
+# Each logout ends it, and so does Ctrl+D at the prompt. Without this, dinit gives up after a few
+# quick ones, and nobody can log in anymore.
+restart-limit-count = 0
 termsignal = HUP
 depends-on = early-init
 # Otherwise dinit reports the drivers on top of the prompt.

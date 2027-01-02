@@ -120,6 +120,14 @@ def test_devices(vm):
     passed("the drivers and the firmware of AMD and Intel cards are installed")
 
 
+def test_login(vm):
+    # Ctrl+D ends the login prompt, and dinit has to start it again each time.
+    vm.key(*["ctrl-d"] * 8)
+    wait(vm, "pidof agetty > /dev/null", "the login prompt is gone after a few times Ctrl+D", 10)
+    vm.run("dinitctl status getty-tty1 | grep -q STARTED")
+    passed("the login prompt always comes back")
+
+
 def test_vulkan(vm):
     summary = vm.run(user("vulkaninfo --summary") + " 2>&1", 180)
     check("llvmpipe" in summary, f"no Vulkan driver works:\n{summary}")
@@ -256,6 +264,7 @@ def main():
                 try:
                     test_devices(vm)
                     test_libraries(vm)
+                    test_login(vm)
                     test_vulkan(vm)
                     test_session(vm, logs)
                     test_sound(vm)

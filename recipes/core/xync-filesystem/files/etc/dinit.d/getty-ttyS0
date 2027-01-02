@@ -4,6 +4,9 @@
 type = process
 command = /usr/lib/xync/getty-serial ttyS0
 restart = true
+# Each logout ends it, and so does Ctrl+D at the prompt. Without this, dinit gives up after a few
+# quick ones, and nobody can log in anymore.
+restart-limit-count = 0
 termsignal = HUP
 depends-on = early-init
 # Otherwise dinit reports the drivers on top of the prompt.
