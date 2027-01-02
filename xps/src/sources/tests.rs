@@ -342,3 +342,68 @@ fn a_pattern_is_no_name_for_debian() {
     boxes::install(&fixture.session.user, Source::Debian, "htop").unwrap();
     assert!(fixture.calls().contains("apt-get -y install -- htop"));
 }
+
+#[test]
+fn all_parts_of_a_recipe_are_installed_in_order() {
+    let fixture = Fixture::new();
+    let user = &fixture.session.user;
+    // foo and foo-common are from one recipe. foo-common needs bar, and bar needs baz.
+    fixture.tool(
+        "distrobox",
+        r#"shift 5
+case "$*" in
+*"git clone"*)
+  for path; do :; done; mkdir -p "$path"; echo x > "$path/PKGBUILD"
+  case $path in
+  */foo) printf '%s\n' 'pkgname = foo' 'depends = foo-common' 'depends = glibc' \
+    'pkgname = foo-common' 'depends = bar' 'pkgname = foo-data' ;;
+  *) printf '%s\n' 'pkgname = bar' 'depends = baz' ;;
+  esac > "$path/.SRCINFO" ;;
+*"pacman -T"*) shift 4; for name; do [ "$name" = glibc ] || echo "$name"; done ;;
+*"pacman -Sp"*) exit 1 ;;
+*--packagelist*) for name in foo foo-common foo-data bar baz; do
+  case $7/$name in */foo/foo* | */foo/foo | */bar/bar | */baz/baz)
+    echo "$7/$name-1-1-any.pkg.tar.zst" ;; esac; done ;;
+esac"#,
+    );
+    let item = |id: &str, base: &str| {
+        (id.to_owned(), Item { id: id.to_owned(), extra: base.to_owned(), ..Item::default() })
+    };
+    let list = [item("foo", "foo"), item("foo-common", "foo"), item("bar", "bar")];
+    let list: std::collections::HashMap<_, _> = list.into_iter().collect();
+    let mut questions = 0;
+    // baz is nowhere, so nothing may be built.
+    let mut yes = |_: &str| {
+        questions += 1;
+        Ok("y".to_owned())
+    };
+    assert!(aur::build(user, &list, &["foo"], &mut yes).is_err());
+    assert!(!fixture.calls().contains("makepkg"));
+
+    let list: std::collections::HashMap<_, _> =
+        list.into_iter().chain([item("baz", "baz")]).collect();
+    // The recipe of baz is like the one of bar here, and so needs only itself.
+    assert!(aur::build(user, &list, &["foo"], &mut yes).unwrap());
+    let calls = fixture.calls();
+    let installed: Vec<&str> = calls
+        .lines()
+        .filter_map(|line| line.split_once("pacman --noconfirm "))
+        .map(|(_, line)| line)
+        .collect();
+    let cache = user.cache().join("aur");
+    let file =
+        |base: &str, id: &str| format!("{}/{base}/{id}-1-1-any.pkg.tar.zst", cache.display());
+    assert_eq!(
+        installed[1..],
+        [
+            format!("-U -- {}", file("baz", "baz")),
+            "-D --asdeps -- baz".to_owned(),
+            format!("-U -- {}", file("bar", "bar")),
+            "-D --asdeps -- bar".to_owned(),
+            format!("-U -- {} {}", file("foo", "foo"), file("foo", "foo-common")),
+            "-D --asdeps -- foo-common".to_owned(),
+        ]
+    );
+    // Each recipe is shown once: foo and bar, and then all three.
+    assert_eq!(questions, 5);
+}

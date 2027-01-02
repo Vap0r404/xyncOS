@@ -1,7 +1,7 @@
 //! Packages from the AUR, where anybody can upload recipes. Nothing is built before the user has
 //! seen the recipe and said yes.
 
-use std::collections::{BTreeSet, HashMap};
+use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::fs;
 use std::path::{Path, PathBuf};
 
@@ -26,8 +26,19 @@ struct Recipe {
     directory: PathBuf,
     /// What to install of it, because a recipe can make more than one package.
     wanted: Vec<String>,
-    /// The fingerprints of the keys that its sources are signed with.
-    keys: Vec<String>,
+}
+
+impl Recipe {
+    fn info(&self) -> Result<String> {
+        fs::read_to_string(self.directory.join(".SRCINFO"))
+            .with_context(|| format!("the recipe of {} is not complete", self.base))
+    }
+
+    fn want(&mut self, id: &str) {
+        if !self.wanted.iter().any(|other| other == id) {
+            self.wanted.push(id.to_owned());
+        }
+    }
 }
 
 fn in_box(user: &User, command: &[&str]) -> Result<String> {
@@ -42,23 +53,27 @@ fn load(user: &User) -> Result<HashMap<String, Item>> {
 pub fn install(user: &User, id: &str) -> Result<()> {
     let list = load(user)?;
     ensure!(list.contains_key(id), "neither Arch nor the AUR has a package {id}");
-    let is_built = build(user, &list, id, &mut |question| ask(question))?;
+    let is_built = build(user, &list, &[id], &mut |question| ask(question))?;
     ensure!(is_built, "{id} was not installed");
     Ok(())
 }
 
 /// Ask for everything first, and then build it, what others need before them. Returns whether the
 /// user agreed.
-fn build(user: &User, list: &HashMap<String, Item>, id: &str, ask: &mut Ask) -> Result<bool> {
+pub fn build(
+    user: &User,
+    list: &HashMap<String, Item>,
+    ids: &[&str],
+    ask: &mut Ask,
+) -> Result<bool> {
     // Also needed to download recipes.
     boxes::pacman(user, &["-S", "--needed", "--", "base-devel", "git"])?;
-    let (mut seen, mut recipes) = (BTreeSet::new(), Vec::new());
-    if !visit(user, list, id, &mut seen, &mut recipes, ask)? {
+    let mut plan = Plan::default();
+    if !visit(user, list, ids, &mut plan, ask)? {
         return Ok(false);
     }
-    let count = recipes.len();
-    for (n, recipe) in recipes.into_iter().enumerate() {
-        make(user, &recipe, n + 1 < count)
+    for recipe in &plan.recipes {
+        make(user, recipe, ids)
             .with_context(|| format!("cannot build {} from the AUR", recipe.base))?;
     }
     Ok(true)
@@ -97,11 +112,12 @@ fn get_key(user: &User, directory: &Path, key: &str) {
     }
 }
 
-/// Build a recipe and install what is wanted of it.
-fn make(user: &User, recipe: &Recipe, is_dependency: bool) -> Result<()> {
+/// Build a recipe and install what is wanted of it. What the user did not ask for is marked as a
+/// dependency.
+fn make(user: &User, recipe: &Recipe, asked: &[&str]) -> Result<()> {
     println!("Building {}", recipe.base);
-    for key in &recipe.keys {
-        get_key(user, &recipe.directory, key);
+    for key in signing_keys(&recipe.info()?) {
+        get_key(user, &recipe.directory, &key);
     }
     let directory = recipe.directory.to_str().context("the path is not UTF-8")?;
     let makepkg = |args: &[&'static str]| {
@@ -124,14 +140,17 @@ fn make(user: &User, recipe: &Recipe, is_dependency: bool) -> Result<()> {
             package_name(path).is_some_and(|name| recipe.wanted.iter().any(|other| other == name))
         })
         .collect();
-    ensure!(!files.is_empty(), "the recipe did not make {}", recipe.wanted.join(", "));
-    let mut command = vec!["-U"];
-    if is_dependency {
-        command.push("--asdeps");
+    ensure!(
+        files.len() == recipe.wanted.len(),
+        "the recipe did not make {}",
+        recipe.wanted.join(", ")
+    );
+    boxes::pacman(user, &[&["-U", "--"], &files[..]].concat())?;
+    let automatic: Vec<&str> =
+        recipe.wanted.iter().map(String::as_str).filter(|id| !asked.contains(id)).collect();
+    if !automatic.is_empty() {
+        boxes::pacman(user, &[&["-D", "--asdeps", "--"], &automatic[..]].concat())?;
     }
-    command.push("--");
-    command.extend(files);
-    boxes::pacman(user, &command)?;
     // The sources can be large. The list of packages in the box is what counts.
     fs::remove_dir_all(&recipe.directory)?;
     Ok(())
@@ -143,51 +162,80 @@ fn package_name(path: &str) -> Option<&str> {
     file.rsplitn(4, '-').nth(3).filter(|name| is_valid_id(Source::Arch, name))
 }
 
+/// Everything that has to be built, what others need before them.
+#[derive(Default)]
+struct Plan {
+    recipes: Vec<Recipe>,
+    /// The recipes that the user has seen.
+    seen: BTreeSet<String>,
+}
+
+/// Add packages that one recipe makes, and everything that they need.
 fn visit(
     user: &User,
     list: &HashMap<String, Item>,
-    id: &str,
-    seen: &mut BTreeSet<String>,
-    recipes: &mut Vec<Recipe>,
+    ids: &[&str],
+    plan: &mut Plan,
     ask: &mut Ask,
 ) -> Result<bool> {
-    let base = &list.get(id).with_context(|| format!("the AUR has no package {id}"))?.extra;
+    let base_of = |id: &str| list.get(id).map(|item| item.extra.as_str());
+    let id = ids.first().context("no package")?;
+    let base = base_of(id).with_context(|| format!("the AUR has no package {id}"))?;
     ensure!(is_valid_id(Source::Arch, base), "invalid name in the list of the AUR: {base:?}");
-    // Marking before descending also ends loops.
-    if !seen.insert(base.clone()) {
-        if let Some(recipe) = recipes.iter_mut().find(|recipe| recipe.base == *base) {
-            recipe.wanted.push(id.to_owned());
-        }
-        return Ok(true);
-    }
     let directory = user.cache().join("aur").join(base);
+    let (mut recipe, later) = if plan.seen.insert(base.to_owned()) {
+        download(user, base, &directory)?;
+        if !approve(base, &directory, ask)? {
+            return Ok(false);
+        }
+        (Recipe { base: base.to_owned(), directory, wanted: Vec::new() }, Vec::new())
+    } else {
+        // Two packages that need each other have no order, and makepkg will say what is missing.
+        let Some(position) = plan.recipes.iter().position(|recipe| recipe.base == base) else {
+            return Ok(true);
+        };
+        let later = plan.recipes.split_off(position + 1);
+        (plan.recipes.pop().context("no recipe")?, later)
+    };
+
+    let info = recipe.info()?;
+    let mut next = recipe.wanted.len();
+    for id in ids {
+        recipe.want(id);
+    }
+    while let Some(id) = recipe.wanted.get(next).cloned() {
+        next += 1;
+        for dependency in missing(user, &dependencies(&info, &id))? {
+            // One recipe can make several packages that need each other.
+            if base_of(&dependency) == Some(base) {
+                recipe.want(&dependency);
+                continue;
+            }
+            // Arch itself has it, maybe under another name.
+            if in_box(user, &["pacman", "-Sp", "--print-format", "%n", "--", &dependency]).is_ok() {
+                continue;
+            }
+            let is_approved = visit(user, list, &[&dependency], plan, ask)
+                .with_context(|| format!("{base} needs {dependency}"))?;
+            if !is_approved {
+                return Ok(false);
+            }
+        }
+    }
+    plan.recipes.push(recipe);
+    plan.recipes.extend(later);
+    Ok(true)
+}
+
+fn download(user: &User, base: &str, directory: &Path) -> Result<()> {
     if directory.symlink_metadata().is_ok() {
-        fs::remove_dir_all(&directory)?;
+        fs::remove_dir_all(directory)?;
     }
     fs::create_dir_all(directory.parent().context("no directory")?)?;
     let path = directory.to_str().context("the path is not UTF-8")?;
     let url = format!("https://aur.archlinux.org/{base}.git");
     in_box(user, &["git", "clone", "--quiet", "--depth", "1", "--", &url, path])?;
-    if !approve(base, &directory, ask)? {
-        return Ok(false);
-    }
-
-    let info = fs::read_to_string(directory.join(".SRCINFO"))
-        .with_context(|| format!("the recipe of {base} is not complete"))?;
-    for dependency in missing(user, &dependencies(&info, id))? {
-        // Arch itself has it, maybe under another name.
-        if in_box(user, &["pacman", "-Sp", "--print-format", "%n", "--", &dependency]).is_ok() {
-            continue;
-        }
-        let is_approved = visit(user, list, &dependency, seen, recipes, ask)
-            .with_context(|| format!("{base} needs {dependency}"))?;
-        if !is_approved {
-            return Ok(false);
-        }
-    }
-    let (wanted, keys) = (vec![id.to_owned()], signing_keys(&info));
-    recipes.push(Recipe { base: base.clone(), directory, wanted, keys });
-    Ok(true)
+    Ok(())
 }
 
 /// Show all of a recipe, and go on only after a clear yes.
@@ -281,18 +329,22 @@ pub fn upgrade(user: &User) -> Result<()> {
         return Ok(());
     }
     let list = load(user)?;
-    let mut failed = Vec::new();
+    // Packages of the same recipe often need the same version of each other.
+    let mut outdated = BTreeMap::<&str, Vec<&str>>::new();
     for line in installed.lines() {
         let Some((id, old)) = line.split_once(' ') else { continue };
         let Some(item) = list.get(id) else { continue };
-        if in_box(user, &["vercmp", &item.version, old])?.trim() != "1" {
-            continue;
+        if in_box(user, &["vercmp", &item.version, old])?.trim() == "1" {
+            println!("{id} {old} can be upgraded to {}", item.version);
+            outdated.entry(&item.extra).or_default().push(id);
         }
-        println!("{id} {old} can be upgraded to {}", item.version);
+    }
+    let mut failed = Vec::new();
+    for ids in outdated.values() {
         // Not to want a recipe is no error.
-        if let Err(error) = build(user, &list, id, &mut |question| ask(question)) {
-            eprintln!("warning: {id} was not upgraded: {error:#}");
-            failed.push(id);
+        if let Err(error) = build(user, &list, ids, &mut |question| ask(question)) {
+            eprintln!("warning: {} was not upgraded: {error:#}", ids.join(", "));
+            failed.extend_from_slice(ids);
         }
     }
     ensure!(failed.is_empty(), "not upgraded from the AUR: {}", failed.join(", "));
